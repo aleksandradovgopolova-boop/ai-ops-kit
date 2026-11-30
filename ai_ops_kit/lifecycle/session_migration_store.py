@@ -191,11 +191,22 @@ def _incomplete(root):
 
 
 @contextlib.contextmanager
+def windows_lock(path, *, exclusive, busy):
+    from ai_ops_kit.lifecycle import project_session
+    from ai_ops_kit.shared import windows_files
+    with contextlib.ExitStack() as held:
+        # Acquisition can stall on a network volume. The only files it can
+        # create are lock infrastructure; disarm before entering the writer.
+        with project_session.reading():
+            held.enter_context(windows_files.lock(path, exclusive=exclusive, busy=busy))
+        yield
+
+
+@contextlib.contextmanager
 def barrier(root, *, exclusive=False, recovery=False):
     path = Path(root) / AREA / "writer.lock"
     if os.name == "nt":
-        from ai_ops_kit.shared import windows_files
-        with windows_files.lock(path, exclusive=exclusive, busy="state migration/writer busy; no request was restarted"):
+        with windows_lock(path, exclusive=exclusive, busy="state migration/writer busy; no request was restarted"):
             if not recovery:
                 incomplete(root)
             yield

@@ -261,8 +261,7 @@ def session_lock(path):
     """Не ждать чужого writer бесконечно; тот же lock-файл, что у ledger."""
     path = Path(str(path) + ".lock")
     if os.name == "nt":
-        from ai_ops_kit.shared import windows_files
-        with windows_files.lock(path, exclusive=True, busy="сессию уже обрабатывает другой процесс"):
+        with session_migration_store.windows_lock(path, exclusive=True, busy="сессию уже обрабатывает другой процесс"):
             yield
         return
     try:

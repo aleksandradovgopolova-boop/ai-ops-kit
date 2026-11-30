@@ -70,3 +70,54 @@ def test_windows_releases_session_lock_when_owner_exits(tmp_path):
     subprocess.run([sys.executable, '-c', command, str(lock_path)], check=True, timeout=15)
     with sessions.session_lock(lock_path):
         assert lock_path.with_suffix('.lock').is_file()
+
+
+def test_active_locks_allow_durable_create_and_update_inside_pinned_directory(tmp_path):
+    root = tmp_path / 'repo'
+    root.mkdir()
+    directory = root / '.ai/runtime/sessions/project-test'
+    target = directory / 'request.json'
+    with storage.barrier(root), sessions.session_lock(directory / 'requests'):
+        assert lifecycle_store.durable_write_json(target, {'status': 'pending'}) == {'ok': True}
+        assert lifecycle_store.durable_write_json(target, {'status': 'running'}) == {'ok': True}
+        assert json.loads(target.read_bytes()) == {'status': 'running'}
+        with pytest.raises(PermissionError):
+            directory.rename(directory.with_name('moved'))
+
+
+@pytest.mark.parametrize('name', ['/foo', 'C:foo'])
+def test_windows_create_only_refuses_anchored_relative_paths(tmp_path, name):
+    result = lifecycle_store.durable_create_batch(tmp_path, {name: 'x'})
+    assert not result['ok'] and result['created'] == []
+
+
+def test_windows_reused_create_only_file_must_be_synced(tmp_path, monkeypatch):
+    data = {'receipt': 'same'}
+    assert lifecycle_store.durable_create_batch(tmp_path, data)['ok']
+    def fail_sync(fd):
+        raise OSError('injected flush failure')
+    monkeypatch.setattr(os, 'fsync', fail_sync)
+    result = lifecycle_store.durable_create_batch(tmp_path, data)
+    assert not result['ok'] and 'injected flush failure' in result['error']
+    assert (tmp_path / 'receipt').read_bytes() == b'same'
+
+
+def test_hook_times_lock_acquisition_and_disarms_before_writing(tmp_path, monkeypatch):
+    import contextlib
+    from ai_ops_kit.shared import windows_files
+    names = []
+    original = windows_files.lock
+
+    @contextlib.contextmanager
+    def observe(path, **kwargs):
+        assert sessions._reading.get()
+        names.append(path.name)
+        with original(path, **kwargs):
+            yield
+
+    monkeypatch.setattr(windows_files, 'lock', observe)
+    with sessions.hook_read_budget(on_blocked_read=lambda: None):
+        with storage.barrier(tmp_path), sessions.session_lock(tmp_path / 'requests'):
+            assert not sessions._reading.get()
+            assert lifecycle_store.durable_write_json(tmp_path / 'written.json', {'saved': True})['ok']
+    assert names == ['writer.lock', 'requests.lock']

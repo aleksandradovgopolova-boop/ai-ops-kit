@@ -6,14 +6,14 @@ import contextlib
 import ctypes
 from ctypes import wintypes
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import stat
 import sys
 
 # https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew
 GENERIC_READ = 0x80000000
 GENERIC_WRITE = 0x40000000
-SHARE_READ = 1
+SHARE_READ, SHARE_WRITE = 1, 2
 CREATE_NEW, OPEN_EXISTING, OPEN_ALWAYS = 1, 3, 4
 BACKUP_SEMANTICS = 0x02000000
 OPEN_REPARSE_POINT = 0x00200000
@@ -55,8 +55,8 @@ def _open(path: Path, *, mode: str, creation: int, share: int = SHARE_READ,
 
 
 @contextlib.contextmanager
-def parents(path: Path, *, create: bool = False) -> Iterator[None]:
-    """Deny delete/rename and writable handles to each ancestor while opening its children."""
+def parents(path: Path, *, create: bool = False, share: int = SHARE_READ) -> Iterator[None]:
+    """Pin ancestor names throughout use of this path; avoid following reparse points."""
     path = Path(path).absolute()
     if '..' in path.parts or any(':' in part or part.endswith((' ', '.')) or Path(part).is_reserved()
                                  for part in path.parts[1:]):
@@ -65,34 +65,43 @@ def parents(path: Path, *, create: bool = False) -> Iterator[None]:
         for parent in reversed(path.parents):
             if create and parent != Path(path.anchor):
                 parent.mkdir(exist_ok=True)
-            stack.enter_context(_open(parent, mode="rb", creation=OPEN_EXISTING, directory=True))
+            stack.enter_context(_open(parent, mode="rb", creation=OPEN_EXISTING, directory=True, share=share))
         yield
 
 
 @contextlib.contextmanager
 def lock(path: Path, *, exclusive: bool, busy: str) -> Iterator[None]:
-    with parents(path, create=True):
-        with contextlib.ExitStack() as stack:
+    with contextlib.ExitStack() as held:
+        with parents(path, create=True):
             try:
-                stack.enter_context(_open(path, mode="rb", creation=OPEN_ALWAYS,
-                                          share=0 if exclusive else SHARE_READ))
+                held.enter_context(_open(path, mode="rb", creation=OPEN_ALWAYS,
+                                         share=0 if exclusive else SHARE_READ))
             except OSError as exc:
                 if getattr(exc, "winerror", None) == 32:  # ERROR_SHARING_VIOLATION
                     raise ValueError(busy) from None
                 raise
-            yield
+            # Keep every directory pinned against rename through the writer. Once the lock
+            # exists, its ancestors are nonempty and cannot become reparse points. Windows
+            # needs write sharing on the destination directory to replace a sibling file.
+            held.enter_context(parents(path, share=SHARE_READ | SHARE_WRITE))
+        yield
 
 
-def read_file(path: Path, limit: int) -> bytes:
-    with parents(path), _open(path, mode="rb", creation=OPEN_EXISTING) as fd:
+def read_file(path: Path, limit: int, *, sync: bool = False) -> bytes:
+    with parents(path), _open(path, mode="r+b" if sync else "rb", creation=OPEN_EXISTING) as fd:
         if os.fstat(fd).st_size > limit:
             raise ValueError("session file exceeds expected size")
         with os.fdopen(os.dup(fd), "rb") as stream:
-            return stream.read(limit + 1)
+            data = stream.read(limit + 1)
+            if sync:
+                os.fsync(fd)
+            return data
 
 
 def create_batch(root: Path, payloads: dict[str, bytes], created: list[str]) -> None:
     """Preflight before first write; CREATE_NEW can never replace a concurrent winner."""
+    if any(PureWindowsPath(name).anchor for name in payloads):
+        raise ValueError("create-only Windows paths must be relative to root")
     for name, payload in payloads.items():
         try:
             old = read_file(root / name, len(payload))
@@ -112,5 +121,5 @@ def create_batch(root: Path, payloads: dict[str, bytes], created: list[str]) -> 
                         os.fsync(stream.fileno())
             except FileExistsError:
                 pass
-            if read_file(path, len(payload)) != payload:
+            if read_file(path, len(payload), sync=name not in created) != payload:
                 raise ValueError(f"create-only artifact readback mismatch: {name}")

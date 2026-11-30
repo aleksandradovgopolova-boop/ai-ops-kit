@@ -7,6 +7,7 @@ raw_group сохраняет точный вывод, завершает соб�
 from __future__ import annotations
 
 import argparse
+import ctypes
 import os
 import signal
 import subprocess
@@ -28,9 +29,10 @@ def _exited(process: subprocess.Popen[str]) -> bool:
     return True
 
 
-def _windows_job():
+def _windows_job() -> tuple[ctypes.CDLL, int]:
     """Private non-inheritable job. Closing its last handle terminates every member."""
-    import ctypes
+    if sys.platform != "win32":
+        raise OSError("Windows Job Object requires Windows")
     from ctypes import wintypes
 
     class BasicLimits(ctypes.Structure):
@@ -47,6 +49,8 @@ def _windows_job():
     kernel.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
     kernel.CreateJobObjectW.restype = wintypes.HANDLE
     kernel.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+    kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.OpenProcess.restype = wintypes.HANDLE
     kernel.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
     kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
     job = kernel.CreateJobObjectW(None, None)
@@ -61,9 +65,11 @@ def _windows_job():
     return kernel, job
 
 
-def _raw_windows(args, cwd, timeout, binary):
+def _raw_windows(args: list[str], cwd: str | Path | None, timeout: float,
+                 binary: bool) -> subprocess.CompletedProcess:
     """Assign a waiting launcher before it can spawn Git (including Git for Windows shims)."""
-    import ctypes
+    if sys.platform != "win32":
+        raise OSError("Windows Git launcher requires Windows")
 
     # EOF before assignment (e.g. parent cancelled) exits without starting git.
     launcher = ("import subprocess,sys; "
@@ -71,23 +77,30 @@ def _raw_windows(args, cwd, timeout, binary):
                 "if sys.stdin.buffer.read(1) == b'1' else 2)")
     command = ["git", *args]
     kernel, job = _windows_job()
+    closed = False
     try:
         process = subprocess.Popen([sys.executable, "-I", "-S", "-c", launcher, *command],
                                    cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    text=not binary, encoding=None if binary else "utf-8")
         try:
-            # CPython's Windows Popen owns this process handle for its lifetime.
-            if not kernel.AssignProcessToJobObject(job, int(process._handle)):
+            # The gated child is alive; acquire exactly the rights required for assignment.
+            handle = kernel.OpenProcess(0x0100 | 0x0001, False, process.pid)  # SET_QUOTA | TERMINATE
+            if not handle:
                 raise ctypes.WinError(ctypes.get_last_error())
+            try:
+                if not kernel.AssignProcessToJobObject(job, handle):
+                    raise ctypes.WinError(ctypes.get_last_error())
+            finally:
+                kernel.CloseHandle(handle)
             stdout, stderr = process.communicate(b"1" if binary else "1", timeout=timeout)
         finally:
             kernel.CloseHandle(job)
-            job = None
+            closed = True
             process.kill()  # also removes the waiting launcher if assignment failed
             with process:
                 process.wait()
     finally:
-        if job:
+        if not closed:
             kernel.CloseHandle(job)
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
