@@ -30,7 +30,10 @@ def invoke(project, event, **extra):
                             input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                             capture_output=True, timeout=15)
     assert result.returncode == 0, result.stderr
-    return json.loads(result.stdout.decode("utf-8"))
+    response = json.loads(result.stdout.decode("utf-8"))
+    if event in ("SessionStart", "UserPromptSubmit"):
+        assert "hookSpecificOutput" in response, response
+    return response
 
 
 def test_required_claude_hook_records_russian_prompt_and_recovers_context(project):

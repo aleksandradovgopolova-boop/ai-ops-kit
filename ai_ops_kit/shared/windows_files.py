@@ -1,12 +1,14 @@
 """Windows session storage: pin directories and refuse reparse points before opening children."""
 from __future__ import annotations
 
+from collections.abc import Iterator
 import contextlib
 import ctypes
 from ctypes import wintypes
 import os
 from pathlib import Path
 import stat
+import sys
 
 # https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew
 GENERIC_READ = 0x80000000
@@ -18,7 +20,10 @@ OPEN_REPARSE_POINT = 0x00200000
 
 
 @contextlib.contextmanager
-def _open(path, *, mode, creation, share=SHARE_READ, directory=False):
+def _open(path: Path, *, mode: str, creation: int, share: int = SHARE_READ,
+          directory: bool = False) -> Iterator[int]:
+    if sys.platform != "win32":
+        raise OSError("Windows file sharing requires Win32")
     import msvcrt
     api = ctypes.WinDLL("kernel32", use_last_error=True)
     create = api.CreateFileW
@@ -50,7 +55,7 @@ def _open(path, *, mode, creation, share=SHARE_READ, directory=False):
 
 
 @contextlib.contextmanager
-def parents(path, *, create=False):
+def parents(path: Path, *, create: bool = False) -> Iterator[None]:
     """Deny delete/rename and writable handles to each ancestor while opening its children."""
     path = Path(path).absolute()
     if '..' in path.parts or any(':' in part or part.endswith((' ', '.')) or Path(part).is_reserved()
@@ -65,20 +70,20 @@ def parents(path, *, create=False):
 
 
 @contextlib.contextmanager
-def lock(path, *, exclusive, busy):
+def lock(path: Path, *, exclusive: bool, busy: str) -> Iterator[None]:
     with parents(path, create=True):
         with contextlib.ExitStack() as stack:
             try:
                 stack.enter_context(_open(path, mode="rb", creation=OPEN_ALWAYS,
                                           share=0 if exclusive else SHARE_READ))
             except OSError as exc:
-                if exc.winerror == 32:  # ERROR_SHARING_VIOLATION
+                if getattr(exc, "winerror", None) == 32:  # ERROR_SHARING_VIOLATION
                     raise ValueError(busy) from None
                 raise
             yield
 
 
-def read_file(path, limit):
+def read_file(path: Path, limit: int) -> bytes:
     with parents(path), _open(path, mode="rb", creation=OPEN_EXISTING) as fd:
         if os.fstat(fd).st_size > limit:
             raise ValueError("session file exceeds expected size")
@@ -86,7 +91,7 @@ def read_file(path, limit):
             return stream.read(limit + 1)
 
 
-def create_batch(root, payloads, created):
+def create_batch(root: Path, payloads: dict[str, bytes], created: list[str]) -> None:
     """Preflight before first write; CREATE_NEW can never replace a concurrent winner."""
     for name, payload in payloads.items():
         try:

@@ -101,7 +101,7 @@ def durable_create_batch(root: str | Path, documents: dict[str, str]) -> JsonDic
     import contextlib
     import stat
     from collections.abc import Iterator
-    created = []
+    created: list[str] = []
     try:
         if not documents or any(not isinstance(k, str) or not isinstance(v, str)
                                 or Path(k).is_absolute() or Path(k).as_posix() != k
