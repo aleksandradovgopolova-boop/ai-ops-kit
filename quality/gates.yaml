@@ -860,6 +860,9 @@ required_checks_lifecycle:
   "pr-smoke / pr-size":
     responsible_role: code-reviewer
     retirement_condition: "Размер и обозримость изменения проверяются эквивалентным ограничением процесса review."
+  "pr-smoke / windows-team-hook":
+    responsible_role: final-verifier
+    retirement_condition: "Другой обязательный прогон на Windows проверяет отправку запроса через установленный хук, UTF-8, таймаут и запись задачи."
   "pr-smoke / smoke":
     responsible_role: final-verifier
     retirement_condition: "Критический путь целиком проверяется эквивалентным быстрым набором с доказательством охвата."

@@ -178,3 +178,22 @@ def test_windows_launcher_without_admission_starts_no_git(tmp_path, token):
                             "--windows-job-git", "init"], cwd=tmp_path, input=token, timeout=5)
     assert child.returncode == 2
     assert not (tmp_path / ".git").exists()
+
+
+@pytest.mark.unit
+def test_windows_git_lookup_skips_project_and_relative_path_entries(tmp_path, monkeypatch):
+    from ai_ops_kit.shared import gitio
+
+    checkout = tmp_path / "проект"
+    working = tmp_path / "рабочая"
+    installed = tmp_path / "Программы с пробелами"
+    for directory in (checkout, working, working / "bin", checkout / "bin", installed):
+        directory.mkdir()
+        (directory / "git.exe").touch()  # inert files; exercise selection only
+    monkeypatch.chdir(working)
+    rejected = ["", ".", "bin", str(working), str(working / "bin"), str(checkout / "bin")]
+    monkeypatch.setenv("PATH", os.pathsep.join(rejected))
+    with pytest.raises(FileNotFoundError):
+        gitio._windows_git(["-C", str(checkout), "status"])
+    monkeypatch.setenv("PATH", os.pathsep.join([*rejected, f'"{installed}"']))
+    assert gitio._windows_git(["-C", str(checkout), "status"]) == (installed / "git.exe").resolve()

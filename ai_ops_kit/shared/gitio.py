@@ -221,6 +221,27 @@ def resolve_base(root: str | Path, base_ref: str | None) -> dict:
             "reason": "не удалось определить base автоматически (нет текущей ветки/upstream/remote-default)"}
 
 
+def _windows_git(args: list[str]) -> Path:
+    """Select Git from an absolute inherited PATH entry outside the working project."""
+    cwd = Path.cwd().resolve()
+    roots = [cwd]
+    if args[:1] == ["-C"] and len(args) > 1:
+        roots.append((cwd / args[1]).resolve())
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if entry.startswith('"') and entry.endswith('"'):
+            entry = entry[1:-1]
+        directory = Path(entry)
+        if not directory.is_absolute() or any(directory.is_relative_to(root) for root in roots):
+            continue
+        try:
+            candidate = (directory / "git.exe").resolve(strict=True)
+            if candidate.is_file() and not any(candidate.is_relative_to(root) for root in roots):
+                return candidate
+        except (OSError, RuntimeError):
+            continue
+    raise FileNotFoundError("git.exe отсутствует в абсолютных каталогах PATH вне проекта")
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--windows-job-git"]:
         # EOF or a bad token means the parent never authorized this child to start Git.
@@ -228,7 +249,12 @@ def main(argv: list[str]) -> int:
             return 2
         if sys.stdin.buffer.read(1) != b"1":
             return 2
-        return subprocess.call(["git", *argv[1:]], stdin=subprocess.DEVNULL)
+        try:
+            executable = _windows_git(argv[1:])
+        except OSError as exc:
+            sys.stderr.buffer.write((str(exc) + "\n").encode("utf-8"))
+            return 2
+        return subprocess.call([str(executable), *argv[1:]], stdin=subprocess.DEVNULL)
     ap = argparse.ArgumentParser(prog="gitio.py")
     ap.add_argument("--selftest", action="store_true")
     ap.parse_args(argv)          # разбор ради проверки аргументов; результат не нужен
