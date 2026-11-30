@@ -192,7 +192,7 @@ def test_expired_read_budget_does_not_interrupt_started_write_or_read_after_it(p
         if not committed:
             # Бюджет истекает ровно в durable-фазе, а не раньше — на предварительных
             # чтениях под параллельной нагрузкой (#1579). Это не read timeout.
-            time.sleep(max(0.0, sessions._read_deadline.get() - time.monotonic()) + 0.1)
+            time.sleep(max(0.0, sessions.session_migration_store._read_deadline.get() - time.monotonic()) + 0.1)
         committed.append(path)
         return result
     monkeypatch.setattr(sessions, "write", write)

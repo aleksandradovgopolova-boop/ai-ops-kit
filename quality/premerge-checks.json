@@ -5,7 +5,8 @@
   "pr-smoke.yml": [
     "smoke",
     "parallel-safety",
-    "pr-size"
+    "pr-size",
+    "windows-team-hook"
   ],
   "package-quality.yml": [
     "clean-install",

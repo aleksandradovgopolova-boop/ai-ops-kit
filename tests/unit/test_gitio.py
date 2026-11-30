@@ -139,27 +139,22 @@ def test_raw_group_reads_russian_project_root_and_exact_bytes(tmp_path):
 
 @pytest.mark.unit
 @pytest.mark.skipif(os.name != "nt", reason="requires real Windows Job Objects")
-def test_raw_windows_timeout_releases_descendant_file(tmp_path, monkeypatch):
+def test_raw_windows_timeout_releases_descendant_file(tmp_path):
+    import shlex
     import subprocess
     import sys
     import time
 
     from ai_ops_kit.shared import gitio
 
-    # Put a real process in Git's position, with an open file that Windows
-    # won't allow us to remove while that child still owns it.
+    # A real Git alias holds a file open. Windows won't allow deletion until
+    # the descendant (not just the launcher or Git shim) has gone away.
     opened = tmp_path / "opened"
     command = [sys.executable, "-I", "-S", "-c",
                "import sys,time; f=open(sys.argv[1],'x'); time.sleep(60)", str(opened)]
-    popen = subprocess.Popen
-
-    def spawn(argv, **kwargs):
-        git_index = argv.index("git")
-        return popen([*argv[:git_index], *command], **kwargs)
-
-    monkeypatch.setattr(gitio.subprocess, "Popen", spawn)
+    alias = "alias.hold-file=!" + shlex.join(command)
     with pytest.raises(subprocess.TimeoutExpired):
-        gitio.raw_group(["status"], cwd=tmp_path, timeout=3)
+        gitio.raw_group(["-c", alias, "hold-file"], cwd=tmp_path, timeout=3)
     assert opened.is_file()
     deadline = time.monotonic() + 2
     while True:
@@ -170,3 +165,16 @@ def test_raw_windows_timeout_releases_descendant_file(tmp_path, monkeypatch):
             if time.monotonic() >= deadline:
                 raise
             time.sleep(0.02)
+
+@pytest.mark.unit
+@pytest.mark.parametrize("token", [b"", b"x"])
+def test_windows_launcher_without_admission_starts_no_git(tmp_path, token):
+    import subprocess
+    import sys
+
+    from ai_ops_kit.shared import gitio
+
+    child = subprocess.run([sys.executable, "-I", "-S", str(Path(gitio.__file__).resolve()),
+                            "--windows-job-git", "init"], cwd=tmp_path, input=token, timeout=5)
+    assert child.returncode == 2
+    assert not (tmp_path / ".git").exists()

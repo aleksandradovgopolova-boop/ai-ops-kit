@@ -104,20 +104,19 @@ def test_windows_reused_create_only_file_must_be_synced(tmp_path, monkeypatch):
 
 def test_hook_times_lock_acquisition_and_disarms_before_writing(tmp_path, monkeypatch):
     import contextlib
-    from ai_ops_kit.shared import windows_files
     names = []
-    original = windows_files.lock
+    original = lifecycle_store.windows_lock_file
 
     @contextlib.contextmanager
     def observe(path, **kwargs):
-        assert sessions._reading.get()
+        assert sessions.session_migration_store._reading.get()
         names.append(path.name)
         with original(path, **kwargs):
             yield
 
-    monkeypatch.setattr(windows_files, 'lock', observe)
+    monkeypatch.setattr(lifecycle_store, 'windows_lock_file', observe)
     with sessions.hook_read_budget(on_blocked_read=lambda: None):
         with storage.barrier(tmp_path), sessions.session_lock(tmp_path / 'requests'):
-            assert not sessions._reading.get()
+            assert not sessions.session_migration_store._reading.get()
             assert lifecycle_store.durable_write_json(tmp_path / 'written.json', {'saved': True})['ok']
     assert names == ['writer.lock', 'requests.lock']

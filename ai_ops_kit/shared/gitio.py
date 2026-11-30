@@ -71,15 +71,12 @@ def _raw_windows(args: list[str], cwd: str | Path | None, timeout: float,
     if sys.platform != "win32":
         raise OSError("Windows Git launcher requires Windows")
 
-    # EOF before assignment (e.g. parent cancelled) exits without starting git.
-    launcher = ("import subprocess,sys; "
-                "sys.exit(subprocess.call(sys.argv[1:], stdin=subprocess.DEVNULL) "
-                "if sys.stdin.buffer.read(1) == b'1' else 2)")
     command = ["git", *args]
     kernel, job = _windows_job()
     closed = False
     try:
-        process = subprocess.Popen([sys.executable, "-I", "-S", "-c", launcher, *command],
+        process = subprocess.Popen([sys.executable, "-I", "-S", str(Path(__file__).resolve()),
+                                    "--windows-job-git", *args],
                                    cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    text=not binary, encoding=None if binary else "utf-8")
         try:
@@ -225,6 +222,13 @@ def resolve_base(root: str | Path, base_ref: str | None) -> dict:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--windows-job-git"]:
+        # EOF or a bad token means the parent never authorized this child to start Git.
+        if sys.platform != "win32" or not (sys.flags.isolated and sys.flags.no_site):
+            return 2
+        if sys.stdin.buffer.read(1) != b"1":
+            return 2
+        return subprocess.call(["git", *argv[1:]], stdin=subprocess.DEVNULL)
     ap = argparse.ArgumentParser(prog="gitio.py")
     ap.add_argument("--selftest", action="store_true")
     ap.parse_args(argv)          # разбор ради проверки аргументов; результат не нужен
