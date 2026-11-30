@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 import yaml
@@ -295,6 +296,28 @@ def revalidated_pending(root, runtime, session, task):
     return current
 
 
+def _hook_stop(reason):
+    return {"continue": False, "stopReason": reason, "systemMessage": reason}
+
+
+def _blocked_read(action):
+    # A watchdog may run while the main thread owns a buffered stream's lock.
+    # Write the wire response directly and exit this CLI process, even on EPIPE.
+    reason = "AI Ops: истёк общий бюджет чтения hook. Сохранённая задача не считается принятой."
+    hook = action == "hook"
+    message = json.dumps(_hook_stop(reason), ensure_ascii=False) if hook else reason
+    try:
+        os.write(1 if hook else 2, (message + "\n").encode("utf-8"))
+    finally:
+        os._exit(0 if hook else 2)
+
+
+def entrypoint():
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+    return main()
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == "migrate":
@@ -310,7 +333,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.action == "hook":
-            with sessions.hook_read_budget():
+            with sessions.hook_read_budget(on_blocked_read=lambda: _blocked_read(args.action)):
                 with sessions.reading():
                     raw = sys.stdin.buffer.read(262145)
                     if len(raw) > 262144:
@@ -323,7 +346,7 @@ def main(argv=None):
             if args.action == "intake":
                 if args.signals is not None or args.autonomous or args.review_digests is not None:
                     raise ValueError("intake сохраняет только исходный текст; исполнение и review — отдельные действия")
-                with sessions.hook_read_budget():
+                with sessions.hook_read_budget(on_blocked_read=lambda: _blocked_read(args.action)):
                     with sessions.reading():
                         raw = sys.stdin.buffer.read(262145)
                         if len(raw) > 262144:
@@ -388,8 +411,7 @@ def main(argv=None):
         if args.action == "hook":
             detail = "чтение hook отменено" if isinstance(exc, KeyboardInterrupt) else str(exc)
             reason = f"AI Ops: {detail}. Сохранённая задача не считается принятой."
-            print(json.dumps({"continue": False, "stopReason": reason, "systemMessage": reason},
-                             ensure_ascii=False))
+            print(json.dumps(_hook_stop(reason), ensure_ascii=False))
             return 0
         if isinstance(exc, KeyboardInterrupt):
             raise
@@ -400,4 +422,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(entrypoint())

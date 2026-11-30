@@ -181,15 +181,26 @@ def _incomplete(root):
         if transaction.name == "writer.lock":
             continue
         path = transaction / "journal.json"
-        journal = document(path, atomic=True)
+        if os.name == "nt":
+            from ai_ops_kit.shared import windows_files
+            journal = json.loads(windows_files.read_file(path, LIMIT))
+        else:
+            journal = document(path, atomic=True)
         if journal.get("phase") not in ("committed", "rolled_back"):
             raise ValueError("incomplete state migration; inspect and explicitly roll back before continuing")
 
 
 @contextlib.contextmanager
 def barrier(root, *, exclusive=False, recovery=False):
-    import fcntl
     path = Path(root) / AREA / "writer.lock"
+    if os.name == "nt":
+        from ai_ops_kit.shared import windows_files
+        with windows_files.lock(path, exclusive=exclusive, busy="state migration/writer busy; no request was restarted"):
+            if not recovery:
+                incomplete(root)
+            yield
+        return
+    import fcntl
     with parent(path, create=True) as (directory, name):
         fd = os.open(name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=directory)
         try:

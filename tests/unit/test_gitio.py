@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -73,6 +74,7 @@ def _macos_killpg_after_exit(monkeypatch):
 
 
 @pytest.mark.unit
+@pytest.mark.skipif(os.name != "posix", reason="POSIX process group semantics")
 class TestRawGroupKillpgEperm:
     def test_timeout_survives_eperm_from_exited_group(self, tmp_path, monkeypatch):
         import subprocess
@@ -118,3 +120,53 @@ class TestRawGroupKillpgEperm:
         monkeypatch.setattr(gitio.os, "killpg", killpg)
         with pytest.raises(subprocess.TimeoutExpired):
             gitio.raw_group(["status"], cwd=tmp_path, timeout=0.3)
+
+
+@pytest.mark.unit
+def test_raw_group_reads_russian_project_root_and_exact_bytes(tmp_path):
+    from ai_ops_kit.shared import gitio
+
+    repo = tmp_path / "Документы"
+    repo.mkdir()
+    assert git(repo, "init", "-q")[0] == 0
+    stdout = gitio.raw_group(["rev-parse", "--show-toplevel"], cwd=repo).stdout
+    assert Path(stdout.rstrip("\n")).resolve() == repo.resolve()
+    (repo / "данные").write_bytes(b"\xff\x00\r\n")
+    assert git(repo, "add", "данные")[0] == 0
+    assert gitio.raw_group(["show", ":данные"], cwd=repo, binary=True).stdout == b"\xff\x00\r\n"
+    assert gitio.raw_group(["rev-parse", "--verify", "missing-ref"], cwd=repo).returncode != 0
+
+
+@pytest.mark.unit
+@pytest.mark.skipif(os.name != "nt", reason="requires real Windows Job Objects")
+def test_raw_windows_timeout_releases_descendant_file(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    import time
+
+    from ai_ops_kit.shared import gitio
+
+    # Put a real process in Git's position, with an open file that Windows
+    # won't allow us to remove while that child still owns it.
+    opened = tmp_path / "opened"
+    command = [sys.executable, "-I", "-S", "-c",
+               "import sys,time; f=open(sys.argv[1],'x'); time.sleep(60)", str(opened)]
+    popen = subprocess.Popen
+
+    def spawn(argv, **kwargs):
+        git_index = argv.index("git")
+        return popen([*argv[:git_index], *command], **kwargs)
+
+    monkeypatch.setattr(gitio.subprocess, "Popen", spawn)
+    with pytest.raises(subprocess.TimeoutExpired):
+        gitio.raw_group(["status"], cwd=tmp_path, timeout=3)
+    assert opened.is_file()
+    deadline = time.monotonic() + 2
+    while True:
+        try:
+            opened.unlink()
+            break
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.02)

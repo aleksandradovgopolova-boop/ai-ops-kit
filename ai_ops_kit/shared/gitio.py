@@ -28,9 +28,75 @@ def _exited(process: subprocess.Popen[str]) -> bool:
     return True
 
 
+def _windows_job():
+    """Private non-inheritable job. Closing its last handle terminates every member."""
+    import ctypes
+    from ctypes import wintypes
+
+    class BasicLimits(ctypes.Structure):
+        _fields_ = [("process_time", ctypes.c_int64), ("job_time", ctypes.c_int64),
+                    ("flags", wintypes.DWORD), ("min_set", ctypes.c_size_t), ("max_set", ctypes.c_size_t),
+                    ("max_processes", wintypes.DWORD), ("affinity", ctypes.c_size_t),
+                    ("priority", wintypes.DWORD), ("scheduling", wintypes.DWORD)]
+
+    class ExtendedLimits(ctypes.Structure):
+        _fields_ = [("basic", BasicLimits), ("io_counters", ctypes.c_uint64 * 6),
+                    ("memory_limits", ctypes.c_size_t * 4)]
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+    kernel.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+    kernel.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    job = kernel.CreateJobObjectW(None, None)
+    if not job:
+        raise ctypes.WinError(ctypes.get_last_error())
+    limits = ExtendedLimits()
+    limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+        error = ctypes.WinError(ctypes.get_last_error())
+        kernel.CloseHandle(job)
+        raise error
+    return kernel, job
+
+
+def _raw_windows(args, cwd, timeout, binary):
+    """Assign a waiting launcher before it can spawn Git (including Git for Windows shims)."""
+    import ctypes
+
+    # EOF before assignment (e.g. parent cancelled) exits without starting git.
+    launcher = ("import subprocess,sys; "
+                "sys.exit(subprocess.call(sys.argv[1:], stdin=subprocess.DEVNULL) "
+                "if sys.stdin.buffer.read(1) == b'1' else 2)")
+    command = ["git", *args]
+    kernel, job = _windows_job()
+    try:
+        process = subprocess.Popen([sys.executable, "-I", "-S", "-c", launcher, *command],
+                                   cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   text=not binary, encoding=None if binary else "utf-8")
+        try:
+            # CPython's Windows Popen owns this process handle for its lifetime.
+            if not kernel.AssignProcessToJobObject(job, int(process._handle)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            stdout, stderr = process.communicate(b"1" if binary else "1", timeout=timeout)
+        finally:
+            kernel.CloseHandle(job)
+            job = None
+            process.kill()  # also removes the waiting launcher if assignment failed
+            with process:
+                process.wait()
+    finally:
+        if job:
+            kernel.CloseHandle(job)
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
 def raw_group(args: list[str], *, cwd: str | Path | None = None,
               timeout: float = GIT_TIMEOUT_DEFAULT, binary: bool = False) -> subprocess.CompletedProcess:
     """Дословный вывод, конечное ожидание и cleanup собственной POSIX Git-группы."""
+    if sys.platform == "win32":
+        return _raw_windows(args, cwd, timeout, binary)
     with subprocess.Popen(["git", *args], cwd=cwd, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, text=not binary, start_new_session=True) as process:
         try:

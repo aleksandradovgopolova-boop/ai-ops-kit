@@ -107,6 +107,11 @@ def durable_create_batch(root: str | Path, documents: dict[str, str]) -> JsonDic
                                 or Path(k).is_absolute() or Path(k).as_posix() != k
                                 or any(p in ('.', '..') for p in k.split('/')) for k, v in documents.items()):
             raise ValueError('invalid create-only documents')
+        payloads = {k: v.encode('utf-8') for k, v in documents.items()}
+        if os.name == "nt":
+            from ai_ops_kit.shared import windows_files
+            windows_files.create_batch(Path(root), payloads, created)
+            return {'ok': True, 'created': created}
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
         with contextlib.ExitStack() as roots:
             rootfd = os.open(root, flags)
@@ -152,7 +157,6 @@ def durable_create_batch(root: str | Path, documents: dict[str, str]) -> JsonDic
                         os.fsync(stream.fileno())
                     return data
 
-            payloads = {k: v.encode('utf-8') for k, v in documents.items()}
             for name, payload in payloads.items():
                 with parent(name, False) as fd:
                     old = read(fd, name.split('/')[-1], len(payload)) if fd is not None else None
