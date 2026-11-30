@@ -7,6 +7,7 @@ raw_group сохраняет точный вывод, завершает соб�
 from __future__ import annotations
 
 import argparse
+import ctypes
 import os
 import signal
 import subprocess
@@ -28,9 +29,84 @@ def _exited(process: subprocess.Popen[str]) -> bool:
     return True
 
 
+def _windows_job() -> tuple[ctypes.CDLL, int]:
+    """Private non-inheritable job. Closing its last handle terminates every member."""
+    if sys.platform != "win32":
+        raise OSError("Windows Job Object requires Windows")
+    from ctypes import wintypes
+
+    class BasicLimits(ctypes.Structure):
+        _fields_ = [("process_time", ctypes.c_int64), ("job_time", ctypes.c_int64),
+                    ("flags", wintypes.DWORD), ("min_set", ctypes.c_size_t), ("max_set", ctypes.c_size_t),
+                    ("max_processes", wintypes.DWORD), ("affinity", ctypes.c_size_t),
+                    ("priority", wintypes.DWORD), ("scheduling", wintypes.DWORD)]
+
+    class ExtendedLimits(ctypes.Structure):
+        _fields_ = [("basic", BasicLimits), ("io_counters", ctypes.c_uint64 * 6),
+                    ("memory_limits", ctypes.c_size_t * 4)]
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+    kernel.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+    kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    job = kernel.CreateJobObjectW(None, None)
+    if not job:
+        raise ctypes.WinError(ctypes.get_last_error())
+    limits = ExtendedLimits()
+    limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+        error = ctypes.WinError(ctypes.get_last_error())
+        kernel.CloseHandle(job)
+        raise error
+    return kernel, job
+
+
+def _raw_windows(args: list[str], cwd: str | Path | None, timeout: float,
+                 binary: bool) -> subprocess.CompletedProcess:
+    """Assign a waiting launcher before it can spawn Git (including Git for Windows shims)."""
+    if sys.platform != "win32":
+        raise OSError("Windows Git launcher requires Windows")
+
+    command = ["git", *args]
+    kernel, job = _windows_job()
+    closed = False
+    try:
+        process = subprocess.Popen([sys.executable, "-I", "-S", str(Path(__file__).resolve()),
+                                    "--windows-job-git", *args],
+                                   cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   text=not binary, encoding=None if binary else "utf-8")
+        try:
+            # The gated child is alive; acquire exactly the rights required for assignment.
+            handle = kernel.OpenProcess(0x0100 | 0x0001, False, process.pid)  # SET_QUOTA | TERMINATE
+            if not handle:
+                raise ctypes.WinError(ctypes.get_last_error())
+            try:
+                if not kernel.AssignProcessToJobObject(job, handle):
+                    raise ctypes.WinError(ctypes.get_last_error())
+            finally:
+                kernel.CloseHandle(handle)
+            stdout, stderr = process.communicate(b"1" if binary else "1", timeout=timeout)
+        finally:
+            kernel.CloseHandle(job)
+            closed = True
+            process.kill()  # also removes the waiting launcher if assignment failed
+            with process:
+                process.wait()
+    finally:
+        if not closed:
+            kernel.CloseHandle(job)
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
 def raw_group(args: list[str], *, cwd: str | Path | None = None,
               timeout: float = GIT_TIMEOUT_DEFAULT, binary: bool = False) -> subprocess.CompletedProcess:
     """Дословный вывод, конечное ожидание и cleanup собственной POSIX Git-группы."""
+    if sys.platform == "win32":
+        return _raw_windows(args, cwd, timeout, binary)
     with subprocess.Popen(["git", *args], cwd=cwd, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, text=not binary, start_new_session=True) as process:
         try:
@@ -145,7 +221,40 @@ def resolve_base(root: str | Path, base_ref: str | None) -> dict:
             "reason": "не удалось определить base автоматически (нет текущей ветки/upstream/remote-default)"}
 
 
+def _windows_git(args: list[str]) -> Path:
+    """Select Git from an absolute inherited PATH entry outside the working project."""
+    cwd = Path.cwd().resolve()
+    roots = [cwd]
+    if args[:1] == ["-C"] and len(args) > 1:
+        roots.append((cwd / args[1]).resolve())
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if entry.startswith('"') and entry.endswith('"'):
+            entry = entry[1:-1]
+        directory = Path(entry)
+        if not directory.is_absolute() or any(directory.is_relative_to(root) for root in roots):
+            continue
+        try:
+            candidate = (directory / "git.exe").resolve(strict=True)
+            if candidate.is_file() and not any(candidate.is_relative_to(root) for root in roots):
+                return candidate
+        except (OSError, RuntimeError):
+            continue
+    raise FileNotFoundError("git.exe отсутствует в абсолютных каталогах PATH вне проекта")
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--windows-job-git"]:
+        # EOF or a bad token means the parent never authorized this child to start Git.
+        if sys.platform != "win32" or not (sys.flags.isolated and sys.flags.no_site):
+            return 2
+        if sys.stdin.buffer.read(1) != b"1":
+            return 2
+        try:
+            executable = _windows_git(argv[1:])
+        except OSError as exc:
+            sys.stderr.buffer.write((str(exc) + "\n").encode("utf-8"))
+            return 2
+        return subprocess.call([str(executable), *argv[1:]], stdin=subprocess.DEVNULL)
     ap = argparse.ArgumentParser(prog="gitio.py")
     ap.add_argument("--selftest", action="store_true")
     ap.parse_args(argv)          # разбор ради проверки аргументов; результат не нужен

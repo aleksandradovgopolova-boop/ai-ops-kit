@@ -3,16 +3,90 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import contextvars
 import functools
 import hashlib
 import json
 import os
 from pathlib import Path
 import stat
+import signal
+import threading
+import time
 import uuid
 
 AREA = ".ai/runtime/sessions/.migrations"
 LIMIT = 128 * 1024 * 1024
+
+
+_read_deadline = contextvars.ContextVar("hook_read_deadline", default=None)
+_reading = contextvars.ContextVar("hook_reading", default=False)
+_read_timeout_action = contextvars.ContextVar("hook_read_timeout_action", default=None)
+
+
+class HookReadInterrupted(BaseException):
+    """Не превращать deadline/cancel в пойманную ошибку binding и запись blocked."""
+
+
+@contextlib.contextmanager
+def hook_read_budget(seconds, *, on_blocked_read=None):
+    token = _read_deadline.set(time.monotonic() + seconds)
+    action = _read_timeout_action.set(on_blocked_read)
+    try:
+        yield
+    finally:
+        _read_timeout_action.reset(action)
+        _read_deadline.reset(token)
+
+
+@contextlib.contextmanager
+def reading():
+    """Прерываемая read-only фаза; никогда не оборачивать durable mutation."""
+    deadline = _read_deadline.get()
+    if deadline is None or _reading.get():
+        yield
+        return
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise HookReadInterrupted("истёк общий бюджет чтения hook")
+    if not all(hasattr(signal, name) for name in ("getitimer", "setitimer", "ITIMER_REAL", "SIGALRM")):
+        # Windows cannot interrupt a blocked pipe/file read with a Python signal.
+        # Only the CLI owns the process and may terminate it. Disarm and join
+        # before returning control to code that can commit durable state.
+        abort = _read_timeout_action.get()
+        if abort is None:
+            raise HookReadInterrupted("таймаут чтения требует отдельного процесса hook")
+        watchdog = threading.Timer(remaining, abort)
+        watchdog.daemon = True
+        watchdog.start()
+        token = _reading.set(True)
+        try:
+            yield
+            if time.monotonic() >= deadline:
+                raise HookReadInterrupted("истёк общий бюджет чтения hook")
+        finally:
+            watchdog.cancel()
+            watchdog.join()
+            _reading.reset(token)
+        return
+    if signal.getitimer(signal.ITIMER_REAL) != (0.0, 0.0):
+        raise HookReadInterrupted("таймер чтения hook уже занят")
+    def interrupt(signum, frame):
+        raise HookReadInterrupted("чтение hook отменено" if signum == signal.SIGTERM
+                                  else "истёк общий бюджет чтения hook")
+    alarm = signal.signal(signal.SIGALRM, interrupt)
+    termination = signal.signal(signal.SIGTERM, interrupt)
+    token = _reading.set(True)
+    try:
+        signal.setitimer(signal.ITIMER_REAL, remaining)
+        yield
+        if time.monotonic() >= deadline:
+            raise HookReadInterrupted("истёк общий бюджет чтения hook")
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        _reading.reset(token)
+        signal.signal(signal.SIGALRM, alarm)
+        signal.signal(signal.SIGTERM, termination)
 
 
 def encoded(value):
@@ -168,8 +242,7 @@ def inventory(root, prefixes, *, exclude=()):
 
 
 def incomplete(root):
-    from ai_ops_kit.lifecycle import project_session
-    with project_session.reading():
+    with reading():
         _incomplete(root)
 
 
@@ -181,15 +254,37 @@ def _incomplete(root):
         if transaction.name == "writer.lock":
             continue
         path = transaction / "journal.json"
-        journal = document(path, atomic=True)
+        if os.name == "nt":
+            from ai_ops_kit.shared import lifecycle_store
+            journal = json.loads(lifecycle_store.windows_read_file(path, LIMIT))
+        else:
+            journal = document(path, atomic=True)
         if journal.get("phase") not in ("committed", "rolled_back"):
             raise ValueError("incomplete state migration; inspect and explicitly roll back before continuing")
 
 
 @contextlib.contextmanager
+def windows_lock(path, *, exclusive, busy):
+    from ai_ops_kit.lifecycle import project_session
+    from ai_ops_kit.shared import lifecycle_store
+    with contextlib.ExitStack() as held:
+        # Acquisition can stall on a network volume. The only files it can
+        # create are lock infrastructure; disarm before entering the writer.
+        with project_session.reading():
+            held.enter_context(lifecycle_store.windows_lock_file(path, exclusive=exclusive, busy=busy))
+        yield
+
+
+@contextlib.contextmanager
 def barrier(root, *, exclusive=False, recovery=False):
-    import fcntl
     path = Path(root) / AREA / "writer.lock"
+    if os.name == "nt":
+        with windows_lock(path, exclusive=exclusive, busy="state migration/writer busy; no request was restarted"):
+            if not recovery:
+                incomplete(root)
+            yield
+        return
+    import fcntl
     with parent(path, create=True) as (directory, name):
         fd = os.open(name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=directory)
         try:

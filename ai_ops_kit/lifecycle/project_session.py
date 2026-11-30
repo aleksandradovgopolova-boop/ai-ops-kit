@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import hashlib
 import contextlib
-import contextvars
 import errno
 import functools
 import json
@@ -33,51 +32,12 @@ RUNTIMES = {"claude-code": ".claude/settings.json", "codex": ".codex/hooks.json"
 ARTIFACT_ROOTS = ("features", ".ai/runplan", "openspec/changes")
 EVENTS = ("SessionStart", "UserPromptSubmit", "Stop")
 HOOK_READ_SECONDS = 10  # внешний hook: 15 с; остаток — cleanup и ответ
-_read_deadline = contextvars.ContextVar("hook_read_deadline", default=None)
-_reading = contextvars.ContextVar("hook_reading", default=False)
+reading = session_migration_store.reading
+HookReadInterrupted = session_migration_store.HookReadInterrupted
 
 
-class HookReadInterrupted(BaseException):
-    """Не превращать deadline/cancel в пойманную ошибку binding и запись blocked."""
-
-
-@contextlib.contextmanager
-def hook_read_budget():
-    token = _read_deadline.set(time.monotonic() + HOOK_READ_SECONDS)
-    try:
-        yield
-    finally:
-        _read_deadline.reset(token)
-
-
-@contextlib.contextmanager
-def reading():
-    """Прерываемая read-only фаза; никогда не оборачивать durable mutation."""
-    deadline = _read_deadline.get()
-    if deadline is None or _reading.get():
-        yield
-        return
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
-        raise HookReadInterrupted("истёк общий бюджет чтения hook")
-    if signal.getitimer(signal.ITIMER_REAL) != (0.0, 0.0):
-        raise HookReadInterrupted("таймер чтения hook уже занят")
-    def interrupt(signum, frame):
-        raise HookReadInterrupted("чтение hook отменено" if signum == signal.SIGTERM
-                                  else "истёк общий бюджет чтения hook")
-    alarm = signal.signal(signal.SIGALRM, interrupt)
-    termination = signal.signal(signal.SIGTERM, interrupt)
-    token = _reading.set(True)
-    try:
-        signal.setitimer(signal.ITIMER_REAL, remaining)
-        yield
-        if time.monotonic() >= deadline:
-            raise HookReadInterrupted("истёк общий бюджет чтения hook")
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        _reading.reset(token)
-        signal.signal(signal.SIGALRM, alarm)
-        signal.signal(signal.SIGTERM, termination)
+def hook_read_budget(*, on_blocked_read=None):
+    return session_migration_store.hook_read_budget(HOOK_READ_SECONDS, on_blocked_read=on_blocked_read)
 
 
 def read_phase(function):
@@ -233,11 +193,15 @@ def write(path, data):
 @contextlib.contextmanager
 def session_lock(path):
     """Не ждать чужого writer бесконечно; тот же lock-файл, что у ledger."""
+    path = Path(str(path) + ".lock")
+    if os.name == "nt":
+        with session_migration_store.windows_lock(path, exclusive=True, busy="сессию уже обрабатывает другой процесс"):
+            yield
+        return
     try:
         import fcntl
     except ImportError as exc:
         raise ValueError("обязательная блокировка сессии недоступна") from exc
-    path = Path(str(path) + ".lock")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as handle:
         try:
@@ -267,7 +231,7 @@ def _begin(root, runtime, session, prompt, turn, directory, continuation_validat
         task["input_origin"] = input_origin
     if receipt:
         path, payload = receipt
-        result = lifecycle_store.durable_create_batch(directory, {str(path.relative_to(directory)): payload})
+        result = lifecycle_store.durable_create_batch(directory, {path.relative_to(directory).as_posix(): payload})
         if not result.get("ok"):
             raise ValueError("не удалось сохранить immutable пользовательский ввод: " + str(result.get("error")))
     if fresh or receipt:
@@ -286,7 +250,7 @@ def _begin_read(root, runtime, session, prompt, turn, directory, continuation_va
     if replay:
         task = load(root, runtime, session)
         expected = input_receipt(task, prompt, turn, request)
-        if len(replay) != 1 or json.loads(replay[0].read_text()) != expected:
+        if len(replay) != 1 or json.loads(replay[0].read_text(encoding="utf-8")) != expected:
             raise ValueError("повтор пользовательского ввода конфликтует или относится к прежней задаче")
         if task.get("status") == "accepted" or task.get("input_latest") != request or continuation_validator is None:
             raise ValueError("поздний повтор пользовательского ввода не является новым запросом")
@@ -311,7 +275,7 @@ def _begin_read(root, runtime, session, prompt, turn, directory, continuation_va
             if not retry:
                 continuation_validator(root, runtime, session, active)
             path = directory / (active["request_id"] + ".inputs") / (request + ".json")
-            relative = str(path.relative_to(root))
+            relative = path.relative_to(root).as_posix()
             if git(root, "ls-files", "--", relative) or not git(root, "check-ignore", "--", relative):
                 raise ValueError("пользовательский ввод требует ignored runtime path вне публичного Git")
             payload = json.dumps(input_receipt(active, prompt, turn, request), ensure_ascii=False, indent=2)
@@ -462,28 +426,28 @@ def artifact_inputs(root, fid, *, before_read=None):
             if path.is_symlink():
                 raise ValueError("симлинк в артефактах текущей задачи не подтверждён")
             if path.is_file():
-                key = str(path.relative_to(root))
+                key = path.relative_to(root).as_posix()
                 files[key] = digest(within(root, key).read_bytes())
     request = fid.removeprefix("session-")
     inputs = {}
     for directory in _read_path(root, ".ai/runtime/sessions", before_read).glob(f"project-*/{request}.inputs"):
         if directory.is_symlink() or directory.parent.is_symlink():
             raise ValueError("симлинк в пользовательском вводе не подтверждён")
-        if git(root, "ls-files", "--", str(directory.relative_to(root))):
+        if git(root, "ls-files", "--", directory.relative_to(root).as_posix()):
             raise ValueError("пользовательский ввод попал в публичный Git")
         for path in directory.rglob("*"):
             if before_read:
                 before_read(path)
             if path.is_symlink() or not path.is_file():
                 raise ValueError("неверный файл пользовательского ввода")
-            relative = str(path.relative_to(root))
+            relative = path.relative_to(root).as_posix()
             git(root, "check-ignore", "--", relative)
             inputs[relative] = digest(path.read_bytes())
-        task = json.loads((directory.parent / (request + ".json")).read_text())
+        task = json.loads((directory.parent / (request + ".json")).read_text(encoding="utf-8"))
         if inputs != task.get("input_receipts", {}):
             raise ValueError("состав пользовательского ввода изменён или запись не завершена")
     for task_path in within(root, ".ai/runtime/sessions").glob(f"project-*/{request}.json"):
-        task = json.loads(task_path.read_text())
+        task = json.loads(task_path.read_text(encoding="utf-8"))
         events = task.get("input_events", [])
         if (task.get("input_receipts", {}) != inputs or not isinstance(events, list)
                 or len(events) != len(inputs) or set(events) != set(inputs)
