@@ -12,6 +12,8 @@ import time
 from collections.abc import Sequence
 from typing import IO, Any
 
+from ai_ops_kit.shared import process_group
+
 JsonDict = dict[str, Any]
 
 
@@ -35,14 +37,15 @@ class RPC:
         self.selector = selectors.DefaultSelector()
         self.writer = selectors.DefaultSelector()
         self.closed = False
+        self.windows_job: process_group.WindowsJob | None = None
         # Не переносим API keys, доступы инструментов и произвольные env-настройки модели.
         env = {k: v for k, v in os.environ.items() if k in (
             "HOME", "PATH", "TMPDIR", "LANG", "SYSTEMROOT", "CODEX_HOME",
             "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE")}
         try:
-            self.process = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.PIPE,
-                                            stdout=subprocess.PIPE, stderr=self.stderr,
-                                            start_new_session=True)
+            self.process, self.windows_job = process_group.spawn(
+                command, cwd=cwd, env=env, stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=self.stderr)
             self.selector.register(_pipe(self.process.stdout), selectors.EVENT_READ)
             os.set_blocking(_pipe(self.process.stdin).fileno(), False)
             self.writer.register(_pipe(self.process.stdin), selectors.EVENT_WRITE)
@@ -138,6 +141,11 @@ class RPC:
             return
         self.closed = True
         try:
+            if self.windows_job is not None:
+                # На Windows нет os.killpg: группу держит Job Object (process_group).
+                self.windows_job.terminate()
+                self.process.wait(timeout=3)
+                return
             # Сигналим собственной группе ДО reaping leader: его PID ещё не может быть переиспользован.
             # Успешное завершение leader не означает, что закончились его потомки.
             try:

@@ -11,6 +11,7 @@ includes:
   - ai_ops_kit/engine/execution_pipeline.py
   - ai_ops_kit/shared/lifecycle_store.py
   - ai_ops_kit/shared/gitio.py
+  - ai_ops_kit/shared/process_group.py
   - ai_ops_kit/providers/orchestrator.py
   - ai_ops_kit/engine/run_plan.py
   - ai_ops_kit/engine/tool_broker.py

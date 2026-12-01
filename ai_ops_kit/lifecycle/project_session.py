@@ -21,7 +21,7 @@ from pathlib import Path
 
 import yaml
 
-from ai_ops_kit.shared import gitio, lifecycle_store, review_verdict
+from ai_ops_kit.shared import gitio, lifecycle_store, process_group, review_verdict
 from ai_ops_kit.lifecycle import session_migration_store
 
 MARKER = "ai-ops-kit:project-session"
@@ -336,8 +336,8 @@ def run_process(command, root, directory, *, timeout=300, progress=None, env=Non
             if remaining <= 0:
                 raise subprocess.TimeoutExpired(command, timeout)
             try:
-                process = subprocess.Popen(command, cwd=root, stdout=out, stderr=err,
-                                           start_new_session=True, env=env)
+                process, windows_job = process_group.spawn(command, cwd=root, stdout=out, stderr=err,
+                                                           env=env)
                 break
             except OSError as exc:
                 # Только отказ создания/exec ДО возврата Popen; ни wait, ни exit,
@@ -366,11 +366,15 @@ def run_process(command, root, directory, *, timeout=300, progress=None, env=Non
                         continue
             finally:
                 # Владеем всей группой: не оставляем потомков даже после выхода родителя.
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    # Группа уже завершилась; дождаться учёта выхода непосредственного ребёнка.
-                    process.wait()
+                if windows_job is not None:
+                    # На Windows нет os.killpg: группу держит Job Object (process_group).
+                    windows_job.terminate()
+                else:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        # Группа уже завершилась; дождаться учёта выхода непосредственного ребёнка.
+                        process.wait()
                 process.wait()
     tails = []
     for path in (stdout, stderr):
