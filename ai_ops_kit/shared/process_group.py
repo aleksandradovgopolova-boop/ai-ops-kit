@@ -12,6 +12,7 @@ KILL_ON_JOB_CLOSE (тот же, что у `gitio.raw_group`) и только п�
 from __future__ import annotations
 
 import ctypes
+import logging
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -63,8 +64,11 @@ class WindowsJob:
             job = 0
             try:
                 job_kernel, job = gitio._windows_job()
-            except OSError:
-                pass
+            except OSError as exc:
+                # Без job запуск продолжается: terminate() завершит хотя бы сам процесс.
+                logging.getLogger(__name__).warning("Windows Job Object недоступен (%s); потомки "
+                                                    "процесса pid=%s не будут завершены", exc,
+                                                    self.process.pid)
             if job and not job_kernel.AssignProcessToJobObject(job, handle):
                 job_kernel.CloseHandle(job)
                 job_kernel, job = None, 0
