@@ -127,3 +127,4 @@ jobs:
           tests/unit/test_gitio.py::test_raw_group_reads_russian_project_root_and_exact_bytes
           tests/unit/test_gitio.py::test_raw_windows_timeout_releases_descendant_file
           tests/unit/test_windows_session_storage.py
+          tests/unit/test_process_group.py
