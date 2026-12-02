@@ -27,6 +27,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -192,7 +193,39 @@ def render(report: dict) -> str:
     return "\n".join(lines)
 
 
+def check_update_source(root, installer):
+    package = Path(installer).resolve().parents[1]
+    try:
+        target = (package / "VERSION").read_text(encoding="utf-8").strip()
+        cfg = yaml.safe_load((Path(root) / ".ai-ops.yaml").read_text(encoding="utf-8"))
+        installed = cfg["parent"]["installed_version"]
+        versions = (target, installed)
+        if not all(isinstance(v, str) and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v) for v in versions):
+            raise ValueError("ожидались версии Кита вида X.Y.Z")
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:
+        print(f"Не удалось сверить версии для {package}: {exc}", file=sys.stderr)
+        return 2
+    revision = None
+    if (package / ".git").exists():
+        try:
+            git = subprocess.run(["git", "-C", str(package), "rev-parse", "--verify", "HEAD"],
+                                 capture_output=True, text=True, timeout=5)
+            if git.returncode == 0:
+                revision = git.stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    print(f"Источник обновления: {package}, версия {target}, коммит {revision or 'неизвестен'}", file=sys.stderr)
+    available, current = (tuple(map(int, v.split("."))) for v in versions)
+    if available < current:
+        print(f"Установлен Кит {installed}. Обновление до {target} привело бы к откату. "
+              "Укажите AI_OPS_HOME или обновите ~/ai-ops-kit.", file=sys.stderr)
+        return 2
+    return 0
+
+
 def main(argv):
+    if len(argv) == 4 and argv[1] == "--check-update-source":
+        return check_update_source(argv[2], argv[3])
     root = "."
     js = "--json" in argv
     for a in argv[1:]:

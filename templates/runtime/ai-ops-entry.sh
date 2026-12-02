@@ -11,6 +11,18 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 managed="$here/.ai/managed"
 
+if [ "${1:-}" = update ]; then
+  for arg in "$@"; do
+    case "$arg" in
+      -h|--help)
+        echo "Использование: ./ai-ops update [--in-place] [--refresh-ci] [--force]"
+        echo "Обновить Кит согласно политике проекта. --in-place применяет изменения в рабочей копии."
+        exit 0 ;;
+    esac
+  done
+  cd "$here"
+fi
+
 if [ ! -d "$managed" ]; then
   echo "AI Ops в этом репозитории не установлен (нет .ai/managed)." >&2
   exit 2
@@ -145,6 +157,10 @@ except Exception: print('stable', end='')" 2>/dev/null)
   echo "$tmp/kit/installer/ai_ops.py"
 }
 
+check_update_source() {
+  "$py" "$managed/ai_ops_kit/lifecycle/child_doctor.py" --check-update-source "$here" "$1"
+}
+
 cmd=${1:-}
 case "$cmd" in
   # `status` СОЗНАТЕЛЬНО не здесь: у владельца «status» — это «что идёт прямо сейчас», продуктовый
@@ -191,6 +207,7 @@ case "$cmd" in
   # имён нет, и команду можно честно вести в установщик наравне с прочими kit-командами.
   init | capability | bundle | setup | update | diff | validate | migrate | verify-capabilities | selftest | delivery-proof | usage | audit | drift | subsession | engops | method | ui-status)
     if inst=$(find_installer); then
+      if [ "$cmd" = update ]; then check_update_source "$inst" || exit 2; fi
       exec "$py" "$inst" "$@"
     fi
     # Клон по адресу — только для `update`: остальные команды установщика либо не про эту дочку,
@@ -201,6 +218,7 @@ case "$cmd" in
         # переживший Ctrl-C, — мусор, о котором человек не узнает.
         tmpdir=${inst%/kit/installer/ai_ops.py}
         trap 'rm -rf "$tmpdir"' EXIT INT TERM
+        check_update_source "$inst" || exit 2
         "$py" "$inst" "$@"
         rc=$?
         rm -rf "$tmpdir"

@@ -134,3 +134,38 @@ def tempdir() -> str:
 def _require_git():
     if shutil.which("git") is None:
         pytest.skip("нужен git")
+
+
+@pytest.mark.parametrize("version,allows_update", [("4.9.9", False), ("4.15.0", True), ("4.100.0", True)])
+def test_installed_wrapper_checks_home_clone_before_execution(stage, version, allows_update):
+    import yaml
+
+    child, env, _ = stage
+    cfg = child / ".ai-ops.yaml"
+    settings = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    settings["parent"]["installed_version"] = "4.15.0"
+    cfg.write_text(yaml.safe_dump(settings, allow_unicode=True), encoding="utf-8")
+    kit = Path(env["HOME"]) / "ai-ops-kit"
+    (kit / "installer").mkdir(parents=True)
+    (kit / "VERSION").write_text(version, encoding="utf-8")
+    (kit / "installer/ai_ops.py").write_text("from pathlib import Path\nPath('invoked').touch()\n", encoding="utf-8")
+    _git("init", "-q", cwd=kit)
+    _git("-c", "user.email=t@t.t", "-c", "user.name=t", "commit", "--allow-empty", "-qm", "source", cwd=kit)
+    sha = _git("rev-parse", "HEAD", cwd=kit).stdout.strip()
+    before = _git("show-ref", cwd=child).stdout
+    result = subprocess.run(["./ai-ops", "update", "--force"], cwd=child, text=True, capture_output=True,
+                            env={**env, "AI_OPS_PYTHON": sys.executable})
+    assert result.returncode == (0 if allows_update else 2), result.stderr
+    assert all(s in result.stderr for s in (str(kit), version, sha))
+    assert (child / "invoked").exists() == allows_update
+    assert before == _git("show-ref", cwd=child).stdout
+
+
+@pytest.mark.parametrize("flag", ["--help", "-h"])
+def test_update_help_never_starts_an_update(tmp_path, flag):
+    wrapper = PKG_ROOT / "templates/runtime/ai-ops-entry.sh"
+    for command in (["sh", str(wrapper)], [sys.executable, str(INSTALLER)]):
+        result = subprocess.run([*command, "update", flag], cwd=tmp_path, capture_output=True, text=True)
+        assert result.returncode == 0
+        assert "Использование" in result.stdout
+        assert list(tmp_path.iterdir()) == []
