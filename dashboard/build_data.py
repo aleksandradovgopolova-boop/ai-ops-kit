@@ -148,8 +148,10 @@ def north_star(root: Path):
             d = yaml.safe_load(text) or {}
         except Exception:  # noqa: BLE001 — битый yaml: падаем на regex-запасной путь
             d = {}
+        if not isinstance(d, dict) or not isinstance(d.get("principles", []), list):
+            return None
         for p in d.get("principles", []) or []:
-            if p.get("id") == "dp-005":
+            if isinstance(p, dict) and p.get("id") == "dp-005":
                 return " ".join(str(p.get("principle", "")).split())
     m = re.search(r"id:\s*dp-005.*?principle:\s*>\s*\n((?:\s+.*\n)+?)\s+\w+:", text, re.DOTALL)
     return " ".join(m.group(1).split()) if m else None
@@ -460,8 +462,15 @@ def metric_observations(root: Path):
         data = yaml.safe_load(text) or {}
     except Exception:  # noqa: BLE001 — битый yaml: молчим, блок скрыт
         return None
-    obs = data.get("observations") or []
-    if not obs:
+    if not isinstance(data, dict) or not isinstance(data.get("aggregate") or {}, dict):
+        return None
+    obs = data.get("observations")
+    if not isinstance(obs, list) or not obs:
+        return None
+    if any(not isinstance(row, dict) or not isinstance(row.get("metrics") or {}, dict) for row in obs):
+        return None
+    if any(not isinstance((row.get("metrics") or {}).get(key) or {}, dict)
+           for row in obs for key in ("rework_rate", "post_merge_defect_rate")):
         return None
     return {
         "honest_note": data.get("honest_note"),
@@ -485,7 +494,7 @@ def guardrail_windows(observations, now=None):
                 start = _dt.datetime.fromisoformat(item["opened_at"].replace("Z", "+00:00"))
                 end = start + _dt.timedelta(days=item.get("window_days", 7))
                 expired += end <= now
-            except (KeyError, ValueError, TypeError):
+            except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
                 pass
     return {"pending": pending, "expired": expired,
             "label": "итог не снят" if expired else ("окна открыты" if pending else "см. наблюдения")}
@@ -969,7 +978,8 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
     obs = metric_observations(root)
     delivery = None if standalone else delivery_evidence(root)
     field = field_readout(root)
-    repo = repo_slug(root)
+    has_git = not standalone or (root / ".git").exists()
+    repo = repo_slug(root) if has_git else None
     health = _health_from_passport(psections)
     health["tech"] = ((delivery or {}).get("tech") or {}).get("state") or "unknown"
     if not standalone:
@@ -1000,7 +1010,7 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
         },
         "goals": g,
         "current_focus": current_focus(plan),
-        "next_action": action, "recent_changes": recent_changes(root),
+        "next_action": action, "recent_changes": recent_changes(root) if has_git else None,
         "waiting_on_owner": waiting,
         "roadmap": road,
         "issues": None if standalone else open_issues(root),

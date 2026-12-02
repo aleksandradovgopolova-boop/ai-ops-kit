@@ -50,3 +50,17 @@ def test_external_document_is_rejected_before_writing(tmp_path):
     with pytest.raises(ValueError, match="пределы проекта"):
         build_data.child_console(root, None)
     assert not (root / "product-console.html").exists()
+
+
+@pytest.mark.parametrize("evidence", ["[one]", "observations: [one]", "observations: [{metrics: [one]}]"])
+def test_invalid_optional_observations_still_open_console(tmp_path, evidence):
+    source = tmp_path / "context/product/metric-observations.yaml"
+    source.parent.mkdir(parents=True)
+    source.write_text(evidence)
+    decisions = tmp_path / "decisions/registry.yaml"
+    decisions.parent.mkdir()
+    decisions.write_text("[one]")
+    assert build_data.child_console(tmp_path, None) == 0
+    data = snapshot(tmp_path / "product-console.html")
+    assert data["north_star"] is None
+    assert data["metrics"]["observations"] is None
