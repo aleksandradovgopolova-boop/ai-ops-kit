@@ -591,10 +591,16 @@ def widen_allowed_range(version):
 
 
 def run_validators(names):
+    # Валидаторы проверяют ЭТУ дочку её же managed-кодом. `./ai-ops` кладёт в PYTHONPATH managed
+    # исходного checkout'а, а update с `update_policy: pr` применяется во временной копии: без этого
+    # новые хуки сверялись со СТАРЫМ project_session и обновление откатывалось (ИИ-Среда, 02.12.2026).
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join([str(_ao().MANAGED)] + [
+        p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p and Path(p) != Path(_ao().MANAGED)])
     results = []
     for n in names:
         cmd = [sys.executable, str(_ao().CI / n[0])] + n[1:]
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env)
         results.append({"check": " ".join(n), "status": "pass" if r.returncode == 0 else "fail"})
     return results
 
