@@ -14,10 +14,11 @@ managed="$here/.ai/managed"
 if [ "${1:-}" = update ]; then
   for arg in "$@"; do
     case "$arg" in
-      -h|--help)
+      -h | --help)
         echo "Использование: ./ai-ops update [--in-place] [--refresh-ci] [--force]"
         echo "Обновить Кит согласно политике проекта. --in-place применяет изменения в рабочей копии."
-        exit 0 ;;
+        exit 0
+        ;;
     esac
   done
   cd "$here"
