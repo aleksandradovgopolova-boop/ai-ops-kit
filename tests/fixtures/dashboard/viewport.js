@@ -82,7 +82,8 @@
   }
   try {
     const trigger = key => q(`[data-modal="${key}"]`);
-    for (const key of ["panel:release","published-release"]) await dialog(key, trigger(key));
+    await dialog("panel:release", trigger("panel:release"));
+    if (result.publishedReleaseAvailable) await dialog("published-release", trigger("published-release"));
     const listButton = trigger("panel:artifacts");
     const cards = all("#spine [data-modal]").map(el => el.dataset.modal);
     result.cards = cards;
