@@ -159,7 +159,7 @@ except Exception: print('stable', end='')" 2>/dev/null)
 }
 
 check_update_source() {
-  "$py" "$managed/ai_ops_kit/lifecycle/child_doctor.py" --check-update-source "$here" "$1"
+  PYTHONIOENCODING=utf-8 "$py" "$managed/ai_ops_kit/lifecycle/child_doctor.py" --check-update-source "$here" "$1"
 }
 
 cmd=${1:-}

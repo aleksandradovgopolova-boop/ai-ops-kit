@@ -153,10 +153,14 @@ def test_installed_wrapper_checks_home_clone_before_execution(stage, version, al
     _git("-c", "user.email=t@t.t", "-c", "user.name=t", "commit", "--allow-empty", "-qm", "source", cwd=kit)
     sha = _git("rev-parse", "HEAD", cwd=kit).stdout.strip()
     before = _git("show-ref", cwd=child).stdout
-    result = subprocess.run(["./ai-ops", "update", "--force"], cwd=child, text=True, capture_output=True,
-                            env={**env, "AI_OPS_PYTHON": sys.executable})
+    result = subprocess.run(["./ai-ops", "update", "--force"], cwd=child, capture_output=True,
+                            env={**env, "AI_OPS_PYTHON": sys.executable, "PYTHONUTF8": "0",
+                                 "PYTHONIOENCODING": "cp1252"})
     assert result.returncode == (0 if allows_update else 2), result.stderr
-    assert all(s in result.stderr for s in (str(kit), version, sha))
+    diagnostic = result.stderr.decode("utf-8")
+    assert all(s in diagnostic for s in ("Источник обновления", str(kit), version, sha))
+    if not allows_update:
+        assert "привело бы к откату" in diagnostic
     assert (child / "invoked").exists() == allows_update
     assert before == _git("show-ref", cwd=child).stdout
 
