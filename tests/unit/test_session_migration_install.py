@@ -37,18 +37,20 @@ def test_stock_old_source_update_migration_and_state_rollback(tmp_path, outcome)
     env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "PYTHONDONTWRITEBYTECODE": "1",
            "PYTHONPATH": "", "PYTHONNOUSERSITE": "1", "AI_OPS_PYTHON": sys.executable}
 
-    def run(command, *, payload=None, cwd=root):
-        result = subprocess.run(command, cwd=cwd, env=env, input=payload,
+    def run(command, *, payload=None, cwd=root, source=None):
+        # Smoke-валидатор из git archive иначе может импортировать editable-копию pytest.
+        child_env = {**env, "PYTHONPATH": str(source)} if source else env
+        result = subprocess.run(command, cwd=cwd, env=child_env, input=payload,
                                 text=True, capture_output=True, timeout=180)
         assert result.returncode == 0, result.stdout[-12000:] + result.stderr[-3000:]
         return result
 
-    run([sys.executable, str(old / "installer/ai_ops.py"), "init", str(root)])
+    run([sys.executable, str(old / "installer/ai_ops.py"), "init", str(root)], source=old)
     config = root / ".ai-ops.yaml"
     cfg = yaml.safe_load(config.read_text())
     cfg.setdefault("standard", {})["team_session"] = "required"
     config.write_text(yaml.safe_dump(cfg, allow_unicode=True))
-    run([sys.executable, str(old / "installer/ai_ops.py"), "update", "--in-place"])
+    run([sys.executable, str(old / "installer/ai_ops.py"), "update", "--in-place"], source=old)
     # Own product changes exist before the requests; migration must preserve these bytes.
     (root / "src/calc.py").write_text("def add(a, b):\n    return a + b  # owner change\n")
     requests = {}
@@ -64,7 +66,7 @@ def test_stock_old_source_update_migration_and_state_rollback(tmp_path, outcome)
     product_before = (root / "src/calc.py").read_bytes()
     snapshot, plan = tmp_path / "snapshot.json", tmp_path / "plan.json"
     captured = migration.capture(root, snapshot)
-    run([sys.executable, str(SOURCE / "installer/ai_ops.py"), "update", "--in-place"])
+    run([sys.executable, str(SOURCE / "installer/ai_ops.py"), "update", "--in-place"], source=SOURCE)
     assert migration.protected_files(root) == before
     if outcome == "rollback":
         local_plan = tmp_path / "self-attested-plan.json"

@@ -128,3 +128,13 @@ jobs:
           tests/unit/test_gitio.py::test_raw_windows_timeout_releases_descendant_file
           tests/unit/test_windows_session_storage.py
           tests/unit/test_process_group.py
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: '3.13'}
+      - run: python -m pip install "pyyaml==6.*" "pytest==9.*" "hypothesis==6.*"
+      - name: "Windows Python 3.13 — подготовка и ожидание вердикта"
+        env:
+          PYTHONUTF8: "0"
+        run: >-
+          python -m pytest -q
+          tests/unit/test_team_hook_windows.py::test_recover_preparation_reads_utf8_controller_artifacts_on_cp1251
+          tests/unit/test_project_session_review_wait.py

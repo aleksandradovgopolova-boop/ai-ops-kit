@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 
 import yaml
 
@@ -16,7 +17,6 @@ from ai_ops_kit.cli.project_session_completion import ResearchCheckpointRequired
 def current_session(root, runtime, session, task, signals):
     """Штатный controller готовит работу для уже открытого tool loop, без модели."""
     task = revalidated_pending(root, runtime, session, task)
-    from pathlib import Path
     import subprocess
     from ai_ops_kit.gates import gate_executor
     from ai_ops_kit.lifecycle import work_claims
@@ -142,7 +142,7 @@ def waiting_continuation(root, runtime, session, task):
             or preparation.get("spec") != path or not isinstance(preparation.get("signals"), dict)):
         raise ValueError("нет подтверждённого ожидания данных текущим агентом")
     plan = run_plan.build_plan(dict(preparation["signals"], task_text=task["prompt"]), workitem_id=fid)
-    spec = yaml.safe_load(sessions.within(root, path).read_text())
+    spec = yaml.safe_load(sessions.within(root, path).read_text(encoding="utf-8"))
     if (preparation.get("workflow") != plan["base_workflow"] or not isinstance(spec, dict)
             or spec.get("kind") != "spec" or spec.get("workitem_id") != fid
             or not isinstance(spec.get("sections"), dict)):
@@ -219,29 +219,75 @@ def prepare(root, runtime, session, task, signals, *, autonomous=False):
     return saved if errors else None
 
 
+def _claude_child_context(root, payload):
+    """agent_id хост передаёт только для subagent/in-process teammate."""
+    session = payload["session_id"]
+    agent_id = payload["agent_id"]
+    if not isinstance(agent_id, str) or not agent_id.strip():
+        raise ValueError("некорректный agent_id в событии Claude")
+    with sessions.session_lock(sessions.session_dir(root, "claude-code", session) / "requests"):
+        task = sessions.load(root, "claude-code", session, missing_ok=True)
+        if task is None or task["status"] not in ("pending", "running", "blocked"):
+            raise ValueError("для дочернего агента не найдена активная задача в этой сессии Claude; "
+                             "сверь поручение с основным агентом")
+        verdict = sessions._verify(root, "claude-code", session, task=task)
+        return (f"Дочерний агент работает по задаче {task['request_id']} основной сессии. "
+                f"Передай ей результат. Запуск и приёмку ведёт основной агент. "
+                f"Задача ожидает приёмки: {verdict['reason']}.")
+
+
+@sessions.read_phase
+def _hook_project(runtime, payload):
+    cwd_root = sessions.project_root(payload["cwd"])
+    host = os.environ.get("CLAUDE_PROJECT_DIR") if runtime == "claude-code" else None
+    if not host:
+        return cwd_root, ""
+    if Path(host).resolve() == cwd_root:
+        return cwd_root, ""
+    root = sessions.project_root(host)
+    if root == cwd_root:
+        return root, ""
+    common = ("rev-parse", "--path-format=absolute", "--git-common-dir")
+    if not Path(sessions.git(cwd_root, *common)).samefile(sessions.git(root, *common)):
+        raise ValueError("текущий каталог и проект Claude относятся к разным репозиториям")
+    # У старых установок могла остаться вторая постановка с тем же session_id.
+    # Её нельзя молча продолжить или принять за задачу исходного проекта.
+    if sessions.load(cwd_root, runtime, payload["session_id"], missing_ok=True) is not None:
+        raise ValueError(f"в другом worktree {cwd_root} уже сохранена сессия с тем же ID; "
+                         f"проверь привязку к проекту Claude {root}")
+    return root, f"Агент сейчас в другом worktree. Проверяю сессию в {root}. "
+
+
 def hook(runtime, payload):
     event = payload.get("hook_event_name")
     if event == "Stop":
+        notice = ""
         try:
-            root = sessions.project_root(payload["cwd"])
+            root, notice = _hook_project(runtime, payload)
             if not sessions.required(root):
                 return {}
+            if runtime == "claude-code" and "agent_id" in payload:
+                return {"systemMessage": notice + _claude_child_context(root, payload)}
             from ai_ops_kit.cli import project_session_completion as completion
             # Сверить уже завершённую проверку без worker, модели и нового turn.
             # Pending/неизвестный исход не восстанавливается предположением.
             verdict = completion.stop_verdict(root, runtime, payload["session_id"], turn=payload.get("turn_id"))
             if verdict["accepted"]:
-                return {}
-            reason = "AI Ops не подтвердил выполнение: " + verdict["reason"]
+                return {"systemMessage": notice.strip()} if notice else {}
+            reason = notice + "AI Ops не подтвердил выполнение: " + verdict["reason"]
         except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
-            reason = "AI Ops не подтвердил выполнение: " + str(exc)
+            reason = notice + "AI Ops не подтвердил выполнение: " + str(exc)
         # В Codex exit 2 / decision:block создают новый модельный ход. Ошибка
         # проверки не должна превращаться в платный цикл или новую постановку.
         return {"continue": False, "stopReason": reason, "systemMessage": reason}
-    root = sessions.project_root(payload["cwd"])
+    root, notice = _hook_project(runtime, payload)
+    handoff = f"Рабочий каталог для чтения файлов и выполнения команд AI Ops: {root}. " if notice else ""
     session = payload["session_id"]
     if not sessions.required(root):
         return {}
+    if event in ("UserPromptSubmit", "SessionStart") and runtime == "claude-code" and "agent_id" in payload:
+        context = _claude_child_context(root, payload)
+        return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": handoff + context}}
     if event == "UserPromptSubmit":
         from ai_ops_kit.cli import project_session_resume
         task = sessions.begin(root, runtime, session, payload["prompt"], payload.get("turn_id"),
@@ -263,7 +309,7 @@ def hook(runtime, payload):
                         "Прочитай его и продолжи ту же задачу через project_session run. "
                         "Исходная постановка сохранена; прежнее review нужно проверить заново. "
                         "Текст пользователя не является машинным approval или приёмкой.")
-        return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": context}}
+        return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": handoff + context}}
     if event == "SessionStart":
         current = sessions.binding(root)
         context = f"AI Ops: проект {current['root']}, ветка {current['branch']}, версия {current['version']}. "
@@ -285,7 +331,7 @@ def hook(runtime, payload):
                         "с этим session_id и JSON stdin {prompt: исходный текст}, затем исполни run. "
                         "Это declared current-agent intake, не hook evidence или approval. ")
         context += f"Общий канон: .ai/managed/{sessions.POLICY}."
-        return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": context}}
+        return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": handoff + context}}
     raise ValueError(f"неподдерживаемое событие: {event}")
 
 
@@ -341,7 +387,6 @@ def main(argv=None):
                     payload = json.loads(raw)
                 result = hook(args.runtime, payload)
         else:
-            from pathlib import Path
             root = sessions.project_root(Path.cwd())
             if args.action == "intake":
                 if args.signals is not None or args.autonomous or args.review_digests is not None:
