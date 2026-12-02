@@ -44,16 +44,18 @@ def test_prepared_probe_reads_task_as_utf8_and_forces_utf8_mode(tmp_path):
 def _research_tree(root):
     directory = root / "features" / "session-r1"
     directory.mkdir(parents=True)
-    (directory / "proposal.md").write_text(RUSSIAN, encoding="utf-8")
-    (directory / "spec.yaml").write_text("kind: spec\n", encoding="utf-8")
+    # Байты, а не write_text: на Windows текстовый режим сам добавил бы CR.
+    (directory / "proposal.md").write_bytes(RUSSIAN.encode("utf-8"))
+    (directory / "spec.yaml").write_bytes(b"kind: spec\n")
     allowed = {f"features/session-r1/{n}" for n in ("proposal.md", "spec.yaml", "verification.md")}
     return directory, allowed
 
 
 def test_research_sizes_windows_path_matches_and_skips_missing(tmp_path):
     from ai_ops_kit.cli import project_session_completion as completion
+    from ai_ops_kit.cli import project_session_resume as resume
     directory, allowed = _research_tree(tmp_path)
-    sizes = completion._research_file_sizes_windows(tmp_path, "features/session-r1/proposal.md", allowed)
+    sizes = resume.research_file_sizes_windows(tmp_path, "features/session-r1/proposal.md", allowed)
     assert sizes == {"features/session-r1/proposal.md": len(RUSSIAN.encode("utf-8")),
                      "features/session-r1/spec.yaml": len(b"kind: spec\n")}
     # На этой ОС штатная функция даёт тот же снимок (на Windows она и есть Windows-путь).
@@ -61,7 +63,7 @@ def test_research_sizes_windows_path_matches_and_skips_missing(tmp_path):
 
 
 def test_research_sizes_windows_refuses_linked_directory_and_file(tmp_path):
-    from ai_ops_kit.cli import project_session_completion as completion
+    from ai_ops_kit.cli import project_session_resume as resume
     real, allowed = _research_tree(tmp_path / "real")
     (tmp_path / "features").mkdir()
     try:
@@ -70,8 +72,8 @@ def test_research_sizes_windows_refuses_linked_directory_and_file(tmp_path):
     except (OSError, NotImplementedError):
         pytest.skip("symlink недоступен (Windows без режима разработчика)")
     with pytest.raises(ValueError, match="не является обычным каталогом"):
-        completion._research_file_sizes_windows(tmp_path, "features/session-r1/proposal.md", allowed)
-    sizes = completion._research_file_sizes_windows(tmp_path / "real", "features/session-r1/proposal.md", allowed)
+        resume.research_file_sizes_windows(tmp_path, "features/session-r1/proposal.md", allowed)
+    sizes = resume.research_file_sizes_windows(tmp_path / "real", "features/session-r1/proposal.md", allowed)
     assert "features/session-r1/verification.md" not in sizes, "ссылка не считается файлом задачи"
 
 
