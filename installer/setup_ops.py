@@ -197,7 +197,16 @@ def cmd_init(target_dir, *, profile=None):
         shutil.copy2(ob_src, ob_dst)
     print(f"установлено в {root} (версия {_core().pkg_version()}, {n} файлов). Закоммитьте и настройте CI.")
     print(_onboarding_summary(ob_dst if ob_dst.exists() else None))
+    print_console_offer(root)
     return 0
+
+
+def print_console_offer(root):
+    if (root / ".ai/managed/dashboard/build_data.py").is_file():
+        from ai_ops_kit.planning.first_hour import console_offer
+        offer = console_offer(root)
+        if offer:
+            print(offer["message"])
 
 
 def _run_managed_intent(root: Path, intent: str, *extra, run):

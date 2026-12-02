@@ -16,6 +16,8 @@
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 NEEDS_ANSWERS = "needs_answers"
 READY = "ready"
 BLOCKED_UNDERSTANDING = "blocked_understanding"
@@ -24,6 +26,36 @@ BLOCKED_UNDERSTANDING = "blocked_understanding"
 # продукта и не правится руками). Конец установки — не строка «установлено», а этот файл: его
 # человек может открыть и с ним работать.
 RESULT_REL = ".ai/generated/first-result.md"
+
+
+CONSOLE_DECISION = ".ai/project/product-console/creation-choice.txt"
+
+
+def existing_console(root):
+    root = Path(root)
+    for rel in ("product-console.html", "dashboard/index.html", "product-console/index.html",
+                "docs/product-console.html"):
+        if (root / rel).is_file() or (root / rel).is_symlink():
+            return rel
+    return None
+
+
+def console_offer(root):
+    root = Path(root)
+    if existing_console(root):
+        return None
+    decision = root / CONSOLE_DECISION
+    if decision.exists() or decision.is_symlink():
+        if not decision.resolve().is_relative_to(root.resolve()) or decision.is_symlink():
+            return None
+        try:
+            if decision.read_text(encoding="utf-8").strip() != "yes":
+                return None
+        except (OSError, UnicodeError):
+            return None
+    return {"request": "Создай пульт продукта",
+            "message": "Создать локальный пульт продукта из целей, плана и метрик? "
+                       "Ответьте «да» или «нет». Позже можно попросить: «Создай пульт продукта»."}
 
 
 def run(child_root, *, apply=False, budget_left=None, understanding=None) -> dict:
@@ -78,11 +110,7 @@ def run(child_root, *, apply=False, budget_left=None, understanding=None) -> dic
             and nxt.get("plan_present") is True and not nxt.get("plan_is_template")
             and not nxt.get("plan_errors") and not (nxt.get("roadmap") or {}).get("errors")
             and not nxt.get("error")):
-        out["dashboard_offer"] = {
-            "request": "Создай пульт продукта",
-            "message": "Можно собрать или дополнить пульт продукта из его целей, плана и метрик. "
-                       "Скажи: «Создай пульт продукта». Неизмеренное останется неизвестным.",
-        }
+        out["dashboard_offer"] = console_offer(child_root)
     return out
 
 

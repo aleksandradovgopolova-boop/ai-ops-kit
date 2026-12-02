@@ -1084,29 +1084,99 @@ def sync_snapshot(html_path: Path, data: dict) -> int:
     return n
 
 
+def render_child_page(root: Path, page: Path):
+    data = build(root, standalone=True)
+    page.write_bytes(Path(__file__).with_name("index.html").read_bytes())
+    if sync_snapshot(page, data) != 1:
+        raise ValueError("Шаблон пульта повреждён")
+
+
+def answer_offer(root: Path, answer: str) -> int:
+    from ai_ops_kit.planning.first_hour import CONSOLE_DECISION, existing_console
+    decision = local_source(root, CONSOLE_DECISION)
+    if decision.is_symlink():
+        raise ValueError("Файл решения является ссылкой")
+    existing = existing_console(root)
+    if answer == "yes" and not existing:
+        child_console(root, None)
+    decision.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=decision.parent) as tmp:
+        value = Path(tmp) / "choice"
+        value.write_text(answer + "\n", encoding="utf-8")
+        os.replace(value, decision)
+    if answer == "no":
+        print("Выбор сохранён. Предложение создания пульта отключено.")
+    elif existing:
+        print(f"Пульт уже есть: {existing}")
+    return 0
+
+
+CONSOLE_MARKER = b"<!-- ai-ops product-console sha256="
+
+
+def generated_console(raw: bytes) -> bool:
+    content, _, footer = raw.rpartition(CONSOLE_MARKER)
+    return bool(content) and footer == hashlib.sha256(content).hexdigest().encode() + b" -->\n"
+
+
+def pages_artifact(root: Path, destination: Path) -> int:
+    source = root / "product-console.html"
+    if source.is_symlink() or not source.is_file() or not generated_console(source.read_bytes()):
+        raise ValueError("Сначала создайте или подтвердите миграцию локального пульта")
+    destination.mkdir(exist_ok=False)
+    page = destination / "index.html"
+    try:
+        render_child_page(root, page)
+    except Exception:
+        page.unlink(missing_ok=True)
+        destination.rmdir()
+        raise
+    print(page)
+    return 0
+
+
+def enable_pages(root: Path) -> int:
+    workflows = local_source(root, ".github/workflows")
+    target = workflows / "ai-ops-product-console-pages.yml"
+    template = Path(__file__).resolve().parents[1] / "templates/ci/product-console-pages.yml"
+    for path in workflows.glob("*"):
+        if path == target or path.suffix.lower() not in {".yaml", ".yml"}:
+            continue
+        contents = local_source(root, str(path.relative_to(root))).read_text(encoding="utf-8")
+        if re.search(r"deploy-pages@|upload-pages-artifact@|pages:\s*write|gh-pages", contents, re.I):
+            raise ValueError("В проекте уже есть издатель Pages. Включите --pages-output в его сборку.")
+    workflows.mkdir(parents=True, exist_ok=True)
+    content = template.read_bytes()
+    if target.is_symlink():
+        raise ValueError("Путь издателя является ссылкой")
+    if not target.exists():
+        with target.open("xb") as stream:
+            stream.write(content)
+    elif target.read_bytes() != content:
+        raise ValueError("Существующий workflow изменён владельцем")
+    print("Workflow подготовлен. Для отдельного сайта пульта выберите GitHub Actions в Settings → Pages "
+          "и задайте переменную репозитория AI_OPS_CONSOLE_PAGES=dedicated.")
+    return 0
+
+
 def child_console(root: Path, migrate: str | None) -> int:
     target = root / "product-console.html"
-    marker = b"<!-- ai-ops product-console sha256="
     if target.is_symlink():
         raise ValueError("Путь пульта является символической ссылкой")
     previous = target.read_bytes() if target.exists() else None
     backup = None
     if previous is not None:
-        content, _, footer = previous.rpartition(marker)
         digest = hashlib.sha256(previous).hexdigest()
-        if footer != hashlib.sha256(content).hexdigest().encode() + b" -->\n" or not content:
+        if not generated_console(previous):
             if migrate != digest:
                 raise ValueError(f"Обнаружен существующий пульт. Для замены с резервной копией: --migrate {digest}")
             backup = target.with_name(f".product-console-{digest}.bak")
-    data = build(root, standalone=True)
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         page = Path(tmp) / "index.html"
-        page.write_bytes(Path(__file__).with_name("index.html").read_bytes())
-        if sync_snapshot(page, data) != 1:
-            raise ValueError("Шаблон пульта повреждён")
+        render_child_page(root, page)
         content = page.read_bytes()
         with page.open("ab") as out:
-            out.write(marker + hashlib.sha256(content).hexdigest().encode() + b" -->\n")
+            out.write(CONSOLE_MARKER + hashlib.sha256(content).hexdigest().encode() + b" -->\n")
         if target.is_symlink() or (target.read_bytes() if target.exists() else None) != previous:
             raise ValueError("Пульт изменился во время сборки")
         if backup is not None:
@@ -1130,10 +1200,26 @@ def main() -> int:
     ap.add_argument("--out", default=None)
     ap.add_argument("--release-summary", action="store_true", help="результат после подтверждённого deploy")
     ap.add_argument("--release-plan", action="store_true", help="полная read-only сверка выпуска")
-    ap.add_argument("--child", action="store_true", help="построить автономный пульт текущего проекта")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--answer", choices=("yes", "no"), help="ответ на предложение создать пульт")
+    mode.add_argument("--pages-output", type=Path, help="создать новый каталог только с готовой страницей")
+    mode.add_argument("--enable-pages", action="store_true", help="подготовить отдельный workflow публикации")
+    mode.add_argument("--child", action="store_true", help="построить автономный пульт текущего проекта")
     ap.add_argument("--migrate", metavar="SHA256", help="сохранить исходный пульт перед заменой")
     args = ap.parse_args()
     root = Path(args.repo).resolve()
+    if args.answer or args.enable_pages or args.pages_output:
+        if args.migrate or args.out or args.release_summary or args.release_plan:
+            ap.error("Параметры разных режимов несовместимы")
+        try:
+            if args.answer:
+                return answer_offer(root, args.answer)
+            if args.enable_pages:
+                return enable_pages(root)
+            return pages_artifact(root, args.pages_output)
+        except (OSError, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
     if args.child:
         if args.out or args.release_summary or args.release_plan:
             ap.error("--child создаёт локальный product-console.html")
