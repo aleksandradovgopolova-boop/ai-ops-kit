@@ -317,15 +317,10 @@ def discovery(root: Path):
 def next_action(root: Path):
     """Существующий next_work — единственный источник ранжирования пульта."""
     source = None
-    script = ("import json,sys\n"
-              "sys.path.insert(0,sys.argv[2])\n"
-              "from ai_ops_kit.planning import next_work, delivery_plan\n"
-              "root=sys.argv[1]\n"
-              "print(json.dumps({'source':delivery_plan.plan_rel(root), 'report':next_work.compute(root)}, ensure_ascii=False))\n")
     try:
         engine = Path(__file__).resolve().parents[1]
         env = dict(os.environ, PYTHONPATH=str(engine))
-        result = subprocess.run([sys.executable, "-c", script, str(root), str(engine)],
+        result = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--next-action-json", "--repo", str(root)],
                                 cwd=engine, env=env, capture_output=True, text=True, timeout=60)
         data = json.loads(result.stdout)
         source, rep = data["source"], data["report"]
@@ -447,6 +442,12 @@ def product_metrics_status(root: Path):
     return {"outcomes_filled": filled}
 
 
+def _json_date(value):
+    if isinstance(value, _dt.date):
+        return value.isoformat()
+    raise TypeError("Неподдерживаемое значение наблюдения")
+
+
 def metric_observations(root: Path):
     """Снятые наблюдения продуктовых метрик (TTVO) из живых прогонов.
 
@@ -459,7 +460,7 @@ def metric_observations(root: Path):
     if not text.strip():
         return None
     try:
-        data = yaml.safe_load(text) or {}
+        data = json.loads(json.dumps(yaml.safe_load(text) or {}, default=_json_date, allow_nan=False))
     except Exception:  # noqa: BLE001 — битый yaml: молчим, блок скрыт
         return None
     if not isinstance(data, dict) or not isinstance(data.get("aggregate") or {}, dict):
@@ -792,7 +793,7 @@ def _metrics_detail(root: Path):
     return {"north_star": ns, "unmeasured_note": note, "outcomes": outcomes}
 
 
-def build_modals(root: Path, *, roadmap_data, goals_data, waiting, capmap, obs):
+def build_modals(root: Path, *, roadmap_data, goals_data, waiting, capmap, obs, standalone=False):
     """Содержимое модальных окон для пяти разделов карты продукта.
 
     Каждый раздел ведёт в реальный артефакт (`path` → ссылка на репозиторий внутри модалки).
@@ -875,7 +876,7 @@ def build_modals(root: Path, *, roadmap_data, goals_data, waiting, capmap, obs):
     modals["metrics"] = {
         "title": "Метрики продукта", "path": "context/product/ProductMetrics.md",
         "lead": (md or {}).get("north_star"),
-        "note": ("TTVO: отдельная малая выборка полигонов, сентябрь 2026. "
+        "note": (obs or {}).get("honest_note") if standalone else ("TTVO: отдельная малая выборка полигонов, сентябрь 2026. "
                  "Принятые работы в реальных дочках показаны отдельно. "
                  "Активное время человека, полная стоимость и причинная экономия не измерены."
                  if agg or field else (md or {}).get("unmeasured_note")),
@@ -1019,7 +1020,7 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
         "passport_sections": psections,
         "contours": contours(root),
         "modals": build_modals(root, roadmap_data=road, goals_data=g,
-                               waiting=waiting, capmap=capmap, obs=obs),
+                               waiting=waiting, capmap=capmap, obs=obs, standalone=standalone),
     }
 
     if standalone:
@@ -1050,10 +1051,11 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
                     draft = re.search(r"^status:\s*draft\s*$", text, re.M)
                     body = re.sub(r"^---\n.*?\n---\s*", "", text, flags=re.S)
                     item["state"] = "draft" if draft else "documented"
-                    modal = data["modals"][key] = {"title": item["title"], "sections": [
+                    previous = modal if key == "metrics" and modal else {}
+                    modal = data["modals"][key] = {**previous, "title": item["title"], "sections": [
                         {"h": heading.strip(), "body": content.strip()}
                         for heading, content in re.findall(r"^## +([^\n]+)\n(.*?)(?=^## |\Z)", body, re.M | re.S)
-                        if content.strip()]}
+                        if content.strip()] + previous.get("sections", [])}
             if key == "backlog" and not plan and modal:
                 modal["lead"] = "Данные плана пока не подтверждены."
             if not local_source(root, item["path"]).exists():
@@ -1084,8 +1086,38 @@ def sync_snapshot(html_path: Path, data: dict) -> int:
     return n
 
 
+def child_view(root: Path):
+    path = local_source(root, ".ai/project/product-console/view.json")
+    if not path.exists():
+        return None
+    view = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(view, dict) or set(view) - {"theme", "blocks", "sections"}:
+        raise ValueError("view.json: допустимы theme, blocks и sections")
+    if view.get("theme", "default") not in ("default", "mint", "amber"):
+        raise ValueError("view.json: неизвестная тема")
+    allowed = ("health", "metrics", "focus", "roadmap", "release", "artifacts")
+    blocks = view.get("blocks", list(allowed))
+    if (not isinstance(blocks, list) or not blocks or any(b not in allowed for b in blocks)
+            or len(set(blocks)) != len(blocks)):
+        raise ValueError("view.json: проверьте названия и порядок блоков")
+    sections = view.get("sections", [])
+    if not isinstance(sections, list) or any(
+        not isinstance(row, dict) or set(row) != {"title", "text"}
+        or not all(isinstance(value, str) and value.strip() for value in row.values())
+        for row in sections
+    ):
+        raise ValueError("view.json: каждому разделу нужны title и text")
+    return view
+
+
 def render_child_page(root: Path, page: Path):
+    view = child_view(root)
     data = build(root, standalone=True)
+    if view:
+        data["view"] = view
+        if view.get("sections"):
+            data["modals"]["project-sections"] = {"title": "Разделы проекта", "sections": [
+                {"h": row["title"], "body": row["text"]} for row in view["sections"]]}
     page.write_bytes(Path(__file__).with_name("index.html").read_bytes())
     if sync_snapshot(page, data) != 1:
         raise ValueError("Шаблон пульта повреждён")
@@ -1197,6 +1229,7 @@ def child_console(root: Path, migrate: str | None) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Собрать data.json для продуктового пульта AI Ops Kit")
     ap.add_argument("--repo", default=".")
+    ap.add_argument("--next-action-json", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--out", default=None)
     ap.add_argument("--release-summary", action="store_true", help="результат после подтверждённого deploy")
     ap.add_argument("--release-plan", action="store_true", help="полная read-only сверка выпуска")
@@ -1208,6 +1241,10 @@ def main() -> int:
     ap.add_argument("--migrate", metavar="SHA256", help="сохранить исходный пульт перед заменой")
     args = ap.parse_args()
     root = Path(args.repo).resolve()
+    if args.next_action_json:
+        from ai_ops_kit.planning import delivery_plan, next_work
+        print(json.dumps({"source": delivery_plan.plan_rel(root), "report": next_work.compute(root)}))
+        return 0
     if args.answer or args.enable_pages or args.pages_output:
         if args.migrate or args.out or args.release_summary or args.release_plan:
             ap.error("Параметры разных режимов несовместимы")

@@ -137,3 +137,48 @@ def test_pages_refuses_user_owned_page(tmp_path):
         build_data.pages_artifact(tmp_path, output)
     assert page.read_text() == "custom site"
     assert not output.exists()
+
+
+def test_project_view_survives_rebuild_and_pages(tmp_path):
+    from ai_ops_kit.planning.first_hour import CONSOLE_DECISION
+    config = (tmp_path / CONSOLE_DECISION).with_name("view.json")
+    config.parent.mkdir(parents=True)
+    view = {"blocks": ["metrics", "health"], "theme": "mint",
+            "sections": [{"title": "Команда", "text": "Локальное описание"}]}
+    config.write_text(json.dumps(view), encoding="utf-8")
+    original = config.read_bytes()
+    build_data.child_console(tmp_path, None)
+    dest = tmp_path / "site"
+    build_data.pages_artifact(tmp_path, dest)
+    for page in (tmp_path / "product-console.html", dest / "index.html"):
+        data = snapshot(page)
+        assert data["view"] == view
+        assert data["modals"]["project-sections"]["sections"][0]["body"] == "Локальное описание"
+    assert config.read_bytes() == original
+
+
+def test_invalid_project_view_keeps_previous_console(tmp_path):
+    build_data.answer_offer(tmp_path, "yes")
+    page = tmp_path / "product-console.html"
+    before = page.read_bytes()
+    assert "view" not in snapshot(page)
+    (tmp_path / ".ai/project/product-console/view.json").write_text('{"blocks":["health","health"]}')
+    with pytest.raises(ValueError, match="view.json"):
+        build_data.child_console(tmp_path, None)
+    assert page.read_bytes() == before
+
+
+def test_child_metric_document_and_dated_observations_share_modal(tmp_path):
+    doc = tmp_path / ".ai/project/context/product/ProductMetrics.md"
+    doc.parent.mkdir(parents=True)
+    doc.write_text("# Метрики\n## Цель\nВремя подготовки\n")
+    obs = tmp_path / "context/product/metric-observations.yaml"
+    obs.parent.mkdir(parents=True)
+    obs.write_text("aggregate: {n: 1}\nobservations: [{date: 2026-12-02}]\n")
+    assert build_data.child_console(tmp_path, None) == 0
+    data = snapshot(tmp_path / "product-console.html")
+    modal = data["modals"]["metrics"]
+    assert modal["sections"][0]["body"] == "Время подготовки"
+    assert any("n=1" in section["h"] for section in modal["sections"])
+    assert not modal["note"]
+    assert data["metrics"]["observations"]["observations"][0]["date"] == "2026-12-02"

@@ -31,6 +31,8 @@ PREFIX = ".ai/managed/"
 
 # Объявленная поверхность поставки: (путь в ките, правило) -> почему это не шум.
 DECLARED_SURFACE = {
+    ("dashboard/index.html", "dom_innerhtml_assign"):
+        "единственный разбор строки в инертном template; элементы, атрибуты и URL фильтруются до replaceChildren",
     ("ai_ops_kit/engine/tool_broker.py", "subprocess_shell_true"):
         "op shell исполняет конвейеры/перенаправления модели; контур — Policy.decide, scrub_env, "
         "timeout, сторож путей; команды без синтаксиса оболочки идут списком",
