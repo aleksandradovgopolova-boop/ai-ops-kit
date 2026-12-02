@@ -103,25 +103,22 @@ def test_kit_checkout_is_lf_on_every_os():
             assert b"\r\n" not in path.read_bytes(), f"{name}: CRLF в рабочем дереве кита"
 
 
-def test_child_gitattributes_gets_lf_rules_on_fresh_and_old_installs(tmp_path):
+def test_child_gitattributes_lf_rules_on_fresh_install_only(tmp_path):
     ai_ops = _installer()
+    rules = ("/ai-ops text eol=lf", ".ai/** text=auto eol=lf", ".claude/** text=auto eol=lf")
     fresh = tmp_path / "fresh"
     fresh.mkdir()
     assert ai_ops.ensure_gitattributes(fresh) == "created"
-    lines = (fresh / ".gitattributes").read_text(encoding="utf-8").splitlines()
-    assert all(rule in lines for rule in ai_ops._GITATTRIBUTES_REQUIRED)
+    data = (fresh / ".gitattributes").read_bytes()
+    assert b"\r\n" not in data and all(rule in data.decode("utf-8").splitlines() for rule in rules)
 
+    # Установленная дочка: файл продукта не меняется (иначе устаревают открытые задачи сессий).
     old = tmp_path / "old"
     old.mkdir()
-    legacy = "# владелец\n*.png binary\n\n" + ai_ops._GITATTRIBUTES_MARK + "\n.ai/project/report-history/*.jsonl merge=union\n"
-    (old / ".gitattributes").write_bytes(legacy.encode("utf-8"))
-    assert ai_ops.ensure_gitattributes(old) == "appended"
-    data = (old / ".gitattributes").read_bytes()
-    assert data.startswith(legacy.encode("utf-8")), "файл владельца сохраняется дословно"
-    assert b"\r\n" not in data
-    assert all(rule in data.decode("utf-8").splitlines() for rule in ai_ops._GITATTRIBUTES_REQUIRED)
+    legacy = ("*.png binary\n\n" + ai_ops._GITATTRIBUTES_MARK + "\n.ai/project/report-history/*.jsonl merge=union\n").encode("utf-8")
+    (old / ".gitattributes").write_bytes(legacy)
     assert ai_ops.ensure_gitattributes(old) == "present"
-    assert (old / ".gitattributes").read_bytes() == data
+    assert (old / ".gitattributes").read_bytes() == legacy
 
 
 def test_installer_text_writes_control_newline():

@@ -393,9 +393,6 @@ planning/plan.yaml merge=ai-ops-plan
 /ai-ops text eol=lf
 """
 
-# Правила, которые дописываются и в давно установленные дочки (блок с маркером там уже есть).
-_GITATTRIBUTES_REQUIRED = (".ai/** text=auto eol=lf", ".claude/** text=auto eol=lf",
-                           ".codex/** text=auto eol=lf", "/.ai-ops.yaml text eol=lf", "/ai-ops text eol=lf")
 
 _GITIGNORE_RULES = """
 # Кит ставится в чужой репозиторий и обязан не сорить в его истории. Ниже — только то, что
@@ -511,13 +508,8 @@ def ensure_gitattributes(root: Path = None):
         return "created"
     current = path.read_text(encoding="utf-8")
     if _GITATTRIBUTES_MARK in current:
-        present = {line.strip() for line in current.splitlines()}
-        missing = [rule for rule in _GITATTRIBUTES_REQUIRED if rule not in present]
-        if missing:
-            sep = "" if current.endswith("\n") else "\n"
-            path.write_text(current + sep + "\n# Файлы кита хранятся с LF на любой ОС (Windows: CRLF ломал update и ./ai-ops).\n"
-                            + "\n".join(missing) + "\n", encoding="utf-8", newline="\n")
-            return "appended"
+        # Давно установленной дочке update правил не дописывает: .gitattributes — файл продукта,
+        # его правка меняет отпечаток проекта у открытых задач сессий (session_migration).
         return "present"
     sep = "" if current.endswith("\n\n") else ("\n" if current.endswith("\n") else "\n\n")
     path.write_text(current + sep + block, encoding="utf-8", newline="\n")
