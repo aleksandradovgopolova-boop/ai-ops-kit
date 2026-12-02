@@ -187,3 +187,4 @@
 - [Версия Кита и PR обновления в выбранных проектах](1446-owner-delivery.md)
 - [Ожидание проверок перед слиянием](1434-premerge-wait.md)
 - [Таймаут и русские сообщения командного хука в Windows](windows-team-hook.md)
+- [Ввод и завершение хода Claude на Windows](1619-windows-session-hooks.md)

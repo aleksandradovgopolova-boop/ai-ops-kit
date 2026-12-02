@@ -39,9 +39,9 @@ def record_prepared(root, task):
     signals = task["execution"].get("signals") or (task.get("preparation") or {}).get("signals")
     if not signals:
         raise ValueError("сигналы передачи не сохранены; автоматический повтор запрещён")
-    plan = yaml.safe_load(sessions.within(root, f"features/{fid}/run-plan.yaml").read_text())
-    item = yaml.safe_load(sessions.within(root, f"features/{fid}/workitem.yaml").read_text())
-    report = json.loads(sessions.within(root, f"features/{fid}/run-report.json").read_text())
+    plan = yaml.safe_load(sessions.within(root, f"features/{fid}/run-plan.yaml").read_text(encoding="utf-8"))
+    item = yaml.safe_load(sessions.within(root, f"features/{fid}/workitem.yaml").read_text(encoding="utf-8"))
+    report = json.loads(sessions.within(root, f"features/{fid}/run-report.json").read_text(encoding="utf-8"))
     expected = run_plan.build_plan(dict(signals, task_text=task["prompt"]), workitem_id=fid)
     if (any(plan.get(k) != expected.get(k) for k in ("workitem_id", "base_workflow", "gates", "task_hash"))
             or item.get("id") != fid or item.get("task") != task["prompt"]
@@ -138,7 +138,7 @@ def review_inputs(root, task, current, digests, *, pending_model_request=None, o
     from ai_ops_kit.gates import gate_executor
     fid = "session-" + task["request_id"]
     handoff = sessions.session_dir(root, task["runtime"], task["session_id"]) / (task["request_id"] + ".reviews")
-    plan = yaml.safe_load(sessions.within(root, f"features/{fid}/run-plan.yaml").read_text())
+    plan = yaml.safe_load(sessions.within(root, f"features/{fid}/run-plan.yaml").read_text(encoding="utf-8"))
     signals = task["execution"]["signals"]
     if task["runtime"] != "codex" or "ai_red_team" not in plan["gates"]:
         observed = None
@@ -162,7 +162,7 @@ def review_inputs(root, task, current, digests, *, pending_model_request=None, o
             reviewed_revision=current["head"], changed_files=changed, blocking=True,
             required_evidence=g.get("required_evidence"), cause="нужно независимое ревью текущего агента")
         request_path = reviewer_handoff.request_path(handoff, gid)
-        request = json.loads(request_path.read_text())
+        request = json.loads(request_path.read_text(encoding="utf-8"))
         request.update(expected, criteria=criteria if gid == "acceptance" else None,
             input_receipts=task.get("input_receipts", {}), input_events=task.get("input_events", []),
             input_latest=task.get("input_latest"),
@@ -212,7 +212,15 @@ def review_inputs(root, task, current, digests, *, pending_model_request=None, o
             if observed is not None:
                 after = resume_checks.pending_identity(root, path, digests.get(gid), model_scope, fallback)
                 observed[gid] = after if before == after else None
-            missing.append(f"{gid}: {exc}; {request_path.relative_to(root)}")
+            if (isinstance(exc, FileNotFoundError) and exc.filename == os.fspath(path)
+                    and gid not in digests and not path.is_symlink() and request_path.is_file()):
+                role = g.get("responsible_role") or "ревьюер приёмки"
+                missing.append(f"{gid}: ожидается независимое ревью ({role}). "
+                               f"Передай ревьюеру запрос {request_path.relative_to(root)}. "
+                               f"После записи заключения в {path.relative_to(root)} повтори finalize "
+                               "с --review-digests и SHA256 от ревьюера.")
+            else:
+                missing.append(f"{gid}: {exc}; {request_path.relative_to(root)}")
             pending_requests.append(request_path)
     return handoff, accepted, missing, pending_requests
 
@@ -246,7 +254,7 @@ def evaluate(root, runtime, session, request, attempt, pending_model_request=Non
     red_team = reviews.get('ai_red_team') or {}
     model_receipt = red_team.get('model_receipt')
     if not missing:
-        plan = yaml.safe_load(sessions.within(root, f"features/{fid}/run-plan.yaml").read_text())
+        plan = yaml.safe_load(sessions.within(root, f"features/{fid}/run-plan.yaml").read_text(encoding="utf-8"))
         signals = task["execution"]["signals"]
         flags = resolve_flags(signals)
         acceptance = reviews.get("acceptance")
