@@ -36,6 +36,11 @@ concurrency:
 jobs:
   scorecard:
     name: OpenSSF Scorecard
+    # Приватный репозиторий: Scorecard не может прочитать историю токеном workflow
+    # («Resource not accessible by integration»), а загрузка SARIF в Security требует
+    # платного Advanced Security — проверка падала бы каждую неделю как шум, а не
+    # сигнал. Запуск в приватном репо — только явным AI_OPS_SCORECARD=on.
+    if: ${{ github.event.repository.private != true || vars.AI_OPS_SCORECARD == 'on' }}
     runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
     permissions:
       security-events: write   # публикация SARIF во вкладку Security

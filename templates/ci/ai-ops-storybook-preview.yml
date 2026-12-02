@@ -141,6 +141,10 @@ jobs:
           name: storybook-static
           path: storybook-static
           if-no-files-found: error
+          # Превью нужно на время ревью PR. Без срока артефакты живут 90 дней и на
+          # приватном репо бесплатного тарифа переполняют квоту хранилища (~500 МБ):
+          # в ИИ-Среде 01.12.2026 156 сборок заняли 592 МБ и уронили соседние проверки.
+          retention-days: 7
       - name: Комментарий в PR — превью собрано
         if: steps.detect.outputs.has == 'true' && github.event_name == 'pull_request'
         uses: actions/github-script@v7
