@@ -49,12 +49,16 @@ def invoke(project, event, *, configured=False, cwd=None, **extra):
     return response
 
 
-def test_required_claude_hook_records_russian_prompt_and_recovers_context(project):
-    project = project.rename(project.with_name("проект с пробелом"))
+def install_hook(project):
     managed = project / ".ai/managed"
     shutil.copytree(ENTRY.parents[2] / "ai_ops_kit", managed / "ai_ops_kit",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     shutil.copy2(ENTRY, managed / "templates/runtime/team_hook.py")
+
+
+def test_required_claude_hook_records_russian_prompt_and_recovers_context(project):
+    project = project.rename(project.with_name("проект с пробелом"))
+    install_hook(project)
     initial = invoke(project, "SessionStart", configured=True)["hookSpecificOutput"]
     assert initial["hookEventName"] == "SessionStart" and "ветка" in initial["additionalContext"]
     prompt = "Проверь отчёт о выпуске 🧪"
@@ -69,10 +73,7 @@ def test_required_claude_hook_records_russian_prompt_and_recovers_context(projec
 def test_installed_stop_checks_original_session_after_cd_to_linked_worktree(project):
     linked = project.with_name("другой worktree")
     sessions.git(project, "worktree", "add", "--detach", str(linked))
-    managed = project / ".ai/managed"
-    shutil.copytree(ENTRY.parents[2] / "ai_ops_kit", managed / "ai_ops_kit",
-                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    shutil.copy2(ENTRY, managed / "templates/runtime/team_hook.py")
+    install_hook(project)
     invoke(project, "UserPromptSubmit", configured=True, prompt="Исходная задача")
     before = sessions.load(project, "claude-code", "windows-hook")
     result = invoke(project, "Stop", configured=True, cwd=linked)
@@ -90,15 +91,35 @@ def test_installed_stop_checks_original_session_after_cd_to_linked_worktree(proj
     assert sessions.load(linked, "claude-code", "windows-hook") == other
 
 
-def test_stop_rejects_payload_cwd_in_an_unrelated_clone(project, monkeypatch):
-    from ai_ops_kit.cli.project_session import hook
+@pytest.mark.parametrize("clone", [True, False], ids=["foreign-clone", "outside-git"])
+def test_installed_stop_rejects_foreign_cwd_without_retrying(project, clone):
+    other = project.with_name("outside")
+    if clone:
+        sessions.git(project, "clone", "--quiet", str(project), str(other))
+    trap = other / ".ai/managed/templates/runtime/team_hook.py"
+    trap.parent.mkdir(parents=True, exist_ok=True)
+    trap.write_text("raise AssertionError('foreign launcher')", encoding="utf-8")
+    install_hook(project)
+    invoke(project, "UserPromptSubmit", configured=True, prompt="Исходная задача")
+    before = sessions.load(project, "claude-code", "windows-hook")
+    for _ in range(2):
+        response = invoke(project, "Stop", configured=True, cwd=other)
+        assert response["continue"] is False
+        assert ("разным репозиториям" if clone else "git rev-parse") in response["stopReason"]
+    assert sessions.load(project, "claude-code", "windows-hook") == before
+    assert not (other / ".ai/runtime").exists()
 
-    other = project.with_name("independent-clone")
-    sessions.git(project, "clone", "--quiet", str(project), str(other))
-    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
-    response = hook("claude-code", {"cwd": str(other), "session_id": "windows-hook", "hook_event_name": "Stop"})
-    assert response["continue"] is False and "разным репозиториям" in response["stopReason"]
-    assert not (project / ".ai/runtime").exists() and not (other / ".ai/runtime").exists()
+
+def test_installed_handoffs_point_to_host_project_when_cwd_moves(project):
+    linked = project.with_name("linked")
+    sessions.git(project, "worktree", "add", "--detach", str(linked))
+    install_hook(project)
+    for event in ("SessionStart", "UserPromptSubmit"):
+        response = invoke(project, event, configured=True, cwd=linked, prompt="Собери отчёт")
+        context = response["hookSpecificOutput"]["additionalContext"]
+        assert f"Рабочий каталог для чтения файлов и выполнения команд AI Ops: {project.resolve()}" in context
+    assert sessions.load(project, "claude-code", "windows-hook")["prompt"] == "Собери отчёт"
+    assert not (linked / ".ai/runtime").exists()
 
 
 def test_hook_error_is_readable_utf8_without_creating_a_task(project):
@@ -162,10 +183,7 @@ def test_recover_preparation_reads_utf8_controller_artifacts_on_cp1251(tmp_path,
 
 @pytest.fixture
 def child_hook_project(project):
-    managed = project / ".ai/managed"
-    shutil.copytree(ENTRY.parents[2] / "ai_ops_kit", managed / "ai_ops_kit",
-                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    shutil.copy2(ENTRY, managed / "templates/runtime/team_hook.py")
+    install_hook(project)
     return project
 
 

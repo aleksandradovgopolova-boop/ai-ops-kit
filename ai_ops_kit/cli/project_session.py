@@ -280,13 +280,14 @@ def hook(runtime, payload):
         # В Codex exit 2 / decision:block создают новый модельный ход. Ошибка
         # проверки не должна превращаться в платный цикл или новую постановку.
         return {"continue": False, "stopReason": reason, "systemMessage": reason}
-    root, _ = _hook_project(runtime, payload)
+    root, notice = _hook_project(runtime, payload)
+    handoff = f"Рабочий каталог для чтения файлов и выполнения команд AI Ops: {root}. " if notice else ""
     session = payload["session_id"]
     if not sessions.required(root):
         return {}
     if event in ("UserPromptSubmit", "SessionStart") and runtime == "claude-code" and "agent_id" in payload:
         context = _claude_child_context(root, payload)
-        return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": context}}
+        return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": handoff + context}}
     if event == "UserPromptSubmit":
         from ai_ops_kit.cli import project_session_resume
         task = sessions.begin(root, runtime, session, payload["prompt"], payload.get("turn_id"),
@@ -308,7 +309,7 @@ def hook(runtime, payload):
                         "Прочитай его и продолжи ту же задачу через project_session run. "
                         "Исходная постановка сохранена; прежнее review нужно проверить заново. "
                         "Текст пользователя не является машинным approval или приёмкой.")
-        return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": context}}
+        return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": handoff + context}}
     if event == "SessionStart":
         current = sessions.binding(root)
         context = f"AI Ops: проект {current['root']}, ветка {current['branch']}, версия {current['version']}. "
@@ -330,7 +331,7 @@ def hook(runtime, payload):
                         "с этим session_id и JSON stdin {prompt: исходный текст}, затем исполни run. "
                         "Это declared current-agent intake, не hook evidence или approval. ")
         context += f"Общий канон: .ai/managed/{sessions.POLICY}."
-        return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": context}}
+        return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": handoff + context}}
     raise ValueError(f"неподдерживаемое событие: {event}")
 
 

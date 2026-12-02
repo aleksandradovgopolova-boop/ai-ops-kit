@@ -76,16 +76,10 @@ def project_root(cwd):
 def hook_group(runtime):
     if runtime not in RUNTIMES:
         raise ValueError("неподдерживаемый runtime")
-    locate = 'r=$(git rev-parse --show-toplevel) || exit 2; '
-    if runtime == "claude-code":
-        # Запускаем доверенный проектный hook, даже если агент перешёл в соседний worktree.
-        locate += ('if [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then '
-                   'p=$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --show-toplevel) || exit 2; '
-                   'if [ "$p" != "$r" ]; then '
-                   'a=$(git -C "$p" rev-parse --path-format=absolute --git-common-dir) || exit 2; '
-                   'b=$(git -C "$r" rev-parse --path-format=absolute --git-common-dir) || exit 2; '
-                   '[ "$a" -ef "$b" ] || { echo "AI Ops: текущий каталог и проект Claude относятся к разным репозиториям" >&2; exit 2; }; '
-                   'fi; r="$p"; fi; ')
+    # Команду загружаем из проекта хоста. Только Python проверяет cwd события:
+    # Stop возвращает структурированный ответ и при переходе за границы Git.
+    directory = ' -C "${CLAUDE_PROJECT_DIR:-.}"' if runtime == "claude-code" else ""
+    locate = f'r=$(git{directory} rev-parse --show-toplevel) || exit 2; '
     command = (locate +
                'f="$r/.ai/managed/templates/runtime/team_hook.py"; '
                '[ -f "$f" ] || { echo "AI Ops: нет проектного hook; нужен штатный update" >&2; exit 2; }; '
