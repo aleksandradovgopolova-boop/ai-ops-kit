@@ -497,6 +497,10 @@ def _compact_python(data):
 
 def managed_content(rel, data):
     """Одна проекция для init/update/diff/состава; остальные ассеты побайтно исходные."""
+    if rel == "dashboard/index.html":
+        begin = data.index(b"  const SNAPSHOT = ", data.index(b"/* SNAPSHOT:BEGIN"))
+        end = data.index(b"  /* SNAPSHOT:END", begin)
+        return data[:begin] + b"  const SNAPSHOT = null;\n" + data[end:]
     return _compact_python(data) if rel.startswith("ai_ops_kit/") and rel.endswith(".py") else data
 
 

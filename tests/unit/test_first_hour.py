@@ -213,9 +213,9 @@ def test_real_bootstrap_and_repeat_do_not_create_or_overwrite_dashboard(tmp_path
         res = FH.run(tmp_path, apply=True, understanding=_und())
         assert res["next"]["plan_present"] is True
         assert not res["next"].get("plan_errors")
-        assert res["dashboard_offer"]
+        assert res["dashboard_offer"] is None
         rel = FH.write_result(tmp_path, res)
-        assert "Создай пульт продукта" in (tmp_path / rel).read_text()
+        assert "Создай пульт продукта" not in (tmp_path / rel).read_text()
         assert {p: p.read_bytes() for p in before} == before
         after_files = {p.relative_to(tmp_path): p.read_bytes()
                        for p in tmp_path.rglob("*") if p.is_file()}

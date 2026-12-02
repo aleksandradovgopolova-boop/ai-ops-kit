@@ -447,6 +447,8 @@ update_policy:
   updater: installer/ai_ops.py            # ai-ops status/diff/update/init/validate/doctor/migrate/verify-capabilities
   managed_set:                             # что копируется в .ai/managed при install/update
     - "registry/*.yaml"
+    - "dashboard/index.html"
+    - "dashboard/build_data.py"
     - "quality/gates.yaml"
     - "schemas/*.json"
     - "security/permission-levels.yaml"
