@@ -56,9 +56,10 @@ def dashboard_data():
     return data
 
 
-def measure_in_chrome(chrome, path, width, height):
+def measure_in_chrome(chrome, path, width, height, probe=None):
     """CDP по локальной паре дескрипторов; порт, WebDriver и сетевой сервер не нужны."""
-    probe = (ROOT / "tests/fixtures/dashboard/viewport.js").read_text(encoding="utf-8")
+    if probe is None:
+        probe = (ROOT / "tests/fixtures/dashboard/viewport.js").read_text(encoding="utf-8")
     # Chrome читает команды из fd 3 и пишет события/ответы в fd 4. Переносим
     # дескриптор в дочернем интерпретаторе, не меняя fd процесса pytest/xdist.
     start = ("import os,sys; fd=int(sys.argv[1]); os.dup2(fd,3); os.dup2(fd,4); "
@@ -283,3 +284,31 @@ os.write(4, b'{"method":"Target.targetCreated"}\\0')
     monkeypatch.setattr(sys.modules[__name__], "monotonic", lambda: next(times))
     with pytest.raises(TimeoutError, match="Target.createTarget за 60"):
         measure_in_chrome(str(chrome), tmp_path / "unused.html", 1101, 680)
+
+
+def test_project_can_choose_theme_blocks_and_sections(tmp_path, dashboard_data):
+    chrome = next((p for name in ("google-chrome", "chromium", "chromium-browser",
+                                 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+                   if (p := shutil.which(name))), None)
+    if not chrome:
+        pytest.skip("Требуется Chrome")
+    data = dict(dashboard_data, standalone=True, view={
+        "theme": "mint", "blocks": ["metrics", "health"], "sections": [{"title": "Команда", "text": "Текст"}]},
+        modals={"project-sections": {"title": "Разделы проекта", "sections": [{"h": "Команда", "body": "Текст"}]}})
+    page = tmp_path / "custom.html"
+    shutil.copyfile(ROOT / "dashboard/index.html", page)
+    assert build_data.sync_snapshot(page, data) == 1
+    probe = """(async () => {
+      while(document.readyState!=="complete") await new Promise(r=>setTimeout(r,20));
+      const button=document.querySelector("#project-sections-button");
+      button.focus(); button.click();
+      const title=document.querySelector("#modal-title").textContent;
+      const text=document.querySelector("#modal-body").textContent;
+      document.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
+      return {theme:document.documentElement.dataset.theme,
+        blocks:[...document.querySelectorAll("[data-block]")].filter(p=>p.offsetHeight).map(p=>p.dataset.block),
+        title,text,focus:document.activeElement===button};
+    })()"""
+    assert measure_in_chrome(chrome, page, 1280, 720, probe) == {
+        "theme": "mint", "blocks": ["metrics", "health"], "title": "Разделы проекта",
+        "text": "КомандаТекст", "focus": True}

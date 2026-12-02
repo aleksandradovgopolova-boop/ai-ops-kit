@@ -393,7 +393,7 @@ ceilings:
   #   См. `raises`.
   # 2026-09-29: 681 -> 682 под единый формат issue `planning/issue_format.py` (issues-one-format).
   #   См. `raises`.
-  substantive_files: 705
+  substantive_files: 708
   # 2026-12-01: 704 -> 705 под остановку процессов на Windows (#1616): один доставляемый модуль
   #   ai_ops_kit/shared/process_group.py. Реальная установка 703 -> 704. См. запись в `raises`.
   # 2026-10-26: 685 -> 686 под verify-scope-delivered-command (#1321): один доставляемый модуль
@@ -4334,3 +4334,16 @@ raises:
       задача считалась неподтверждённой, и хук отклонял каждое следующее
       сообщение. Обе стороны измерены штатным init в чистых репозиториях:
       703 файла / 6688187 байт до и 704 файла / 6693975 байт после.
+
+  - at: "2026-12-02"
+    what: substantive_files
+    from_count: 705
+    to_count: 708
+    measured_before: 704
+    measured_after: 707
+    work: "child-product-console (#1613): локальный пульт из установленного продукта"
+    files: [dashboard/index.html, dashboard/build_data.py, templates/ci/product-console-pages.yml]
+    why_it_works_in_the_child: >-
+      В дочернем проекте сборщик читает его продуктовые документы, а общий HTML
+      отображает снимок даже без сети. Чистая установка на базе #1616 содержала
+      704 файла, с шаблоном, сборщиком и workflow для публикации — 707. Потолок объёма прежний.

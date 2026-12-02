@@ -7,6 +7,8 @@ description: >
   от core.
 depends_on: [ai-ops-core]
 includes:
+  - dashboard/index.html
+  - dashboard/build_data.py
   - agents/**
   - evaluations/**
   - templates/**

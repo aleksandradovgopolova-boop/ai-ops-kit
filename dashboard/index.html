@@ -2,7 +2,7 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Продуктовый пульт · AI Ops Kit</title>
+<title>Продуктовый пульт</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;450;500;600&display=swap">
@@ -549,6 +549,10 @@
     .main .panel{padding:4px 8px}
     .foot{flex-direction:row}
   }
+  .main.custom-order > [data-block]{grid-column:auto}
+  .main.custom-order > .wide{grid-column:1/-1}
+  :root[data-theme="mint"]{--accent:#82dfc4;--accent-2:#a5e8da}
+  :root[data-theme="amber"]{--accent:#ffc777;--accent-2:#ffda96}
 </style>
 
 <div class="app">
@@ -556,10 +560,10 @@
     <div class="brand">
       <div>
         <div class="brand-label">Продуктовый пульт</div>
-        <h1>AI Ops Kit</h1>
+        <h1 id="product-name">Продукт</h1>
       </div>
     </div>
-    <nav class="section-nav" aria-label="Разделы пульта"><button class="text-button" data-modal="panel:tasks">Задачи <span id="tasks-count"></span> ↗</button></nav>
+    <nav class="section-nav" aria-label="Разделы пульта"><button class="text-button" data-modal="panel:tasks">Задачи <span id="tasks-count"></span> ↗</button><button id="project-sections-button" class="text-button" data-modal="project-sections" hidden>Разделы проекта</button></nav>
     <div class="head-right">
       <span class="chip"><span class="version-label">версия</span> <b id="version">—</b></span>
       <span class="chip chan"><span class="dot"></span><span id="channel">—</span></span>
@@ -569,7 +573,7 @@
 
   <main class="main">
   <div class="north wide">
-    <p class="product-description">AI Ops Kit — напарник продуктовой команды: помогает выполнять задачи, проверять результат и сохранять принятые решения.</p>
+    <p class="product-description" id="product-description"></p>
     <div id="about-full" hidden><div class="txt"><b id="tagline">—</b><span id="tagsub" class="sub"></span></div></div>
   </div>
 
@@ -594,7 +598,7 @@
     </div>
 </div>
 
-  <section class="panel card-health" aria-label="Пульс продукта">
+  <section data-block="health" class="panel card-health" aria-label="Пульс продукта">
     <div class="eyebrow"><span>Пульс продукта</span><span class="n">по источникам</span><button class="more" data-modal="panel:health">подробнее →</button></div>
     <div class="preview health" id="health-preview"></div>
     <div id="health-full" hidden>
@@ -605,7 +609,7 @@
 </div>
   </section>
 
-  <section class="panel metrics-panel" id="overview" aria-label="Метрики продукта">
+  <section data-block="metrics" class="panel metrics-panel" id="overview" aria-label="Метрики продукта">
     <div class="eyebrow"><span>Метрики продукта<span class="metric-context"> · North Star</span></span>
       <button class="more" data-modal="metrics">подробнее →</button></div>
     <p class="compact-metric" id="metric-summary"></p>
@@ -615,7 +619,7 @@
     </div>
   </section>
 
-  <section class="panel card-focus focus" id="focus-block" aria-label="Текущий фокус" hidden>
+  <section data-block="focus" class="panel card-focus focus" id="focus-block" aria-label="Текущий фокус" hidden>
     <div class="eyebrow"><span>Текущий фокус · веха</span><button class="more" data-modal="panel:focus">подробнее →</button></div>
     <div class="preview" id="focus-preview"></div>
     <div id="focus-full" hidden>
@@ -626,19 +630,19 @@
 </div>
   </section>
 
-  <section class="panel roadstrip" id="plan" aria-label="Роадмап">
+  <section data-block="roadmap" class="panel roadstrip" id="plan" aria-label="Роадмап">
     <div class="eyebrow"><span>Роадмап · направление</span>
       <button class="more" data-modal="roadmap">весь роадмап →</button></div>
     <div class="road" id="road"></div>
   </section>
 
-  <section class="panel wide" aria-label="Следующий выпуск">
+  <section data-block="release" class="panel wide" aria-label="Следующий выпуск">
     <div class="eyebrow"><span>Следующий выпуск</span><button class="more" data-modal="panel:release"><span class="release-action-full">Состав и доказательства</span><span class="release-action-short">Подробнее</span> →</button></div>
     <p id="release-preview">План выпуска ещё не получен.</p>
     <div id="release-full" hidden><div id="release-plan">План выпуска ещё не получен.</div></div>
   </section>
 
-  <section class="panel mapstrip wide" aria-label="Артефакты продукта">
+  <section data-block="artifacts" class="panel mapstrip wide" aria-label="Артефакты продукта">
     <div class="eyebrow"><span>Артефакты</span><button class="more artifact-index" data-modal="panel:artifacts">Все артефакты →</button></div>
     <div id="artifacts-full"><div class="spine" id="spine"></div></div>
 </section>
@@ -665,6 +669,8 @@
 <script>
   /* SNAPSHOT:BEGIN — сгенерировано build_data.py, руками не править (синхрон с data.json) */
   const SNAPSHOT = {
+  "product_name": "AI Ops Kit",
+  "product_description": "AI Ops Kit — напарник продуктовой команды: помогает выполнять задачи, проверять результат и сохранять принятые решения.",
   "generated_at": "2026-10-20T11:43:04+00:00",
   "repo": {
     "owner": "aleksandradovgopolova-boop",
@@ -1718,11 +1724,51 @@
     const outcomeRu=k=>OUTCOME_RU[k]||String(k).replace(/_/g," ");
     const plainLabel=t=>String(t||"").replace(/\*\*/g,"");
 
+    // Разметка остаётся инертной до отбора элементов и атрибутов интерфейса.
+    function setMarkup(target, html){
+      const template=document.createElement("template");
+      template.innerHTML=html;
+      const allowed=new Set("a b button code details div h3 h4 hr i li p section span strong summary ul".split(" "));
+      for(const el of template.content.querySelectorAll("*")){
+        if(el.namespaceURI!=="http://www.w3.org/1999/xhtml" || !allowed.has(el.localName)){
+          el.remove();
+          continue;
+        }
+        for(const {name,value} of Array.from(el.attributes)){
+          if(["class","title","aria-label","data-modal","hidden","open"].includes(name)) continue;
+          if(el.localName==="a" && name==="href" && (/^https:\/\//i.test(value)||value==="#")) continue;
+          if(el.localName==="a" && name==="target" && value==="_blank") continue;
+          if(el.localName==="a" && name==="rel" && value==="noopener") continue;
+          if(name==="style" && (/^width:(?:100|[0-9]{1,2})%$/.test(value)||value==="margin-bottom:8px")) continue;
+          el.removeAttribute(name);
+        }
+        if(el.localName==="a" && el.target==="_blank") el.rel="noopener";
+      }
+      target.replaceChildren(template.content);
+    }
+
+    function productName(d){return d.product_name || d.repo?.name || "Продукт";}
+
     function render(d){
+      $("product-name").textContent=productName(d);
+      document.title="Продуктовый пульт · "+productName(d);
+      $("product-description").textContent=d.product_description||d.product_tagline?.tagline||"";
       DATA=d;
+      if(d.standalone && d.view){
+        document.documentElement.dataset.theme=d.view.theme||"default";
+        $("project-sections-button").hidden=!d.view.sections?.length;
+        if(d.view.blocks){
+          const main=document.querySelector("main");
+          main.classList.add("custom-order");
+          for(const panel of main.querySelectorAll("[data-block]")){
+            if(!d.view.blocks.includes(panel.dataset.block)) panel.style.display="none";
+          }
+          for(const key of d.view.blocks) main.append(main.querySelector('[data-block="'+key+'"]'));
+        }
+      }
       const rp=d.release_plan, rbox=$("release-plan");
       $("release-preview").textContent=rp?.message?.summary||"План выпуска ещё не получен. Готовность не подтверждена.";
-      rbox.innerHTML=upcomingNotes(d);
+      setMarkup(rbox,upcomingNotes(d));
 
       $("version").textContent=d.version||"—";
       $("channel").textContent=d.channel||"—";
@@ -1732,10 +1778,10 @@
       if(d.maturity&&d.maturity.cls){
         const cls=MRU[d.maturity.cls]||d.maturity.cls.replace(/_/g," ").toLowerCase();
         const conf=CRU[d.maturity.confidence]||d.maturity.confidence;
-        $("maturity").innerHTML=`<span class="lb">Тип кодовой базы</span><b>${esc(cls)}</b>`+
-          (conf?`<span class="cf">· уверенность ${esc(conf)}</span>`:"");
+        setMarkup($("maturity"),`<span class="lb">Тип кодовой базы</span><b>${esc(cls)}</b>`+
+          (conf?`<span class="cf">· уверенность ${esc(conf)}</span>`:""));
         $("maturity").hidden=false;
-      } else {$("maturity").innerHTML="";$("maturity").hidden=true;}
+      } else {setMarkup($("maturity"),"");$("maturity").hidden=true;}
 
       const tg=d.product_tagline||{};
       const tgl=tg.tagline||d.north_star||"—";
@@ -1751,22 +1797,22 @@
       const why=x=>(Array.isArray(x&&x.why)?x.why:[]).map(esc).join("; ");
       if(action&&action.state==="known"&&rep){
         const alts=ready.filter(x=>!best||x.id!==best.id).slice(0,2);
-        $("next-action").innerHTML=(best?`<div class="nexti"><div class="nt">${title(best)}</div>`+
+        setMarkup($("next-action"),(best?`<div class="nexti"><div class="nt">${title(best)}</div>`+
           `<p class="nowi">${why(best)||"Обоснование в текущем плане"}</p></div>`:
           `<p class="nowi">Готовая следующая работа не определена; проверьте ожидания и зависимости.</p>`)+
           (!LIVE?`<p class="nowi">Рекомендация из снимка — проверьте актуальный план перед началом.</p>`:"")+
           (rep.staleness&&rep.staleness.unknown?`<p class="nowi">Проверка актуальности плана недоступна.</p>`:"")+
           (rep.staleness&&rep.staleness.plan_behind?`<p class="nowi">План может отставать от истории Git; перепроверьте рекомендацию.</p>`:"")+
           (alts.length?`<details><summary>Другие варианты (${alts.length})</summary><ul>`+
-            alts.map(x=>`<li>${title(x)} — ${why(x)}</li>`).join("")+`</ul></details>`:"")+sourceLink;
+            alts.map(x=>`<li>${title(x)} — ${why(x)}</li>`).join("")+`</ul></details>`:"")+sourceLink);
       }else{
-        $("next-action").innerHTML=`<p class="nowi">Следующая работа неизвестна: ${esc(action&&action.reason||"источник плана недоступен")}.</p>`+sourceLink;
+        setMarkup($("next-action"),`<p class="nowi">Следующая работа неизвестна: ${esc(action&&action.reason||"источник плана недоступен")}.</p>`+sourceLink);
       }
       const changes=Array.isArray(d.recent_changes)?d.recent_changes:[];
-      $("recent-changes").innerHTML=changes.length?changes.slice(0,3).map(x=>
+      setMarkup($("recent-changes"),changes.length?changes.slice(0,3).map(x=>
         `<div class="nowi">${esc(x.title)} <span>${esc(ruDate(String(x.date||" ").slice(0,10)))}</span>`+
-        (/^[a-f0-9]{40}$/.test(x.sha)&&d.repo?` · <a href="${esc(blob(d).replace("/blob/main","/commit/"+x.sha))}" target="_blank" rel="noopener">${esc(x.sha.slice(0,7))} ↗</a>`:"")+`</div>`
-      ).join(""):`<p class="nowi">История изменений неизвестна — Git-данные недоступны.</p>`;
+        (/^[a-f0-9]{40}$/.test(x.sha)&&d.repo?` · <a href="${esc(repositoryUrl(d)+"/commit/"+x.sha)}" target="_blank" rel="noopener">${esc(x.sha.slice(0,7))} ↗</a>`:"")+`</div>`
+      ).join(""):`<p class="nowi">История изменений неизвестна — Git-данные недоступны.</p>`);
 
       // текущий фокус — прогресс активного направления по его исходам
       const cf=d.current_focus, fb=$("focus-block");
@@ -1776,20 +1822,20 @@
         const pct=cf.total?Math.round(100*cf.reached/cf.total):0;
         $("focus-bar").style.width=pct+"%";
         $("focus-n").textContent=`${cf.reached} из ${cf.total} исходов доказано`;
-        $("focus-list").innerHTML=(cf.outcomes||[]).map(o=>
+        setMarkup($("focus-list"),(cf.outcomes||[]).map(o=>
           `<div class="focus-item ${o.done?"done":""}"><span class="mark">${o.done?"✓":"○"}</span>${esc(outcomeRu(o.key))}</div>`
-        ).join("");
+        ).join(""));
         fb.hidden=false;
       } else fb.hidden=true;
 
       // Одинаковый путь от карточки к содержанию и первоисточнику.
-      const BADGE={filled:"заполнено",generated:"генерируется",template:"пустой шаблон",missing:"нет"};
-      $("spine").innerHTML=(d.spine||[]).map((s,i)=>{
+      const BADGE={draft:"черновик",documented:"описано",filled:"заполнено",generated:"генерируется",template:"пустой шаблон",missing:"нет"};
+      setMarkup($("spine"),(d.spine||[]).map((s,i)=>{
         const inner=`<span class="idx">${i+1}</span><span class="body">`+
           `<span class="t">${esc(s.title)} <span class="badge ${s.state}">${BADGE[s.state]||s.state}</span></span>`+
           `<span class="d">${esc(s.desc)} · ${esc(s.path)}</span></span>`;
         return `<button class="node" data-modal="${esc(s.key)}">${inner}<span class="go">▸</span></button>`;
-      }).join("");
+      }).join(""));
 
       // пульс продукта — три оси на понятном языке; «неизвестно» с первыми данными → «первые данные»
       const h=(d.metrics&&d.metrics.health)||{};
@@ -1813,28 +1859,27 @@
       const release=evidence.release;
       const tipTech=tech.detail;
       const tipDelivery=release ? `Опубликован ${release.tag}, ${release.published_at.slice(0,10)}. Отклонение от плана и состояние production этим не измерены.` : "Не удалось прочитать опубликованные выпуски GitHub Releases.";
-      $("health").innerHTML=
-        hcell("Ценность для пользователя",prodState,prodVal,tipProduct)+
+      setMarkup($("health"),hcell("Ценность для пользователя",prodState,prodVal,tipProduct)+
         hcell("Технологии и качество",tech.state,tech.label,tipTech)+
-        hcell("Доставка и релизы",release?"early":"unknown",release?`${release.tag} выпущен`:"выпуск не проверен",tipDelivery,release?"published-release":null);
+        hcell("Доставка и релизы",release?"early":"unknown",release?`${release.tag} выпущен`:"выпуск не проверен",tipDelivery,release?"published-release":null));
       const evidenceLink=(url,label)=>`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
-      $("health-evidence").innerHTML=`<p>${esc(tipProduct)}</p><p>${esc(tipTech)}</p>`+
+      setMarkup($("health-evidence"),`<p>${esc(tipProduct)}</p><p>${esc(tipTech)}</p>`+
         (tech.sources||[]).map(s=>`<p>${evidenceLink(s.url,s.name+" · попытка "+s.attempt)}</p>`).join("")+
         (release?`<p>${evidenceLink(release.url,release.tag)} · ${esc(release.published_at.slice(0,10))}</p>`:"")+
-        (field?`<p>${evidenceLink(link(d,field.source),"Принятые работы в дочках")}</p>`:"");
+        (field?`<p>${evidenceLink(link(d,field.source),"Принятые работы в дочках")}</p>`:""));
 
       // разбивка «Технологии» по направлениям (гейтовые замеры)
       const td=(d.metrics&&d.metrics.tech_dimensions)||[];
       const TDRU={green:"в норме",amber:"есть замечания",unknown:"не измерено"};
       const tdm=$("tech-dims");
       if(td.length){
-        tdm.innerHTML=`<span class="td-lb">Технологии по направлениям</span>`+td.map(x=>{
+        setMarkup(tdm,`<span class="td-lb">Технологии по направлениям</span>`+td.map(x=>{
           const st=x.state==="green"?"green":(x.state==="amber"?"amber":"unknownc");
           const tip=`${x.label} — ${TDRU[x.state]||x.state}. ${x.detail||""}${x.source?` (${x.source})`:""}`;
           return `<span class="td ${st}" title="${esc(tip)}"><span class="d"></span>${esc(x.label)}: ${esc(TDRU[x.state]||"—")}</span>`;
-        }).join("");
+        }).join(""));
         tdm.hidden=false;
-      } else {tdm.innerHTML="";tdm.hidden=true;}
+      } else {setMarkup(tdm,"");tdm.hidden=true;}
 
       // north-star metric — одна понятная цифра: идея → проверенный результат
       const obs=d.metrics&&d.metrics.observations;
@@ -1844,26 +1889,25 @@
         : "Наблюдения метрик недоступны";
       const nsm=$("ns-metric");
       if(agg&&agg.median_intent_to_verified){
-        nsm.innerHTML=`<div class="k"><span class="tag">North Star</span>Идея → проверенный результат · медиана`+
+        setMarkup(nsm,`<div class="k"><span class="tag">North Star</span>Идея → проверенный результат · медиана`+
           `<span class="dir">↓ меньше — лучше</span></div>`+
-          `<div class="v">${esc(agg.median_intent_to_verified)}<span class="u">n=${agg.n||"—"} · разброс ${esc(agg.range||"—")} · полигоны, ${esc((obs.observations[0]||{}).date||"дата не указана")}</span></div>`;
+          `<div class="v">${esc(agg.median_intent_to_verified)}<span class="u">n=${Number.isSafeInteger(agg.n)&&agg.n>=0?agg.n:"—"} · разброс ${esc(agg.range||"—")} · ${d.standalone?"наблюдения":"полигоны"}, ${esc((obs.observations[0]||{}).date||"дата не указана")}</span></div>`);
         nsm.hidden=false;
-      } else {nsm.innerHTML=`<div class="k">Наблюдения метрик недоступны</div>`;nsm.hidden=false;}
+      } else {setMarkup(nsm,`<div class="k">Наблюдения метрик недоступны</div>`);nsm.hidden=false;}
 
       // остальные метрики семейства TTVO — несколько плиток
       const tiles=$("metric-tiles");
       if(agg){
         const tile=(k,v,s,soft)=>`<div class="mtile"><div class="mk">${k}</div>`+
-          `<div class="mv${soft?" soft":""}">${esc(v||"—")}</div>`+(s?`<div class="ms">${esc(s)}</div>`:"")+`</div>`;
-        tiles.innerHTML=
-          tile("Доходит без ручной доводки",agg.verified_pr_rate,"verified-PR · больше — лучше")+
+          `<div class="mv${soft?" soft":""}">${esc(v??"—")}</div>`+(s?`<div class="ms">${esc(s)}</div>`:"")+`</div>`;
+        setMarkup(tiles,tile("Доходит без ручной доводки",agg.verified_pr_rate,"verified-PR · больше — лучше")+
           tile("Вмешательств человека",agg.human_intervention_rate,"меньше — лучше")+
-          tile("Переделки · дефекты после релиза",(obs.guardrails||{}).label||"итог не проверен","guardrail · окно 7 дней",true);
+          tile("Переделки · дефекты после релиза",(obs.guardrails||{}).label||"итог не проверен","guardrail · окно 7 дней",true));
         tiles.hidden=false;
-      } else {tiles.innerHTML="";tiles.hidden=true;}
+      } else {setMarkup(tiles,"");tiles.hidden=true;}
 
       // Обзор показывает первый пункт каждого горизонта; остальные доступны в полном роадмапе.
-      $("road").innerHTML=(d.roadmap||[]).map(h=>{
+      setMarkup($("road"),(d.roadmap||[]).map(h=>{
         const items=h.items||[];
         const body=items.length
           ? `<ul class="rh-list">${items.slice(0,1).map(t=>`<li>${esc(plainLabel(t))}</li>`).join("")}</ul>`
@@ -1871,16 +1915,16 @@
         return `<button class="rh ${esc(h.key)}" data-modal="roadmap">`+
           `<div class="rh-h"><span class="lb">${esc(h.label)}</span>`+
           `<span class="ct">${h.total||items.length}</span></div>${body}</button>`;
-      }).join("")||`<div class="rh-empty">—</div>`;
+      }).join("")||`<div class="rh-empty">—</div>`);
 
       // waiting on owner — если решений не ждут, показываем следующий шаг по текущему фокусу
       const w=d.waiting_on_owner||[];
       $("wait-n").textContent=w.length?`${w.length} · нужен ты`:"";
       if(w.length){
-        $("wait").innerHTML=w.map(x=>`<div class="waiti">${esc(x.title)}`+
+        setMarkup($("wait"),w.map(x=>`<div class="waiti">${esc(x.title)}`+
           (x.waiting_on?`<p>${esc(x.waiting_on)}</p>`:"")+
           (x.human_decision?`<p>Нужно: ${esc(x.human_decision)}</p>`:"")+
-          (typeof x.evidence==="string"?(d.repo?`<a href="${esc(link(d,x.evidence))}" target="_blank" rel="noopener">Доказательство ↗</a>`:`<span>Доказательство: ${esc(x.evidence)} (локальный файл)</span>`):"")+`</div>`).join("");
+          (typeof x.evidence==="string"?(d.repo?`<a href="${esc(link(d,x.evidence))}" target="_blank" rel="noopener">Доказательство ↗</a>`:`<span>Доказательство: ${esc(x.evidence)} (локальный файл)</span>`):"")+`</div>`).join(""));
       } else {
         const pend=cf&&(cf.outcomes||[]).find(o=>!o.done);
         const dirIss=(d.issues||[]).find(it=>it.kind==="dir");
@@ -1889,10 +1933,10 @@
           const inner=`<div class="nexti"><span class="nx">Следующий шаг</span>`+
             `<div class="nt">Доказать исход: ${esc(outcomeRu(pend.key))}</div>`+
             (dirIss?`<div class="nl">направление #${dirIss.id}${href?" ↗":""}</div>`:"")+`</div>`;
-          $("wait").innerHTML=`<div class="nowi" style="margin-bottom:8px">решения не ждут</div>`+
-            (href?`<a class="nextcard" href="${href}" target="_blank" rel="noopener">${inner}</a>`:`<div class="nextcard">${inner}</div>`);
+          setMarkup($("wait"),`<div class="nowi" style="margin-bottom:8px">решения не ждут</div>`+
+            (href?`<a class="nextcard" href="${href}" target="_blank" rel="noopener">${inner}</a>`:`<div class="nextcard">${inner}</div>`));
         } else {
-          $("wait").innerHTML=`<div class="nowi">нет — решения не ждут</div>`;
+          $("wait").textContent=d.waiting_on_owner===null?"Данные об ожидании решения недоступны":"нет — решения не ждут";
         }
       }
 
@@ -1903,27 +1947,27 @@
       $("issue-count").textContent=d.issues===null?"—":shownIss.length;
       const iurl=d.repo?`https://github.com/${d.repo.owner}/${d.repo.name}/issues/`:"#";
       const workNote=workN?`<div class="worknote">+ ${workN} work-item под направлениями</div>`:"";
-      $("issues").innerHTML=(shownIss.length?shownIss.map(it=>
+      setMarkup($("issues"),(shownIss.length?shownIss.map(it=>
         `<a class="issue" href="${iurl}${it.id}" target="_blank" rel="noopener"><div class="top">`+
         `<span class="id">#${it.id}</span><span class="kind ${it.kind}">${esc(it.kind_ru||it.kind)}</span></div>`+
         `<div class="ti">${esc(it.title)}</div></a>`).join("")
-        :`<div class="nowi">${d.issues===null?"Список задач недоступен":"Нет открытых задач"}</div>`)+workNote;
+        :`<div class="nowi">${d.issues===null?"Список задач недоступен":"Нет открытых задач"}</div>`)+workNote);
 
       $("tasks-count").textContent=(d.issues===null?"· нет данных":`· ${shownIss.length}`)+(w.length?` · ждут вас: ${w.length}`:"");
-      $("next-preview").innerHTML=(action&&action.state==="known"&&best?`<div class="preview-title">${title(best)}</div>`:
+      setMarkup($("next-preview"),(action&&action.state==="known"&&best?`<div class="preview-title">${title(best)}</div>`:
         `<div class="preview-title">Следующая работа не определена</div>`)+
         ((!action||action.state!=="known")?`<div class="preview-note warning">Источник плана недоступен</div>`:"")+
         (!LIVE?`<div class="preview-note warning">Рекомендация из снимка · проверьте актуальный план</div>`:"")+
         (rep&&rep.staleness&&(rep.staleness.unknown||rep.staleness.plan_behind)?
-          `<div class="preview-note warning">Актуальность плана требует проверки</div>`:"");
-      $("focus-preview").innerHTML=cf&&cf.total?
+          `<div class="preview-note warning">Актуальность плана требует проверки</div>`:""));
+      setMarkup($("focus-preview"),cf&&cf.total?
         `<div class="preview-title">${esc($("focus-title").textContent)}</div>`+
         `<div class="focus-prog"><div class="preview-note">${esc($("focus-n").textContent)}</div>`+
-        `<div class="bar"><i style="width:${Math.round(100*cf.reached/cf.total)}%"></i></div></div>`: "";
-      $("health-preview").innerHTML=$("health").innerHTML;
-      $("changes-preview").innerHTML=changes.length?changes.slice(0,2).map(x=>
+        `<div class="bar"><i style="width:${Math.round(100*cf.reached/cf.total)}%"></i></div></div>`: "");
+      setMarkup($("health-preview"),$("health").innerHTML);
+      setMarkup($("changes-preview"),changes.length?changes.slice(0,2).map(x=>
         `<div class="change-line">${esc(x.title)}<span>${esc(ruDate(String(x.date||" ").slice(0,10)))}</span></div>`
-      ).join(""):`<div class="preview-note warning">История изменений недоступна</div>`;
+      ).join(""):`<div class="preview-note warning">История изменений недоступна</div>`);
 
       // source badge
       const when=d.generated_at?new Date(d.generated_at):null;
@@ -2089,7 +2133,7 @@
       const panelTitles={about:"О продукте",next:"Следующая работа",focus:"Текущий фокус",health:"Пульс продукта",changes:"Последние изменения",tasks:"Задачи",release:"Следующий выпуск",artifacts:"Артефакты продукта"};
       const full=panelKey&&$(panelKey+"-full");
       const published=key==="published-release"&&d.metrics?.delivery_evidence?.release;
-      const m=full?{title:panelKey==="release"&&d.release_plan?.target_version?"План выпуска "+d.release_plan.target_version:panelTitles[panelKey]}:published?{title:"AI Ops Kit "+published.tag}:artifactModal(d,key);
+      const m=full?{title:panelKey==="release"&&d.release_plan?.target_version?"План выпуска "+d.release_plan.target_version:panelTitles[panelKey]}:published?{title:productName(d)+" "+published.tag}:artifactModal(d,key);
       if(!m) return;
       if($("backdrop").hidden) lastTrigger=trigger||document.activeElement;
       $("modal-title").textContent=m.title||"";
@@ -2112,12 +2156,12 @@
         }).join("");
         if(rows) parts.push(`<div class="msec"><div class="mh">${esc(s.h||"")}</div>${rows}</div>`);
       });
-      $("modal-body").innerHTML=full?full.innerHTML:published?('<p class="hint">Опубликован '+esc(ruDate((published.published_at||"").slice(0,10)))+'</p>'+notesHtml(published.notes,repositoryUrl(d))):(parts.join("")||`<div class="lead">—</div>`);
+      setMarkup($("modal-body"),full?full.innerHTML:published?('<p class="hint">Опубликован '+esc(ruDate((published.published_at||"").slice(0,10)))+'</p>'+notesHtml(published.notes,repositoryUrl(d))):(parts.join("")||`<div class="lead">—</div>`));
       // Копия для чтения не должна дублировать id источника в документе.
       $("modal-body").querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
-      $("modal-foot").innerHTML=m.path
-        ? `<a href="${link(d,m.path)}" target="_blank" rel="noopener">${key==="passport"?"Открыть паспорт в репозитории":"Открыть в репозитории · "+esc(m.path)} ↗</a>`
-        : "";
+      setMarkup($("modal-foot"),m.path&&d.repo
+        ? `<a href="${esc(link(d,m.path))}" target="_blank" rel="noopener">${key==="passport"?"Открыть паспорт в репозитории":"Открыть в репозитории · "+esc(m.path)} ↗</a>`
+        : "");
       if(published&&d.repo){
         const source=document.createElement("a");
         source.href=repositoryUrl(d)+"/releases/tag/"+encodeURIComponent(published.tag);
@@ -2161,6 +2205,7 @@
 
     let LIVE=false;
     try{render(SNAPSHOT||{});}catch(e){}
+    if (SNAPSHOT?.standalone) return;
     fetch("data.json",{cache:"no-store"}).then(r=>r.ok?r.json():Promise.reject())
       .then(d=>{LIVE=true;render(d);}).catch(()=>{LIVE=false;render(DATA||SNAPSHOT||{});});
   })();

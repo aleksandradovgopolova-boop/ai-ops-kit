@@ -1,0 +1,67 @@
+# Для проекта, чей сайт Pages целиком отведён продуктовому пульту.
+name: Product console Pages
+on:
+  push:
+    branches: ['**']
+  schedule:
+    - cron: '27 * * * *'
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  build:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && vars.AI_OPS_CONSOLE_PAGES == 'dedicated'
+    runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        if: ${{ !vars.CI_RUNNER_LINUX }}
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyYAML==6.0.3
+        if: ${{ !vars.CI_RUNNER_LINUX }}
+      - run: python3 -c "import yaml"
+        if: ${{ vars.CI_RUNNER_LINUX }}
+      - run: python3 -I .ai/managed/dashboard/build_data.py --pages-output "$RUNNER_TEMP/console-site"
+      - id: digest
+        run: echo "sha256=$(sha256sum "$RUNNER_TEMP/console-site/index.html" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          path: ${{ runner.temp }}/console-site
+
+  deploy:
+    concurrency:
+      group: github-pages
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    needs: build
+    runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+      - name: Проверить опубликованную страницу
+        env:
+          PAGE: ${{ steps.pages.outputs.page_url }}
+          EXPECTED: ${{ needs.build.outputs.sha256 }}
+        run: |
+          for attempt in {1..12}; do
+            if curl -fsSL --max-time 10 "${PAGE%/}/?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/served.html" &&
+               echo "$EXPECTED  $RUNNER_TEMP/served.html" | sha256sum -c -; then exit 0; fi
+            sleep 5
+          done
+          exit 1

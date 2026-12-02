@@ -566,6 +566,7 @@ def _update_locked(force, smoke_checks, refresh_ci, in_place):
         # путь обрывался: владелец обновлённой дочки не знал ни что нового, ни что делать дальше.
         if report["status"] == "ok":
             print(_PROPOSE_INVITE)
+            _ao()._setup_ops().print_console_offer(_ao().REPO_ROOT)
         return 0 if report["status"] == "ok" else 1
     except Exception as exc:  # noqa: BLE001 — транзакционная граница, откат обязателен
         # Любая ошибка после снимка (включая частичную delivery) требует того же отката.
