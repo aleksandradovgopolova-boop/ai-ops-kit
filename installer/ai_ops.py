@@ -312,6 +312,9 @@ def _dispatch(argv):
     if cmd in ("check-update", "check_update"):
         return cmd_check_update(argv[2:])
     if cmd == "update":
+        if any(arg in ("--help", "-h") for arg in argv[2:]):
+            print("Использование: ai-ops update [--in-place] [--refresh-ci] [--force]")
+            return 0
         # --refresh-ci: перезаписать и те kit-owned workflow, которые правил владелец. Отдельный
         # флаг, а не поведение по умолчанию: чужие правки молча не теряются.
         return _update_ops().cmd_update(force="--force" in argv, refresh_ci="--refresh-ci" in argv,

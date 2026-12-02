@@ -27,6 +27,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -192,16 +193,46 @@ def render(report: dict) -> str:
     return "\n".join(lines)
 
 
+def check_update_source(root, installer) -> tuple[int, str]:
+    package = Path(installer).resolve().parents[1]
+    try:
+        target = (package / "VERSION").read_text(encoding="utf-8").strip()
+        cfg = yaml.safe_load((Path(root) / ".ai-ops.yaml").read_text(encoding="utf-8"))
+        installed = cfg["parent"]["installed_version"]
+        versions = (target, installed)
+        if not all(isinstance(v, str) and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v) for v in versions):
+            raise ValueError("ожидались версии Кита вида X.Y.Z")
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:
+        return 2, f"Не удалось сверить версии для {package}: {exc}"
+    revision = "неизвестен"
+    if (package / ".git").exists():
+        try:
+            git = subprocess.run(["git", "-C", str(package), "rev-parse", "--verify", "HEAD"],
+                                 capture_output=True, text=True, timeout=5)
+            if git.returncode == 0:
+                revision = git.stdout.strip()
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            revision = f"неизвестен ({exc})"
+    source = f"Источник обновления: {package}, версия {target}, коммит {revision}"
+    available, current = (tuple(map(int, v.split("."))) for v in versions)
+    if available < current:
+        return 2, (f"{source}\nУстановлен Кит {installed}. Обновление до {target} привело бы к откату. "
+                   "Укажите AI_OPS_HOME или обновите ~/ai-ops-kit.")
+    return 0, source
+
+
 def main(argv):
-    root = "."
-    js = "--json" in argv
-    for a in argv[1:]:
-        if not a.startswith("-"):
-            root = a
-            break
-    rep = assess(root)
-    print(json.dumps(rep, ensure_ascii=False, indent=2) if js else render(rep))
-    return 1 if rep.get("blocking") else 0
+    if len(argv) == 4 and argv[1] == "--check-update-source":
+        code, message = check_update_source(argv[2], argv[3])
+        stream = sys.stderr
+    else:
+        root = next((arg for arg in argv[1:] if not arg.startswith("-")), ".")
+        rep = assess(root)
+        code = 1 if rep.get("blocking") else 0
+        message = json.dumps(rep, ensure_ascii=False, indent=2) if "--json" in argv else render(rep)
+        stream = sys.stdout
+    print(message, file=stream)
+    return code
 
 
 if __name__ == "__main__":
