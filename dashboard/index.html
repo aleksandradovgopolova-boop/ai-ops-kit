@@ -2,7 +2,7 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Продуктовый пульт · AI Ops Kit</title>
+<title>Продуктовый пульт</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;450;500;600&display=swap">
@@ -556,7 +556,7 @@
     <div class="brand">
       <div>
         <div class="brand-label">Продуктовый пульт</div>
-        <h1>AI Ops Kit</h1>
+        <h1 id="product-name">Продукт</h1>
       </div>
     </div>
     <nav class="section-nav" aria-label="Разделы пульта"><button class="text-button" data-modal="panel:tasks">Задачи <span id="tasks-count"></span> ↗</button></nav>
@@ -569,7 +569,7 @@
 
   <main class="main">
   <div class="north wide">
-    <p class="product-description">AI Ops Kit — напарник продуктовой команды: помогает выполнять задачи, проверять результат и сохранять принятые решения.</p>
+    <p class="product-description" id="product-description"></p>
     <div id="about-full" hidden><div class="txt"><b id="tagline">—</b><span id="tagsub" class="sub"></span></div></div>
   </div>
 
@@ -665,6 +665,8 @@
 <script>
   /* SNAPSHOT:BEGIN — сгенерировано build_data.py, руками не править (синхрон с data.json) */
   const SNAPSHOT = {
+  "product_name": "AI Ops Kit",
+  "product_description": "AI Ops Kit — напарник продуктовой команды: помогает выполнять задачи, проверять результат и сохранять принятые решения.",
   "generated_at": "2026-10-20T11:43:04+00:00",
   "repo": {
     "owner": "aleksandradovgopolova-boop",
@@ -1718,7 +1720,12 @@
     const outcomeRu=k=>OUTCOME_RU[k]||String(k).replace(/_/g," ");
     const plainLabel=t=>String(t||"").replace(/\*\*/g,"");
 
+    function productName(d){return d.product_name || d.repo?.name || "Продукт";}
+
     function render(d){
+      $("product-name").textContent=productName(d);
+      document.title="Продуктовый пульт · "+productName(d);
+      $("product-description").textContent=d.product_description||d.product_tagline?.tagline||"";
       DATA=d;
       const rp=d.release_plan, rbox=$("release-plan");
       $("release-preview").textContent=rp?.message?.summary||"План выпуска ещё не получен. Готовность не подтверждена.";
@@ -1765,7 +1772,7 @@
       const changes=Array.isArray(d.recent_changes)?d.recent_changes:[];
       $("recent-changes").innerHTML=changes.length?changes.slice(0,3).map(x=>
         `<div class="nowi">${esc(x.title)} <span>${esc(ruDate(String(x.date||" ").slice(0,10)))}</span>`+
-        (/^[a-f0-9]{40}$/.test(x.sha)&&d.repo?` · <a href="${esc(blob(d).replace("/blob/main","/commit/"+x.sha))}" target="_blank" rel="noopener">${esc(x.sha.slice(0,7))} ↗</a>`:"")+`</div>`
+        (/^[a-f0-9]{40}$/.test(x.sha)&&d.repo?` · <a href="${esc(repositoryUrl(d)+"/commit/"+x.sha)}" target="_blank" rel="noopener">${esc(x.sha.slice(0,7))} ↗</a>`:"")+`</div>`
       ).join(""):`<p class="nowi">История изменений неизвестна — Git-данные недоступны.</p>`;
 
       // текущий фокус — прогресс активного направления по его исходам
@@ -1783,7 +1790,7 @@
       } else fb.hidden=true;
 
       // Одинаковый путь от карточки к содержанию и первоисточнику.
-      const BADGE={filled:"заполнено",generated:"генерируется",template:"пустой шаблон",missing:"нет"};
+      const BADGE={draft:"черновик",documented:"описано",filled:"заполнено",generated:"генерируется",template:"пустой шаблон",missing:"нет"};
       $("spine").innerHTML=(d.spine||[]).map((s,i)=>{
         const inner=`<span class="idx">${i+1}</span><span class="body">`+
           `<span class="t">${esc(s.title)} <span class="badge ${s.state}">${BADGE[s.state]||s.state}</span></span>`+
@@ -1854,7 +1861,7 @@
       const tiles=$("metric-tiles");
       if(agg){
         const tile=(k,v,s,soft)=>`<div class="mtile"><div class="mk">${k}</div>`+
-          `<div class="mv${soft?" soft":""}">${esc(v||"—")}</div>`+(s?`<div class="ms">${esc(s)}</div>`:"")+`</div>`;
+          `<div class="mv${soft?" soft":""}">${esc(v??"—")}</div>`+(s?`<div class="ms">${esc(s)}</div>`:"")+`</div>`;
         tiles.innerHTML=
           tile("Доходит без ручной доводки",agg.verified_pr_rate,"verified-PR · больше — лучше")+
           tile("Вмешательств человека",agg.human_intervention_rate,"меньше — лучше")+
@@ -1892,7 +1899,7 @@
           $("wait").innerHTML=`<div class="nowi" style="margin-bottom:8px">решения не ждут</div>`+
             (href?`<a class="nextcard" href="${href}" target="_blank" rel="noopener">${inner}</a>`:`<div class="nextcard">${inner}</div>`);
         } else {
-          $("wait").innerHTML=`<div class="nowi">нет — решения не ждут</div>`;
+          $("wait").textContent=d.waiting_on_owner===null?"Данные об ожидании решения недоступны":"нет — решения не ждут";
         }
       }
 
@@ -2089,7 +2096,7 @@
       const panelTitles={about:"О продукте",next:"Следующая работа",focus:"Текущий фокус",health:"Пульс продукта",changes:"Последние изменения",tasks:"Задачи",release:"Следующий выпуск",artifacts:"Артефакты продукта"};
       const full=panelKey&&$(panelKey+"-full");
       const published=key==="published-release"&&d.metrics?.delivery_evidence?.release;
-      const m=full?{title:panelKey==="release"&&d.release_plan?.target_version?"План выпуска "+d.release_plan.target_version:panelTitles[panelKey]}:published?{title:"AI Ops Kit "+published.tag}:artifactModal(d,key);
+      const m=full?{title:panelKey==="release"&&d.release_plan?.target_version?"План выпуска "+d.release_plan.target_version:panelTitles[panelKey]}:published?{title:productName(d)+" "+published.tag}:artifactModal(d,key);
       if(!m) return;
       if($("backdrop").hidden) lastTrigger=trigger||document.activeElement;
       $("modal-title").textContent=m.title||"";
@@ -2115,8 +2122,8 @@
       $("modal-body").innerHTML=full?full.innerHTML:published?('<p class="hint">Опубликован '+esc(ruDate((published.published_at||"").slice(0,10)))+'</p>'+notesHtml(published.notes,repositoryUrl(d))):(parts.join("")||`<div class="lead">—</div>`);
       // Копия для чтения не должна дублировать id источника в документе.
       $("modal-body").querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
-      $("modal-foot").innerHTML=m.path
-        ? `<a href="${link(d,m.path)}" target="_blank" rel="noopener">${key==="passport"?"Открыть паспорт в репозитории":"Открыть в репозитории · "+esc(m.path)} ↗</a>`
+      $("modal-foot").innerHTML=m.path&&d.repo
+        ? `<a href="${esc(link(d,m.path))}" target="_blank" rel="noopener">${key==="passport"?"Открыть паспорт в репозитории":"Открыть в репозитории · "+esc(m.path)} ↗</a>`
         : "";
       if(published&&d.repo){
         const source=document.createElement("a");
@@ -2161,6 +2168,7 @@
 
     let LIVE=false;
     try{render(SNAPSHOT||{});}catch(e){}
+    if (SNAPSHOT?.standalone) return;
     fetch("data.json",{cache:"no-store"}).then(r=>r.ok?r.json():Promise.reject())
       .then(d=>{LIVE=true;render(d);}).catch(()=>{LIVE=false;render(DATA||SNAPSHOT||{});});
   })();

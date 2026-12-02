@@ -24,6 +24,8 @@ import datetime as _dt
 import hashlib
 import io
 import json
+import os
+import tempfile
 import re
 import subprocess
 import sys
@@ -74,8 +76,15 @@ SPINE = [
 ]
 
 
-def _read(root: Path, rel: str) -> str:
+def local_source(root: Path, rel: str) -> Path:
     p = root / rel
+    if not p.resolve().is_relative_to(root.resolve()):
+        raise ValueError("Источник пульта выходит за пределы проекта")
+    return p
+
+
+def _read(root: Path, rel: str) -> str:
+    p = local_source(root, rel)
     return p.read_text(encoding="utf-8") if p.exists() else ""
 
 
@@ -90,7 +99,7 @@ def repo_slug(root: Path):
                              capture_output=True, text=True, timeout=10, check=True).stdout.strip()
     except Exception:  # noqa: BLE001
         return None
-    m = re.search(r"github\.com[:/]+([^/]+)/([^/.]+)", url)
+    m = re.fullmatch(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([\w.-]+)/([\w.-]+)", url.removesuffix(".git"))
     if not m:
         return None
     owner, name = m.group(1), m.group(2)
@@ -99,12 +108,18 @@ def repo_slug(root: Path):
 
 
 def version(root: Path):
-    p = root / "VERSION"
+    p = local_source(root, "VERSION")
     return p.read_text(encoding="utf-8").strip() if p.exists() else None
 
 
 def channel(root: Path):
     return _first(r"^channel:\s*([a-z_]+)", _read(root, "registry/release-claims.yaml"))
+
+
+def product_name(root: Path):
+    """Название из первого заголовка README текущего проекта."""
+    heading = re.search(r"^#[ \t]+([^\n]+)", _read(root, "README.md"), re.MULTILINE)
+    return heading.group(1).strip() if heading else None
 
 
 def product_tagline(root: Path):
@@ -140,25 +155,25 @@ def north_star(root: Path):
     return " ".join(m.group(1).split()) if m else None
 
 
-def passport(root: Path):
+def passport(root: Path, *, authored_only=False):
     """Поля владельца берём из паспорта, машинные разделы обновляем при сборке."""
     try:
         from ai_ops_kit.planning import passport_generator as generator
     except ImportError:
         return None
     try:
-        raw = generator.sections(root)
+        raw = {} if authored_only else generator.sections(root)
     except Exception as exc:  # noqa: BLE001 — поля владельца доступны и при отказе аудита
         print(f"[build_data] машинные разделы паспорта недоступны ({type(exc).__name__})", file=sys.stderr)
         raw = {}
     try:
-        document = (root / PASSPORT_PATH).read_text(encoding="utf-8")
+        document = _read(root, PASSPORT_PATH)
     except (OSError, UnicodeError):
         document = ""
     visible = re.sub(r"<!--.*?-->", "", document, flags=re.DOTALL)
     _, bodies = generator._split_sections(visible)
     authored = dict(bodies)
-    for name in generator.OWNER_SECTIONS:
+    for name in (authored if authored_only else generator.OWNER_SECTIONS):
         body = authored.get(name, "").strip()
         filled = bool(body) and not re.match(r"^[_*]*(?:неизвестно|unknown)\b", body, re.I)
         raw[name] = {"source": PASSPORT_PATH, "state": "authored" if filled else "unknown",
@@ -210,7 +225,7 @@ def passport_snapshot(root, sections, *, delivery, observations, field, plan):
     if environment:
         parts = [environment["value"].split(". Какое окружение")[0].rstrip(".") + "."]
         if "gh release create" in _read(root, ".github/workflows/release.yml"):
-            parts.append("Рабочий процесс выпуска публикует версию кита в GitHub Releases.")
+            parts.append("Рабочий процесс выпуска публикует версию проекта в GitHub Releases.")
         if "uses: actions/deploy-pages@" in _read(root, ".github/workflows/status-dashboard.yml"):
             parts.append("На GitHub Pages публикуется пульт. Среды подключённых продуктов "
                          "находятся в ведении их владельцев.")
@@ -301,12 +316,15 @@ def next_action(root: Path):
     """Существующий next_work — единственный источник ранжирования пульта."""
     source = None
     script = ("import json,sys\n"
+              "sys.path.insert(0,sys.argv[2])\n"
               "from ai_ops_kit.planning import next_work, delivery_plan\n"
               "root=sys.argv[1]\n"
               "print(json.dumps({'source':delivery_plan.plan_rel(root), 'report':next_work.compute(root)}, ensure_ascii=False))\n")
     try:
-        result = subprocess.run([sys.executable, "-c", script, str(root)],
-                                cwd=root, capture_output=True, text=True, timeout=60)
+        engine = Path(__file__).resolve().parents[1]
+        env = dict(os.environ, PYTHONPATH=str(engine))
+        result = subprocess.run([sys.executable, "-c", script, str(root), str(engine)],
+                                cwd=engine, env=env, capture_output=True, text=True, timeout=60)
         data = json.loads(result.stdout)
         source, rep = data["source"], data["report"]
         if (result.returncode or not rep.get("plan_present") or rep.get("plan_is_template")
@@ -404,8 +422,8 @@ def _road_bullets(block: str, limit: int = 20):
     return {"items": items[:limit], "total": len(items)}
 
 
-def roadmap(root: Path):
-    text = _read(root, "ROADMAP.md")
+def roadmap(root: Path, path="ROADMAP.md"):
+    text = _read(root, path)
 
     def section(title: str) -> str:
         m = re.search(rf"^## {re.escape(title)}\n(.*?)(?=^## |\Z)", text, re.DOTALL | re.MULTILINE)
@@ -925,23 +943,38 @@ def upcoming_release_notes(root: Path, plan, repo):
     return {"source_sha": sha, "target_version": target, "entries": entries} if entries else None
 
 
-def build(root: Path, *, release_plan=None) -> dict:
+def build(root: Path, *, release_plan=None, standalone=False) -> dict:
+    road_path = "ROADMAP.md"
+    if standalone:
+        from ai_ops_kit.planning import delivery_plan, roadmap as roadmap_model
+        local_source(root, ".ai-ops.yaml")
+        local_source(root, delivery_plan.plan_rel(root))
+        road_path = roadmap_model.roadmap_rel(root)
+        local_source(root, road_path)
     action = next_action(root)
     plan = _plan(root, action.get("source"))
-    psections = passport(root)
+    if standalone and (action["state"] != "known" or delivery_plan.is_template(plan)):
+        plan = None
+    psections = passport(root, authored_only=True) if standalone else passport(root)
     pm = product_metrics_status(root)
     capmap = capability_map(root)
-    road = roadmap(root)
-    g = goals(plan, _read(root, "ROADMAP.md"))
+    road = roadmap(root) if not standalone else roadmap(root, road_path)
+    road_text = _read(root, road_path)
+    if standalone:
+        entries = _road_entries(road_text)
+        if not road_text or any(delivery_plan.is_placeholder_goal(gid) for gid, _ in entries):
+            road = []
+    g = goals(plan, road_text)
     waiting = waiting_on_owner(plan)
     obs = metric_observations(root)
-    delivery = delivery_evidence(root)
+    delivery = None if standalone else delivery_evidence(root)
     field = field_readout(root)
     repo = repo_slug(root)
     health = _health_from_passport(psections)
     health["tech"] = ((delivery or {}).get("tech") or {}).get("state") or "unknown"
-    psections = passport_snapshot(root, psections, delivery=delivery, observations=obs, field=field, plan=plan)
-    return {
+    if not standalone:
+        psections = passport_snapshot(root, psections, delivery=delivery, observations=obs, field=field, plan=plan)
+    data = {
         "release_plan": release_plan,
         "upcoming_release_notes": upcoming_release_notes(root, release_plan, repo),
         "generated_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
@@ -950,6 +983,8 @@ def build(root: Path, *, release_plan=None) -> dict:
         "channel": channel(root),
         "maturity": _maturity_from_passport(psections),
         "north_star": north_star(root),
+        "product_name": product_name(root),
+        "product_description": None if standalone else "AI Ops Kit — напарник продуктовой команды: помогает выполнять задачи, проверять результат и сохранять принятые решения.",
         "product_tagline": product_tagline(root),
         "spine": build_spine(root, pm["outcomes_filled"], psections),
         "capability_map": capmap,
@@ -968,7 +1003,7 @@ def build(root: Path, *, release_plan=None) -> dict:
         "next_action": action, "recent_changes": recent_changes(root),
         "waiting_on_owner": waiting,
         "roadmap": road,
-        "issues": open_issues(root),
+        "issues": None if standalone else open_issues(root),
         "field_evidence": field_evidence(root),
         "reach_registered": children_registered(root),
         "passport_sections": psections,
@@ -976,6 +1011,49 @@ def build(root: Path, *, release_plan=None) -> dict:
         "modals": build_modals(root, roadmap_data=road, goals_data=g,
                                waiting=waiting, capmap=capmap, obs=obs),
     }
+
+    if standalone:
+        data["standalone"] = True
+        if plan is None:
+            data.update(goals=None, waiting_on_owner=None)
+        if not (root / "registry/child-registrations").is_dir():
+            data["reach_registered"] = None
+        if repo:
+            recent = data["recent_changes"] or []
+            if recent:
+                repo["blob_base"] = repo["blob_base"].rsplit("/", 1)[0] + "/" + recent[0]["sha"]
+        for item in data["spine"]:
+            key = item["key"]
+            if key == "roadmap":
+                item["path"] = road_path
+                item["state"] = "filled" if any(h["items"] for h in road) else "template"
+            if key == "backlog" and action.get("source"):
+                item["state"] = "filled" if plan else "template"
+                item["path"] = action["source"]
+            modal = data["modals"].get(key)
+            child_doc = {"vision": "ProductVision", "metrics": "ProductMetrics"}.get(key)
+            if child_doc and not local_source(root, item["path"]).is_file():
+                path = f".ai/project/context/product/{child_doc}.md"
+                text = _read(root, path)
+                if text:
+                    item["path"] = path
+                    draft = re.search(r"^status:\s*draft\s*$", text, re.M)
+                    body = re.sub(r"^---\n.*?\n---\s*", "", text, flags=re.S)
+                    item["state"] = "draft" if draft else "documented"
+                    modal = data["modals"][key] = {"title": item["title"], "sections": [
+                        {"h": heading.strip(), "body": content.strip()}
+                        for heading, content in re.findall(r"^## +([^\n]+)\n(.*?)(?=^## |\Z)", body, re.M | re.S)
+                        if content.strip()]}
+            if key == "backlog" and not plan and modal:
+                modal["lead"] = "Данные плана пока не подтверждены."
+            if not local_source(root, item["path"]).exists():
+                item.update(state="missing", path=None)
+                data["modals"][key] = {"title": item["title"], "lead": "Источник пока отсутствует."}
+            elif modal:
+                modal["path"] = item["path"]
+        if not (root / ".research").is_dir():
+            data["discovery"] = None
+    return data
 
 
 def sync_snapshot(html_path: Path, data: dict) -> int:
@@ -996,14 +1074,66 @@ def sync_snapshot(html_path: Path, data: dict) -> int:
     return n
 
 
+def child_console(root: Path, migrate: str | None) -> int:
+    target = root / "product-console.html"
+    marker = b"<!-- ai-ops product-console sha256="
+    if target.is_symlink():
+        raise ValueError("Путь пульта является символической ссылкой")
+    previous = target.read_bytes() if target.exists() else None
+    backup = None
+    if previous is not None:
+        content, _, footer = previous.rpartition(marker)
+        digest = hashlib.sha256(previous).hexdigest()
+        if footer != hashlib.sha256(content).hexdigest().encode() + b" -->\n" or not content:
+            if migrate != digest:
+                raise ValueError(f"Обнаружен существующий пульт. Для замены с резервной копией: --migrate {digest}")
+            backup = target.with_name(f".product-console-{digest}.bak")
+    data = build(root, standalone=True)
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        page = Path(tmp) / "index.html"
+        page.write_bytes(Path(__file__).with_name("index.html").read_bytes())
+        if sync_snapshot(page, data) != 1:
+            raise ValueError("Шаблон пульта повреждён")
+        content = page.read_bytes()
+        with page.open("ab") as out:
+            out.write(marker + hashlib.sha256(content).hexdigest().encode() + b" -->\n")
+        if target.is_symlink() or (target.read_bytes() if target.exists() else None) != previous:
+            raise ValueError("Пульт изменился во время сборки")
+        if backup is not None:
+            try:
+                with backup.open("xb") as out:
+                    out.write(previous)
+            except FileExistsError:
+                if backup.is_symlink() or backup.read_bytes() != previous:
+                    raise ValueError("Конфликт резервной копии") from None
+        if previous is None:
+            os.link(page, target)
+        else:
+            os.replace(page, target)
+    print(target)
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Собрать data.json для продуктового пульта AI Ops Kit")
     ap.add_argument("--repo", default=".")
     ap.add_argument("--out", default=None)
     ap.add_argument("--release-summary", action="store_true", help="результат после подтверждённого deploy")
     ap.add_argument("--release-plan", action="store_true", help="полная read-only сверка выпуска")
+    ap.add_argument("--child", action="store_true", help="построить автономный пульт текущего проекта")
+    ap.add_argument("--migrate", metavar="SHA256", help="сохранить исходный пульт перед заменой")
     args = ap.parse_args()
     root = Path(args.repo).resolve()
+    if args.child:
+        if args.out or args.release_summary or args.release_plan:
+            ap.error("--child создаёт локальный product-console.html")
+        try:
+            return child_console(root, args.migrate)
+        except (OSError, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+    if args.migrate:
+        ap.error("--migrate применяется с --child")
     if args.release_summary:
         from ai_ops_kit.devtools.release_plan_sources import emit_summary
         return emit_summary(root)
