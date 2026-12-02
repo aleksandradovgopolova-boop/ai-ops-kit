@@ -73,12 +73,12 @@ def project_root(cwd):
     return Path(git(Path(cwd), "rev-parse", "--show-toplevel")).resolve()
 
 
-def hook_group(runtime):
+def hook_group(runtime, *, legacy=False):
     if runtime not in RUNTIMES:
         raise ValueError("неподдерживаемый runtime")
     # Команду загружаем из проекта хоста. Только Python проверяет cwd события:
     # Stop возвращает структурированный ответ и при переходе за границы Git.
-    directory = ' -C "${CLAUDE_PROJECT_DIR:-.}"' if runtime == "claude-code" else ""
+    directory = ' -C "${CLAUDE_PROJECT_DIR:-.}"' if runtime == "claude-code" and not legacy else ""
     locate = f'r=$(git{directory} rev-parse --show-toplevel) || exit 2; '
     command = (locate +
                'f="$r/.ai/managed/templates/runtime/team_hook.py"; '
@@ -100,7 +100,7 @@ def _read_path(root, relative, before_read=None):
     return within(root, relative)
 
 
-def configuration_problems(root, *, before_read=None):
+def configuration_problems(root, *, before_read=None, capture_legacy=False):
     root = Path(root)
     problems = []
     for name in ("AGENTS.md", "CLAUDE.md"):
@@ -112,8 +112,14 @@ def configuration_problems(root, *, before_read=None):
             doc = json.loads(_read_path(root, relative, before_read).read_text(encoding="utf-8"))
             if doc.get("disableAllHooks") is True:
                 problems.append(f"{relative}: хуки отключены")
+            groups = doc.get("hooks", {})
+            expected = hook_group(runtime)
+            if capture_legacy and runtime == "claude-code":
+                old = hook_group(runtime, legacy=True)
+                if all(old in groups.get(event, []) for event in EVENTS):
+                    expected = old
             for event in EVENTS:
-                if hook_group(runtime) not in doc.get("hooks", {}).get(event, []):
+                if expected not in groups.get(event, []):
                     problems.append(f"{relative}: нет штатного {event}")
         except (OSError, ValueError, AttributeError, TypeError):
             problems.append(f"{relative}: настройки не читаются")
@@ -150,7 +156,7 @@ def require_checked_tree(root, feature):
 
 
 @read_phase
-def binding(root, feature=None, *, before_read=None):
+def binding(root, feature=None, *, before_read=None, capture_legacy=False):
     root = project_root(root)
     managed = within(root, ".ai/managed")
     cfg = yaml.safe_load(_read_path(root, ".ai-ops.yaml", before_read).read_text(encoding="utf-8"))
@@ -159,7 +165,7 @@ def binding(root, feature=None, *, before_read=None):
         raise ValueError("версия managed не совпадает с .ai-ops.yaml; нужен штатный update")
     if not os.access(within(root, "ai-ops"), os.X_OK):
         raise ValueError("точка входа ./ai-ops отсутствует или не исполняется")
-    problems = configuration_problems(root, before_read=before_read)
+    problems = configuration_problems(root, before_read=before_read, capture_legacy=capture_legacy)
     if problems:
         raise ValueError("; ".join(problems))
     # Хэш всего managed включает политику и её реализацию; не только номер версии.
