@@ -88,7 +88,7 @@ def prepare_environment(source, *, wheelhouse=None, language="ru"):
             raise RuntimeError("Existing environment is not owned by bootstrap / Каталог окружения не принадлежит bootstrap")
     else:
         directory.mkdir()
-        marker.write_text(json.dumps({"kind": "ai-ops-bootstrap-env", "schema_version": 1}) + "\n")
+        marker.write_text(json.dumps({"kind": "ai-ops-bootstrap-env", "schema_version": 1}) + "\n", newline="\n")
     say("prepare", language, directory)
     if not (directory / "pyvenv.cfg").is_file():
         venv.EnvBuilder(with_pip=True, system_site_packages=False).create(directory)

@@ -144,7 +144,7 @@ def cmd_delivery_proof(argv=()):
     }
     out = root / _core().DEBT_REL
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    out.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8", newline="\n")
     print("")
     print(f"Записано: {_core().DEBT_REL} — признано {len(entries)} "
           f"{'функция' if len(entries) == 1 else 'функций'}.")

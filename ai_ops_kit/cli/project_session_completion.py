@@ -417,6 +417,8 @@ class ResearchCheckpointRequired(ValueError):
 
 def _research_file_sizes(root, proposal, allowed):
     """Снимок обычных файлов задачи без перехода по ссылкам в каталоге или имени."""
+    if os.name == "nt":
+        return _research_file_sizes_windows(root, proposal, allowed)
     sizes = {}
     with sessions.session_migration_store.parent(root / proposal) as (directory, _):
         for relative in allowed:
@@ -426,6 +428,31 @@ def _research_file_sizes(root, proposal, allowed):
                 continue
             if stat.S_ISREG(info.st_mode):
                 sizes[relative] = info.st_size
+    return sizes
+
+
+def _linked(info):
+    """Symlink или Windows reparse point (junction, mount point): переход запрещён."""
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _research_file_sizes_windows(root, proposal, allowed):
+    """Windows не даёт O_DIRECTORY/dir_fd: каждый компонент внутри проекта проверяем через lstat."""
+    directory = Path(root)
+    for part in Path(proposal).parent.parts:
+        directory = directory / part
+        info = os.lstat(directory)
+        if _linked(info) or not stat.S_ISDIR(info.st_mode):
+            raise ValueError(f"каталог задачи {directory} не является обычным каталогом")
+    sizes = {}
+    for relative in allowed:
+        try:
+            info = os.lstat(directory / Path(relative).name)
+        except FileNotFoundError:
+            continue
+        if stat.S_ISREG(info.st_mode) and not _linked(info):
+            sizes[relative] = info.st_size
     return sizes
 
 

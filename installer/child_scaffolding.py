@@ -107,7 +107,7 @@ def _backfill_required_context(root=None, today=None, dry=False):
             out.append({"doc": doc, "action": "skipped-no-template"}); continue
         if not dry:
             dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_text(_draftify(src.read_text(encoding="utf-8"), today), encoding="utf-8")
+            dst.write_text(_draftify(src.read_text(encoding="utf-8"), today), encoding="utf-8", newline="\n")
         out.append({"doc": doc, "action": "created-draft"})
     return out
 
@@ -143,7 +143,7 @@ def _migrate_legacy_roadmap(root: Path, dry=False):
         return []                                      # пустой уходящий переносить незачем — посев даст черновик
     if not dry:
         canonical.parent.mkdir(parents=True, exist_ok=True)
-        canonical.write_text(legacy.read_text(encoding="utf-8"), encoding="utf-8")
+        canonical.write_text(legacy.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
     return [{"artifact": str(canonical.relative_to(root)), "action": "migrated-from-legacy"}]
 
 
@@ -169,7 +169,7 @@ def _migrate_legacy_architecture(root: Path, dry=False):
         return []
     if not dry:
         canonical.write_text("# Architecture\n\n" + "\n\n---\n\n".join(parts) + "\n",
-                             encoding="utf-8")
+                             encoding="utf-8", newline="\n")
     return [{"artifact": "ARCHITECTURE.md", "action": "migrated-from-legacy"}]
 
 
@@ -236,7 +236,7 @@ def _seed_planning_contour(root: Path, dry=False):
             # навсегда выпала из проверки свежести — протухать должна копия, а не шаблон кита.
             if dst.suffix == ".md":
                 text = _draftify(text, _dt.date.today().isoformat())
-            dst.write_text(text, encoding="utf-8")
+            dst.write_text(text, encoding="utf-8", newline="\n")
         out.append({"artifact": rel, "action": "created-draft"})
     return out
 
@@ -294,7 +294,7 @@ def _seed_product_layer(root: Path, dry=False):
                 continue
             if not dry:
                 dst.parent.mkdir(parents=True, exist_ok=True)
-                dst.write_text(text, encoding="utf-8")
+                dst.write_text(text, encoding="utf-8", newline="\n")
             out.append({"artifact": rel, "action": "generated"})
             continue
         tpl = (a.get("template") or {}).get("path")

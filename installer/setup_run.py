@@ -75,7 +75,7 @@ class SetupRun:
         # Работает и до init, и со старым блоком .gitignore уже установленной дочки.
         local_ignore = self.directory.parent / '.gitignore'
         if not local_ignore.exists():
-            local_ignore.write_text('*\n', encoding='utf-8')
+            local_ignore.write_text('*\n', encoding='utf-8', newline="\n")
         self.journal = self.directory / 'events.jsonl'
         self.status = 'completed'
         self._previous_sigterm = None

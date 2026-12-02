@@ -132,7 +132,7 @@ def ensure_lint_hook(root, dry: bool = False, *, runtime="claude-code", active=T
         if not dry:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(merge_settings({}, True, group=group), ensure_ascii=False, indent=2) + "\n",
-                            encoding="utf-8")
+                            encoding="utf-8", newline="\n")
         return {"action": "created", "path": str(path), "detail": ""}
     text = path.read_text(encoding="utf-8")
     try:
@@ -147,7 +147,7 @@ def ensure_lint_hook(root, dry: bool = False, *, runtime="claude-code", active=T
     if new == doc:
         return {"action": "unchanged" if enabled else "not-installed", "path": str(path), "detail": ""}
     if not dry:
-        path.write_text(json.dumps(new, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        path.write_text(json.dumps(new, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     return {"action": "updated" if enabled else "removed", "path": str(path), "detail": ""}
 
 

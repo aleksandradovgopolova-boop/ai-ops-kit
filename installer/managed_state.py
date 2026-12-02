@@ -249,11 +249,11 @@ def sync_skills(child_root: Path, previous_version=None, *, selected=None):
         p.parent.mkdir(parents=True, exist_ok=True)
         text = json.dumps(new_prints, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
         if selected is None:
-            p.write_text(text, encoding="utf-8")
+            p.write_text(text, encoding="utf-8", newline="\n")
         else:
             with tempfile.TemporaryDirectory(prefix=".skill-prints-", dir=p.parent) as work:
                 temp = Path(work) / "new.json"
-                temp.write_text(text, encoding="utf-8")
+                temp.write_text(text, encoding="utf-8", newline="\n")
                 if p.exists():
                     shutil.copymode(p, temp)
                 os.replace(temp, p)
@@ -326,7 +326,7 @@ def write_checksums(root=None):
         if p.is_file() and p.name not in META and p.name != ".gitkeep":
             files[p.relative_to(root).as_posix()] = sha256(p)
     doc = {"schema_version": 1, "algorithm": "sha256", "managed_root": root.name, "files": files}
-    (root / ".checksums.json").write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (root / ".checksums.json").write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return len(files)
 
 
@@ -357,14 +357,16 @@ def source_identity(pkg_root=None) -> dict:
 def write_provenance(version, root=None, note=""):
     if root is None:
         root = _ao().MANAGED
-    src = source_identity()
+    # Локальный путь клона (на Windows — C:\\Users\\<имя>\\AppData\\...) в репозиторий дочки не пишем:
+    # это имя пользователя и временный каталог. Происхождение задают origin, sha, ветка и тег.
+    src = {k: v for k, v in source_identity().items() if k != "path"}
     doc = {"schema_version": 1, "package": "ai-first-system",
-           "source": (src.get("origin") or src["path"]), "source_identity": src,
+           "source": src.get("origin") or "local-checkout", "source_identity": src,
            "installed_version": version,
            "installed_at": None, "managed_root": ".ai/managed", "presets": [],
            "checksums_file": ".checksums.json",
            "note": note or "Installed/updated by ai-ops CLI."}
-    (root / ".provenance.json").write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (root / ".provenance.json").write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
 
 def restore_managed_from(backup: Path):
@@ -531,7 +533,7 @@ def snapshot_footprint(dest: Path):
             b.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(p, b, symlinks=True) if p.is_dir() and not p.is_symlink() else shutil.copy2(p, b, follow_symlinks=False)
     (dest / ".footprint.json").write_text(
-        json.dumps(man, ensure_ascii=False, indent=2), encoding="utf-8")
+        json.dumps(man, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
     return man
 
 
@@ -562,7 +564,7 @@ def bump_child_config(version):
     """Обновить только parent.installed_version в .ai-ops.yaml (единственное разрешённое поле)."""
     text = _ao().CHILD_CONFIG.read_text(encoding="utf-8")
     new = re.sub(r"(installed_version:\s*)\S+", rf"\g<1>{version}", text, count=1)
-    _ao().CHILD_CONFIG.write_text(new, encoding="utf-8")
+    _ao().CHILD_CONFIG.write_text(new, encoding="utf-8", newline="\n")
 
 
 def widen_allowed_range(version):
@@ -584,7 +586,7 @@ def widen_allowed_range(version):
                           rf'\g<1>"{new_range}"', text, count=1)
     if n == 0:
         return None
-    _ao().CHILD_CONFIG.write_text(new_text, encoding="utf-8")
+    _ao().CHILD_CONFIG.write_text(new_text, encoding="utf-8", newline="\n")
     return new_range
 
 
@@ -604,7 +606,7 @@ def write_report(report):
         print("Отчёт не записан: символическая ссылка в пути отчёта; внешние файлы сохранены.")
         return None
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return out
 
 

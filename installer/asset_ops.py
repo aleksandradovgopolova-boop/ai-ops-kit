@@ -144,7 +144,7 @@ def _install_entry_point(root: Path, dry=False):
     old = dst.read_text(encoding="utf-8") if dst.is_file() else ""
     action = "unchanged" if old == body else ("updated" if old else "created")
     if not dry and action != "unchanged":
-        dst.write_text(body, encoding="utf-8")
+        dst.write_text(body, encoding="utf-8", newline="\n")
     if not dry:
         try:
             dst.chmod(0o755)
@@ -186,7 +186,7 @@ def _install_communication_adapter(root: Path, dry=False):
         new = (old.rstrip("\n") + "\n\n" + block) if old.strip() else block
         action = "updated" if old.strip() else "created"
     if not dry and new != old:
-        dst.write_text(new, encoding="utf-8")
+        dst.write_text(new, encoding="utf-8", newline="\n")
     return {"action": action, "path": str(dst)}
 
 
@@ -230,7 +230,8 @@ def _assets_report_line(assets: dict) -> str:
                                         else "дополнен")
                 + ": журналы отчётов (.ai/project/report-history/*.jsonl) сводятся при слиянии"
                   " сами — они дописываются, а не переписываются. А planning/plan.yaml получил"
-                  " понимающий структуру merge-driver (см. ниже).")
+                  " понимающий структуру merge-driver (см. ниже). Файлы кита (.ai/, .claude/, .codex/,"
+                  " .ai-ops.yaml, ./ai-ops) хранятся с LF на любой ОС, в том числе в Windows.")
     out += _ao()._plan_merge_setup().plan_merge_report_line(assets.get("plan_merge_driver"))
     if (assets.get("communication_adapter") or {}).get("action") in ("created", "updated"):
         out += ("\nПолитика общения подключена к runtime (блок в CLAUDE.md между маркерами; "
@@ -379,7 +380,22 @@ _GITATTRIBUTES_RULES = """
 # сводит сам, на сомнении отдаёт обычный конфликт (см. installer/plan_merge_setup.py). Драйвер
 # прописывает в git config `ensure_plan_merge_driver`; без записи атрибут бездействует (built≠wired).
 planning/plan.yaml merge=ai-ops-plan
+
+# ОКОНЧАНИЯ СТРОК (ИИ-Среда #1305, 02.12.2026). Update, запущенный на Windows, записал 47 служебных
+# файлов с CRLF при неизменном содержимом, и участник вручную возвращал LF. Git for Windows по
+# умолчанию (core.autocrlf=true) ещё и выдаёт в рабочее дерево CRLF, а `./ai-ops` — bash-скрипт,
+# который с CRLF не запускается. Файлы кита в репозитории всегда LF; правило держит LF и в рабочем
+# дереве, и в коммите, на любой ОС. Документы владельца (AGENTS.md, CLAUDE.md, код продукта) не трогаем.
+.ai/** text=auto eol=lf
+.claude/** text=auto eol=lf
+.codex/** text=auto eol=lf
+/.ai-ops.yaml text eol=lf
+/ai-ops text eol=lf
 """
+
+# Правила, которые дописываются и в давно установленные дочки (блок с маркером там уже есть).
+_GITATTRIBUTES_REQUIRED = (".ai/** text=auto eol=lf", ".claude/** text=auto eol=lf",
+                           ".codex/** text=auto eol=lf", "/.ai-ops.yaml text eol=lf", "/ai-ops text eol=lf")
 
 _GITIGNORE_RULES = """
 # Кит ставится в чужой репозиторий и обязан не сорить в его истории. Ниже — только то, что
@@ -456,7 +472,7 @@ def ensure_gitignore(root: Path = None):
     path = root / ".gitignore"
     block = f"{_GITIGNORE_MARK}\n{_GITIGNORE_RULES.strip()}\n"
     if not path.exists():
-        path.write_text(block, encoding="utf-8")
+        path.write_text(block, encoding="utf-8", newline="\n")
         return "created"
     current = path.read_text(encoding="utf-8")
     if _GITIGNORE_MARK in current:
@@ -464,11 +480,11 @@ def ensure_gitignore(root: Path = None):
                    if rule not in current.splitlines()]
         if missing:
             path.write_text(current + "\n# Локальные журналы установки и проектных сессий.\n"
-                            + "\n".join(missing) + "\n", encoding="utf-8")
+                            + "\n".join(missing) + "\n", encoding="utf-8", newline="\n")
             return "appended"
         return "present"
     sep = "" if current.endswith("\n\n") else ("\n" if current.endswith("\n") else "\n\n")
-    path.write_text(current + sep + block, encoding="utf-8")
+    path.write_text(current + sep + block, encoding="utf-8", newline="\n")
     return "appended"
 
 
@@ -491,13 +507,20 @@ def ensure_gitattributes(root: Path = None):
     path = root / ".gitattributes"
     block = f"{_GITATTRIBUTES_MARK}\n{_GITATTRIBUTES_RULES.strip()}\n"
     if not path.exists():
-        path.write_text(block, encoding="utf-8")
+        path.write_text(block, encoding="utf-8", newline="\n")
         return "created"
     current = path.read_text(encoding="utf-8")
     if _GITATTRIBUTES_MARK in current:
+        present = {line.strip() for line in current.splitlines()}
+        missing = [rule for rule in _GITATTRIBUTES_REQUIRED if rule not in present]
+        if missing:
+            sep = "" if current.endswith("\n") else "\n"
+            path.write_text(current + sep + "\n# Файлы кита хранятся с LF на любой ОС (Windows: CRLF ломал update и ./ai-ops).\n"
+                            + "\n".join(missing) + "\n", encoding="utf-8", newline="\n")
+            return "appended"
         return "present"
     sep = "" if current.endswith("\n\n") else ("\n" if current.endswith("\n") else "\n\n")
-    path.write_text(current + sep + block, encoding="utf-8")
+    path.write_text(current + sep + block, encoding="utf-8", newline="\n")
     return "appended"
 
 
@@ -521,7 +544,7 @@ def ensure_zone_markers(root: Path = None):
         marker.write_text(f"# .ai/{zone}\n\n{why}\n\n"
                           f"Файл создан AI Ops, чтобы каталог пережил клон: git не хранит пустые\n"
                           f"каталоги, и без него установка после `git clone` выглядит неполной.\n",
-                          encoding="utf-8")
+                          encoding="utf-8", newline="\n")
         made.append(marker.relative_to(root).as_posix())
     return made
 

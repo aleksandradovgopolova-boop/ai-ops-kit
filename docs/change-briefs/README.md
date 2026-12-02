@@ -188,5 +188,6 @@
 - [Ожидание проверок перед слиянием](1434-premerge-wait.md)
 - [Таймаут и русские сообщения командного хука в Windows](windows-team-hook.md)
 - [Ввод и завершение хода Claude на Windows](1619-windows-session-hooks.md)
+- [Остаточные сбои Кита на Windows](1619-windows-remaining.md)
 - [#1613 — общий продуктовый пульт дочерних проектов](1613-child-product-console.md)
 - [Защита от отката при обновлении](1622-update-source.md)

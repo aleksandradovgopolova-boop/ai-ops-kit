@@ -35,7 +35,7 @@ def ensure_team_session(root):
         else:
             continue
         if new != old:
-            path.write_text(new, encoding="utf-8")
+            path.write_text(new, encoding="utf-8", newline="\n")
         actions.append({"path": name, "action": "unchanged" if new == old else "updated"})
     for runtime, relative in sessions.RUNTIMES.items():
         path = sessions.within(root, relative)
@@ -70,7 +70,7 @@ def ensure_team_session(root):
                     hooks.pop(event, None)
             if new != doc:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(json.dumps(new, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                path.write_text(json.dumps(new, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
             actions.append({"path": relative, "action": "unchanged" if new == doc else "updated"})
         except (ValueError, TypeError) as exc:
             actions.append({"path": relative, "action": "blocked", "reason": str(exc)})
