@@ -29,12 +29,19 @@ def test_installer_imports_ai_ops_kit_from_the_kit_not_from_child_managed(tmp_pa
             f"spec = importlib.util.spec_from_file_location('ai_ops', {str(INSTALLER)!r})\n"
             "module = importlib.util.module_from_spec(spec); sys.modules['ai_ops'] = module\n"
             "spec.loader.exec_module(module)\n"
+            "module._prefer_package_source()\n"
             "import ai_ops_kit; print(ai_ops_kit.__file__)\n")
     env = dict(os.environ, PYTHONPATH=str(stale))
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                             env=env, cwd=tmp_path, timeout=60)
     assert result.returncode == 0, result.stderr
     assert Path(result.stdout.strip()).resolve().is_relative_to(KIT.resolve()), result.stdout
+
+
+def test_installer_run_as_file_prefers_package_source_before_main():
+    source = INSTALLER.read_text(encoding="utf-8")
+    entry = source[source.index('if __name__ == "__main__":'):]
+    assert entry.index("_prefer_package_source()") < entry.index("main(sys.argv)")
 
 
 def test_smoke_validators_check_the_child_with_its_own_managed(tmp_path, monkeypatch):

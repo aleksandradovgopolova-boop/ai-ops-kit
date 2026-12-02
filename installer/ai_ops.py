@@ -74,12 +74,6 @@ sys.dont_write_bytecode = True
 
 HERE = Path(__file__).resolve()
 PKG = HERE.parents[1]                      # корень пакета (repo root)
-# Код НОВОЙ версии — из пакета, а не из копии дочки. `./ai-ops` дочки ставит её `.ai/managed` первым в
-# PYTHONPATH, и без этой строки `update` доставлял хуки и настройки по СТАРОМУ ai_ops_kit: после #1621
-# в .claude/settings.json оставалась прежняя команда хука, smoke-валидатор новой версии её не признавал,
-# и обновление ИИ-Среды откатывалось целиком (02.12.2026). Должно стоять до первого `import ai_ops_kit`.
-if sys.path[:1] != [str(PKG)]:
-    sys.path.insert(0, str(PKG))
 REPO_ROOT = Path.cwd()                     # child-репозиторий = текущая директория
 CI = PKG / "ai_ops_kit" / "validation"
 
@@ -378,5 +372,15 @@ def _dispatch(argv):
     return 2
 
 
+def _prefer_package_source():
+    """Код НОВОЙ версии — из пакета, а не из копии дочки. `./ai-ops` дочки ставит её `.ai/managed` первым
+    в PYTHONPATH, и без этого `update` доставлял хуки и настройки по СТАРОМУ ai_ops_kit: после #1621 в
+    .claude/settings.json оставалась прежняя команда хука, и обновление ИИ-Среды откатывалось (02.12.2026).
+    Только при запуске файлом: тесты грузят установщик и из старых копий кита в своём процессе."""
+    if sys.path[:1] != [str(PKG)]:
+        sys.path.insert(0, str(PKG))
+
+
 if __name__ == "__main__":
+    _prefer_package_source()
     sys.exit(main(sys.argv))
