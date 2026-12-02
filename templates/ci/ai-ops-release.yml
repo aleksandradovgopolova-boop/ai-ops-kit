@@ -42,7 +42,25 @@ jobs:
         run: |
           SRC=$(python3 -c "import yaml;s=yaml.safe_load(open('.ai-ops.yaml'))['parent']['source'];print(s[4:] if s.startswith('git+') else s)")
           VER=$(python3 -c "import yaml;print(yaml.safe_load(open('.ai-ops.yaml'))['parent']['installed_version'])")
-          git clone --depth 1 --branch "v$VER" "$SRC" "$RUNNER_TEMP/ai-ops-kit" \
+          DEST="$RUNNER_TEMP/ai-ops-kit"
+          # Свой раннер живёт между прогонами: кит закреплённой версии храним в кэше
+          # раннера и копируем локально, а не качаем в каждом workflow. Замер ии-среды
+          # 02.12.2026: медленная сеть раннера — 11 МБ кита за 1–2 мин, × 5–6 проверок
+          # на каждый PR. Облачный раннер одноразовый — там клон как прежде.
+          # Кэш публикуется атомарно (rename): параллельные раннеры одной машины
+          # не видят полузаписанный каталог; проигравший гонку просто удаляет свой.
+          if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ]; then
+            CACHE="${AI_OPS_KIT_CACHE:-$HOME/.cache/ai-ops-kit}/v$VER"
+            if [ ! -f "$CACHE/VERSION" ]; then
+              mkdir -p "$(dirname "$CACHE")"; TMP="$CACHE.tmp.$$"; rm -rf "$TMP"
+              git clone -q --depth 1 --branch "v$VER" "$SRC" "$TMP" \
+                && { python3 -c 'import os,sys; os.rename(sys.argv[1], sys.argv[2])' "$TMP" "$CACHE" 2>/dev/null || rm -rf "$TMP"; }
+            fi
+            if [ "$(git -C "$CACHE" describe --tags --exact-match 2>/dev/null)" = "v$VER" ]; then
+              cp -R "$CACHE" "$DEST" && echo "kit v$VER — из кэша раннера ($CACHE)"
+            fi
+          fi
+          [ -d "$DEST" ] || git clone --depth 1 --branch "v$VER" "$SRC" "$DEST" \
             || { echo "не удалось клонировать kit v$VER из $SRC — нет тега, нет доступа или каталог занят"; exit 1; }
       - name: Нужен ли выпуск
         id: plan
