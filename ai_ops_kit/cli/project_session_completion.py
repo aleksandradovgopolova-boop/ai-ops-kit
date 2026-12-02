@@ -23,6 +23,7 @@ if __name__ == "__main__":
 from ai_ops_kit.lifecycle import project_session as sessions
 from ai_ops_kit.shared import review_verdict
 from ai_ops_kit.cli import project_session_resume as resume_checks
+from ai_ops_kit.cli.project_session_resume import record_prepared
 
 
 def prepared(root, runtime, session, task):
@@ -30,30 +31,6 @@ def prepared(root, runtime, session, task):
     if task.get("execution", {}).get("mode") != "current-session" or not task["execution"].get("prepared"):
         raise ValueError("нет подтверждённой передачи текущему агенту; сначала проверь сохранённый исход")
     return resume_current(root, runtime, session, task)
-
-
-def record_prepared(root, task):
-    """Восстановить факт подготовки из строго сверенных controller-артефактов, не ready."""
-    from ai_ops_kit.engine import run_plan
-    fid = "session-" + task["request_id"]
-    signals = task["execution"].get("signals") or (task.get("preparation") or {}).get("signals")
-    if not signals:
-        raise ValueError("сигналы передачи не сохранены; автоматический повтор запрещён")
-    plan = yaml.safe_load(sessions.within(root, f"features/{fid}/run-plan.yaml").read_text(encoding="utf-8"))
-    item = yaml.safe_load(sessions.within(root, f"features/{fid}/workitem.yaml").read_text(encoding="utf-8"))
-    report = json.loads(sessions.within(root, f"features/{fid}/run-report.json").read_text(encoding="utf-8"))
-    expected = run_plan.build_plan(dict(signals, task_text=task["prompt"]), workitem_id=fid)
-    if (any(plan.get(k) != expected.get(k) for k in ("workitem_id", "base_workflow", "gates", "task_hash"))
-            or item.get("id") != fid or item.get("task") != task["prompt"]
-            or item.get("workflow") != plan["base_workflow"]
-            or report.get("kind") != "run-report" or report.get("execution") != "planned"
-            or report.get("status") != "planned" or report.get("workitem_id") != fid
-            or report.get("runtime") != task["runtime"] or report.get("gates") != plan["gates"]
-            or report.get("lifecycle_errors")):
-        raise ValueError("артефакты controller не подтверждают подготовку текущей постановки")
-    task["execution"].update(signals=signals, prepared=True, files={
-        f"features/{fid}/{name}": sessions.digest(sessions.within(root, f"features/{fid}/{name}").read_bytes())
-        for name in ("workitem.yaml", "run-plan.yaml", "run-report.json")})
 
 
 @sessions.session_migration_store.guarded
