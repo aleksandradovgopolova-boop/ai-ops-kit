@@ -149,7 +149,7 @@ def _source(source, revision):
 def _environment(source, executable=None):
     env = dict({k: v for k, v in os.environ.items() if not k.startswith("PYTHON")},
                PYTHONPATH=str(source), PYTHONDONTWRITEBYTECODE="1",
-               PYTHONNOUSERSITE="1", GIT_OPTIONAL_LOCKS="0")
+               PYTHONNOUSERSITE="1", PYTHONUTF8="1", GIT_OPTIONAL_LOCKS="0")
     # Stock supports global prompt delivery when set; this operation is project-only.
     env.pop("CODEX_HOME", None)
     if executable:
@@ -187,7 +187,7 @@ for name, loaded in tuple(sys.modules.items()):
   origin = Path(loaded.__file__).resolve()
   if not origin.is_relative_to(Path(sys.argv[1]).resolve() / 'ai_ops_kit'):
    raise ValueError('source import origin mismatch: ' + name)
-task = json.loads(Path(sys.argv[2]).read_text())
+task = json.loads(Path(sys.argv[2]).read_text(encoding='utf-8'))
 plan = run_plan.build_plan(dict(task['execution']['signals'], task_text=task['prompt']),
                           workitem_id='session-' + task['request_id'])
 driver = module._plan_merge_setup()

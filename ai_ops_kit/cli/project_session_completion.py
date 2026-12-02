@@ -417,6 +417,8 @@ class ResearchCheckpointRequired(ValueError):
 
 def _research_file_sizes(root, proposal, allowed):
     """Снимок обычных файлов задачи без перехода по ссылкам в каталоге или имени."""
+    if os.name == "nt":
+        return resume_checks.research_file_sizes_windows(root, proposal, allowed)
     sizes = {}
     with sessions.session_migration_store.parent(root / proposal) as (directory, _):
         for relative in allowed:

@@ -44,6 +44,31 @@ def record_prepared(root, task):
         for name in ("workitem.yaml", "run-plan.yaml", "run-report.json")})
 
 
+def _linked(info):
+    """Symlink или Windows reparse point (junction, mount point): переход запрещён."""
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def research_file_sizes_windows(root, proposal, allowed):
+    """Windows не даёт O_DIRECTORY/dir_fd: каждый компонент внутри проекта проверяем через lstat."""
+    directory = Path(root)
+    for part in Path(proposal).parent.parts:
+        directory = directory / part
+        info = os.lstat(directory)
+        if _linked(info) or not stat.S_ISDIR(info.st_mode):
+            raise ValueError(f"каталог задачи {directory} не является обычным каталогом")
+    sizes = {}
+    for relative in allowed:
+        try:
+            info = os.lstat(directory / Path(relative).name)
+        except FileNotFoundError:
+            continue
+        if stat.S_ISREG(info.st_mode) and not _linked(info):
+            sizes[relative] = info.st_size
+    return sizes
+
+
 def specialist_route(root, action, rejected=None):
     """Показать текущие внешние входы после проверки сохранённой передачи."""
     jobs = []
@@ -192,7 +217,7 @@ def rejected_turn(root, payload):
                 or not re.fullmatch(r"\d{4}/\d{2}/\d{2}/rollout-[\dT-]+-" + re.escape(session) + r"\.jsonl", rel.as_posix())
                 or path.resolve(strict=True) != path):
             return None
-        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        with os.fdopen(os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)), "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode):
                 return None

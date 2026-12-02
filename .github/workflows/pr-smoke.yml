@@ -138,3 +138,4 @@ jobs:
           python -m pytest -q
           tests/unit/test_team_hook_windows.py::test_recover_preparation_reads_utf8_controller_artifacts_on_cp1251
           tests/unit/test_project_session_review_wait.py
+          tests/unit/test_windows_remaining.py

@@ -156,7 +156,7 @@ def selftest():
         win_style = {"schema_version": cs_doc.get("schema_version", 1),
                      "files": {k.replace("/", "\\"): v for k, v in cs_doc["files"].items()}}
         (managed_child / ".checksums.json").write_text(
-            json.dumps(win_style, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            json.dumps(win_style, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
         expect("cross-OS: Windows-стиль ключей ('\\') -> нет ложного дрейфа",
                _core().detect_drift(managed_child) == [])
 
@@ -168,7 +168,7 @@ def selftest():
             edited = skills_dir / sid / "SKILL.md"
             if edited.exists():
                 edited.write_text(edited.read_text(encoding="utf-8") + "\n<!-- local edit -->\n",
-                                  encoding="utf-8")
+                                  encoding="utf-8", newline="\n")
                 with contextlib.redirect_stdout(io.StringIO()):
                     _core().sync_skills(child)
                 backup = child / ".ai" / "runtime" / "backups" / "skills" / sid
@@ -191,11 +191,11 @@ def selftest():
             import re as _re
             t = _ao().CHILD_CONFIG.read_text(encoding="utf-8")
             t = _re.sub(r"(installed_version:\s*)\S+", r"\g<1>2.0.0", t, count=1)
-            _ao().CHILD_CONFIG.write_text(t, encoding="utf-8")
+            _ao().CHILD_CONFIG.write_text(t, encoding="utf-8", newline="\n")
             before = _core().sha256(_ao().MANAGED / ".checksums.json")
             # sentinel в runtime-ассете (.claude/commands) — update перезапишет, откат обязан вернуть
             cmd_file = child / ".claude" / "commands" / "ai-engineering.md"
-            cmd_file.write_text("SENTINEL-PRE-UPDATE", encoding="utf-8")
+            cmd_file.write_text("SENTINEL-PRE-UPDATE", encoding="utf-8", newline="\n")
             # `in_place=True` НАЗЫВАЕТ проверяемый путь (F-022): предмет здесь —
             # транзакционный откат применённого обновления, а не политика доставки.
             rc = _ao()._update_ops().cmd_update(force=False, smoke_checks=[["__does_not_exist__.py"]],

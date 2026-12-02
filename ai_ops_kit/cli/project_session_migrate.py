@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 from pathlib import Path
 import sys
@@ -39,6 +40,13 @@ def main(argv=None):
                 "prepared-rollback": ("transaction", "plan_sha256")}[args.action]
     if not args.quiescent_window or any(getattr(args, key) is None for key in required):
         parser.error("нужны согласованное --quiescent-window и аргументы выбранного действия")
+    if os.name == "nt":
+        # Хранилище переноса опирается на O_DIRECTORY/O_NOFOLLOW/dir_fd, которых нет в Windows.
+        # Отказ до любой записи: задачи и обычный update не затронуты.
+        print("AI Ops migration: перенос состояния открытых сессий в Windows не поддерживается. "
+              "Заверши или закрой открытую задачу сессии и выполни обычный ./ai-ops update. "
+              "Задачи не приняты и не перезапущены.", file=sys.stderr)
+        return 2
     try:
         if args.action == "prepared-capture":
             result = prepared.capture(args.project, args.runtime, args.session, args.snapshot)

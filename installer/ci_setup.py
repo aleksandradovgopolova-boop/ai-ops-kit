@@ -82,7 +82,7 @@ def _remember_ci(name: str, text: str, root: Path = None) -> None:
     data = _ci_prints(root)
     data[name] = _core()._sha(text)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
 def _is_ui_product(root) -> bool:
@@ -228,9 +228,9 @@ def sync_ci_workflows(root: Path = None, refresh: bool = False):
                     backup = "git"
                 else:
                     backup = dst.with_suffix(dst.suffix + ".before-ai-ops-update")
-                    backup.write_text(dst.read_text(encoding="utf-8"), encoding="utf-8")
+                    backup.write_text(dst.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
                     backup = backup.name
-            dst.write_text(tpl, encoding="utf-8")
+            dst.write_text(tpl, encoding="utf-8", newline="\n")
             _remember_ci(name, tpl, root)
             acts.append({"file": name,
                          "action": {"absent": "installed", "stale-ours": "refreshed"}.get(

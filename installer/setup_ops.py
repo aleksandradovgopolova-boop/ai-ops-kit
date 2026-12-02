@@ -164,7 +164,7 @@ def cmd_init(target_dir, *, profile=None):
         if profile is not None:
             from stack_profiles import configure_template
             text = configure_template(text, profile)
-        cfg.write_text(text, encoding="utf-8")
+        cfg.write_text(text, encoding="utf-8", newline="\n")
         edit_hint = ("providers" if pname else "project.name и providers") if psrc else \
             ("providers и parent.source" if pname else "project.name, providers и parent.source")
         print(f"создана заготовка {cfg} (версия {_core().pkg_version()}; "
