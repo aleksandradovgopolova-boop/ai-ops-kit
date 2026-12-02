@@ -25,7 +25,12 @@
 # а проверки.
 name: ai-ops-record
 on:
-  push: {}
+  # Только main (#1626, замер ии-среды 02.12.2026): на `push: {}` workflow шёл на КАЖДЫЙ push
+  # в любую ветку — 225 с раннера, из них 126 с клон кита и 0 с записи. Ветки PR и так
+  # пишут срезы стадиями сессии (plan/implement/verify/finish); история эффекта копится
+  # на main — по одному срезу на слияние, затронувшее фичу.
+  push:
+    branches: [main]
   workflow_dispatch: {}
 permissions:
   contents: write
