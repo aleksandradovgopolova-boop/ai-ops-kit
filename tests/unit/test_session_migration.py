@@ -379,3 +379,38 @@ def test_owner_adding_a_workflow_is_still_refused(project, tmp_path):
     (project / ".github/workflows/owner.yml").write_text("name: owner\n")   # отпечатка кита нет
     with pytest.raises(ValueError, match="independent product"):
         migration.preview(project, snapshot, captured["sha256"], tmp_path / "plan.json")
+
+
+@pytest.mark.parametrize("damage", ["old-command", "new-permissions", "new-mode", "new-command"])
+def test_historical_claude_command_exception_is_limited_to_capture_and_exact_refresh(project, tmp_path, damage):
+    initialize(project)
+    settings = project / sessions.RUNTIMES["claude-code"]
+    doc = json.loads(settings.read_bytes())
+    for event in sessions.EVENTS:
+        doc["hooks"][event] = [sessions.hook_group("claude-code", legacy=True)]
+    if damage == "old-command":
+        doc["hooks"]["Stop"][0]["hooks"][0]["command"] += " && echo unexpected"
+    settings.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    snapshot, plan = tmp_path / "snapshot.json", tmp_path / "plan.json"
+    with pytest.raises(ValueError, match="нет штатного"):
+        sessions.binding(project)
+    if damage == "old-command":
+        with pytest.raises(ValueError, match="нет штатного Stop"):
+            migration.capture(project, snapshot)
+        assert not snapshot.exists()
+        return
+
+    captured = migration.capture(project, snapshot)
+    for event in sessions.EVENTS:
+        doc["hooks"][event] = [sessions.hook_group("claude-code")]
+    if damage == "new-permissions":
+        doc["permissions"] = {"allow": ["Write"]}
+    if damage == "new-command":
+        doc["hooks"]["Stop"][0]["hooks"][0]["command"] += " && echo unexpected"
+    settings.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    if damage == "new-mode":
+        settings.chmod((settings.stat().st_mode & 0o777) ^ 0o040)
+    before = migration.protected_files(project)
+    with pytest.raises(ValueError, match="independent product/config change|нет штатного Stop"):
+        migration.preview(project, snapshot, captured["sha256"], plan)
+    assert migration.protected_files(project) == before and not plan.exists()

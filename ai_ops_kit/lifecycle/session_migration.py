@@ -96,10 +96,10 @@ def _product(root):
     return result
 
 
-def _context(root):
+def _context(root, *, capture_legacy=False):
     _manifest(root)
-    return {"binding": sessions.binding(root), "product": _product(root),
-            "config": yaml.safe_load((root / ".ai-ops.yaml").read_text())}
+    return {"binding": sessions.binding(root, capture_legacy=capture_legacy), "product": _product(root),
+            "config": yaml.safe_load((root / ".ai-ops.yaml").read_text(encoding="utf-8"))}
 
 
 def _stock_launcher_refresh(root, snapshot, after):
@@ -123,6 +123,33 @@ def _stock_launcher_refresh(root, snapshot, after):
     return installed == expected and after.get("ai-ops") == [store.sha(expected), 0o755]
 
 
+def _stock_claude_hook_refresh(root, snapshot, after):
+    """Разрешена только побайтовая замена трёх прежних команд штатными."""
+    path = sessions.RUNTIMES["claude-code"]
+    entry = snapshot["install"].get(path)
+    if entry is None or Path(__file__).resolve().is_relative_to(root):
+        return False
+    raw = store.raw(entry)
+    old = sessions.hook_group("claude-code", legacy=True)
+    expected = json.loads(raw)
+    groups = expected.get("hooks", {})
+    if not all(groups.get(event, []).count(old) == 1 for event in sessions.EVENTS):
+        return False
+    current = sessions.hook_group("claude-code")
+    for event in sessions.EVENTS:
+        groups[event][groups[event].index(old)] = current
+
+    def command(group):
+        return json.dumps(group["hooks"][0]["command"], ensure_ascii=False).encode("utf-8")
+    old_command = command(old)
+    if raw.count(old_command) != len(sessions.EVENTS):
+        return False
+    updated = raw.replace(old_command, command(current))
+    return (json.loads(updated) == expected
+            and snapshot["context"]["product"].get(path) == [store.sha(raw), entry["mode"]]
+            and after.get(path) == [store.sha(updated), entry["mode"]])
+
+
 def _unchanged_install(root, snapshot, after):
     before = snapshot["context"]
     for key in ("root", "branch", "head"):
@@ -143,6 +170,10 @@ def _unchanged_install(root, snapshot, after):
     if before["product"].get("ai-ops") != product_after.get("ai-ops"):
         if _stock_launcher_refresh(root, snapshot, product_after):
             product_after["ai-ops"] = before["product"]["ai-ops"]
+    settings = sessions.RUNTIMES["claude-code"]
+    if before["product"].get(settings) != product_after.get(settings):
+        if _stock_claude_hook_refresh(root, snapshot, product_after):
+            product_after[settings] = before["product"][settings]
     if configs[0] != configs[1] or before["product"] != product_after:
         raise ValueError("independent product/config change; migration refused")
 
@@ -163,11 +194,12 @@ def capture(root, output):
     root = _root(root)
     output = _external(root, output)
     with store.barrier(root, exclusive=True), _old_locks(root):
-        before = _context(root)
+        before = _context(root, capture_legacy=True)
         files = protected_files(root)
         install = store.inventory(root, INSTALL)
-        bindings = {path: sessions.binding(root, "session-" + task["request_id"]) for path, task in _tasks(root)}
-        if files != protected_files(root) or before != _context(root):
+        bindings = {path: sessions.binding(root, "session-" + task["request_id"], capture_legacy=True)
+                    for path, task in _tasks(root)}
+        if files != protected_files(root) or before != _context(root, capture_legacy=True):
             raise ValueError("state changed during capture; no snapshot created")
         snapshot = {"kind": "session-state-snapshot", "schema_version": 1, "context": before,
                     "files": files, "install": install, "bindings": bindings}
