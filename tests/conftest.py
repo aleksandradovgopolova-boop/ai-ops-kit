@@ -309,3 +309,16 @@ def pytest_collection_modifyitems(config, items):
         tier = DIR_TIER.get(rel.parts[0]) if rel.parts else None
         if tier:
             item.add_marker(getattr(pytest.mark, tier))
+
+
+
+def pytest_runtest_setup(item):
+    """#1641: на Windows тест из карантина (quality/windows-quarantine.yaml) пропускается с причиной
+    и сроком, а не валит обязательную джобу."""
+    if sys.platform != "win32":
+        return
+    from ai_ops_kit.validation import windows_quarantine as wq
+
+    reason = wq.skip_reason(item.nodeid, sys.platform, wq.load())
+    if reason:
+        pytest.skip(reason)

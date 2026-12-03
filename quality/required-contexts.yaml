@@ -54,5 +54,8 @@ contexts:
   # шага (steps.volume_bytes) без записи `what: step` в quality/delivery-budget.yaml. Только на PR,
   # как security-scan. Включён в branch protection владельцем 12.11.2026.
   - package-quality / delivered-footprint
+  # windows-team-hook (#1641, ревью 4.15.0 R18) — установщик, хуки и сессии на Windows, сценарии
+  # #1619. Полевые сбои были на Windows; нестабильное — в quality/windows-quarantine.yaml со сроком.
+  - pr-smoke / windows-team-hook
   # docs.yml
   - docs / build
