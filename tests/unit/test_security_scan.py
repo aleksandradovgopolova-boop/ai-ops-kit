@@ -637,6 +637,16 @@ SAMPLES = [
      "t = '" + "eyJ" + "abcdefghij." + "k" * 20 + "." + "m" * 20 + "'", JS),
     ("anthropic_api_key", "anthropic_api_key", "k = '" + "sk-" + "ant-" + "d" * 32 + "'", JS),
     ("openai_api_key", "openai_api_key", "k = '" + "sk-" + "e" * 40 + "'", JS),
+    # #1633: современные форматы. Образцы собраны из фрагментов — дословно их нашёл бы сам сканер.
+    ("github_fine_grained_pat", "github_fine_grained_pat",
+     "t = '" + "github" + "_pat_" + "f" * 22 + "_" + "g" * 59 + "'", JS),
+    ("github_app_token", "github_app_token", "t = '" + "gh" + "s_" + "h" * 36 + "'", JS),
+    ("openai_scoped_api_key", "openai_scoped_api_key",
+     "k = '" + "sk-" + "proj-" + "i" * 20 + "_" + "j" * 20 + "-" + "k" * 10 + "'", JS),
+    ("openrouter_api_key", "openrouter_api_key", "k = '" + "sk-" + "or-v1-" + "ab" * 32 + "'", JS),
+    ("groq_api_key", "groq_api_key", "k = '" + "gs" + "k_" + "m" * 52 + "'", JS),
+    ("xai_api_key", "xai_api_key", "k = '" + "xa" + "i-" + "n" * 80 + "'", JS),
+    ("huggingface_token", "huggingface_token", "t = '" + "h" + "f_" + "p" * 34 + "'", JS),
     # ── injection ──────────────────────────────────────────────────────────────────────────
     ("eval_or_exec", "eval_or_exec", "r = eval(user_input)", JS),
     ("subprocess_shell_true", "subprocess_shell_true", "subprocess.run(cmd, shell=True)", JS),
@@ -685,6 +695,14 @@ TWINS = [
     ("anthropic_api_key", "anthropic_key_placeholder",
      "k = '" + "sk-" + "ant-" + "x" * 32 + "'", JS),
     # Ровно та ловушка, из-за которой хвост ключа OpenAI запрещено писать с дефисами.
+    # #1633: границы новых форматов — короткие и похожие имена не секреты.
+    ("github_fine_grained_pat", "short_github_pat_name", "const github_pat_hint = 'x'", JS),
+    ("github_app_token", "short_ghs_identifier", "const ghs_count = 3", JS),
+    ("openai_scoped_api_key", "short_project_key_label", "const label = 'sk-proj-demo'", JS),
+    ("openrouter_api_key", "openrouter_doc_prefix", "префикс ключа OpenRouter — sk-or-v1-", MD),
+    ("groq_api_key", "gsk_prefix_word", "const gsk_enabled = true", JS),
+    ("xai_api_key", "xai_short_name", "const model = 'xai-grok-2'", JS),
+    ("huggingface_token", "hf_short_name", "const hf_model = 'bert'", JS),
     ("openai_api_key", "long_kebab_case_name",
      'const cls = "sk-loading-spinner-container-large"', JS),
     # ── injection ──────────────────────────────────────────────────────────────────────────

@@ -50,6 +50,14 @@ SAMPLES = {
     "jwt_token": "eyJ" + "A" * 12 + "." + "B" * 24 + "." + "C" * 24,
     "anthropic_api_key": "sk-" + "ant-" + "A" * 40,
     "openai_api_key": "sk-" + "B" * 40,
+    # #1633: форматы, которых список не знал (ревью 4.15.0, R7).
+    "github_fine_grained_pat": "github" + "_pat_" + "A" * 22 + "_" + "B" * 59,
+    "github_app_token": "gh" + "s_" + "C" * 36,
+    "openai_scoped_api_key": "sk-" + "proj-" + "D" * 20 + "_" + "E" * 20 + "-" + "F" * 20,
+    "openrouter_api_key": "sk-" + "or-v1-" + "a1" * 32,
+    "groq_api_key": "gs" + "k_" + "G" * 52,
+    "xai_api_key": "xa" + "i-" + "H" * 80,
+    "huggingface_token": "h" + "f_" + "J" * 34,
 }
 
 

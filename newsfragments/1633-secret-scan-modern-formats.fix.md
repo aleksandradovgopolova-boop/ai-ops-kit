@@ -1,0 +1,1 @@
+Сканер и скрабы секретов узнают fine-grained PAT GitHub (`github_pat_`), токены `gho_`/`ghu_`/`ghs_`/`ghr_`, проектные ключи OpenAI, ключи OpenRouter, Groq, xAI и Hugging Face; сторож сообщений коммита читает тот же единый список форматов вместо своей копии. (#1633)
