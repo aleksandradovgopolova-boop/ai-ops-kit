@@ -226,8 +226,12 @@ goals:
 
   - id: autonomous-work-distribution
     # #1322: независимая техническая работа, не закрытие полевой квалификации #1278.
+    # НА ПАУЗЕ решением владельца 2026-12-03 (#1629, ревью 4.15.0): кит развивается как слой правил,
+    # контекста, хуков и проверок для Claude Code и Codex; собственный исполнитель заморожен (#1630).
+    # Вместе с целью отложены #1346, #1348, #1278, #1507. Возврат не по дате —
+    # условия возврата: (1) слой квалифицирован в поле (#1476); (2) есть e2e-проверка исхода через агентскую сессию (#1642); (3) данные выборки (#1243/#1244) показывают, что одного слоя мало.
     freeze_relation: extension
-    status: active
+    status: paused
     outcome:
       product_goal_becomes_capability_and_resource_aware_parallel_work: false
       interrupted_attempts_recover_without_duplicate_or_foreign_effects: false
