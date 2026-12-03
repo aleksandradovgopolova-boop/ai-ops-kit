@@ -419,6 +419,10 @@ _GITIGNORE_RULES = """
 .ai/runtime/setup/
 .ai/runtime/sessions/
 
+# Потолок процессной траты (#1631): id сессии Claude Code и её расход — данные этой машины и этого
+# человека, а не факт о продукте. Без строки файл уезжал в каждый коммит дочки по `git add -A`.
+.ai/runtime/process-spend.yaml
+
 # Локальный учёт стоимости прогонов: цифры этой машины, а не общий факт. ЕДИНСТВЕННОЕ правило
 # здесь, о котором можно спорить: если команде нужна общая история стоимости — снимите эту
 # строку, и ledger начнёт коммититься. Остальные строки спорными не являются.
@@ -449,6 +453,18 @@ _GITIGNORE_RULES = """
 """
 
 
+_SPEND_REL = ".ai/runtime/process-spend.yaml"
+
+
+def _untrack(root, rel):
+    """Убрать из индекса уже закоммиченный служебный файл (#1631); рабочая копия остаётся.
+
+    Строка в .gitignore не действует на отслеживаемый файл: без этого шага он продолжал бы уезжать
+    в каждый коммит у дочек, где его закоммитили до исправления. Удаление попадёт в PR обновления."""
+    subprocess.run(["git", "-C", str(root), "rm", "--cached", "--quiet", "--ignore-unmatch", "--", rel],
+                   capture_output=True, text=True)
+
+
 def ensure_gitignore(root: Path = None):
     """Спрятать служебное состояние кита от git дочки. -> "created" | "appended" | "present".
 
@@ -473,15 +489,17 @@ def ensure_gitignore(root: Path = None):
         return "created"
     current = path.read_text(encoding="utf-8")
     if _GITIGNORE_MARK in current:
-        missing = [rule for rule in (".ai/runtime/setup/", ".ai/runtime/sessions/")
+        missing = [rule for rule in (".ai/runtime/setup/", ".ai/runtime/sessions/", _SPEND_REL)
                    if rule not in current.splitlines()]
         if missing:
-            path.write_text(current + "\n# Локальные журналы установки и проектных сессий.\n"
+            path.write_text(current + "\n# Локальные журналы установки, проектных сессий и траты сессии.\n"
                             + "\n".join(missing) + "\n", encoding="utf-8", newline="\n")
+            _untrack(root, _SPEND_REL)
             return "appended"
         return "present"
     sep = "" if current.endswith("\n\n") else ("\n" if current.endswith("\n") else "\n\n")
     path.write_text(current + sep + block, encoding="utf-8", newline="\n")
+    _untrack(root, _SPEND_REL)
     return "appended"
 
 
