@@ -200,6 +200,8 @@ def test_applicability_optimization_keeps_workflow_events_and_check_names():
     catalog = yaml.load((KIT / "templates/ci" / TEMPLATE).read_text(), Loader=yaml.BaseLoader)
     assert record["name"] == "ai-ops-record" and set(record["jobs"]) == {"record"}
     assert record["on"] == {"push": {}, "workflow_dispatch": {}}
+    # #1626: на ветках задача пропускается условием (skipped = успех), а не сменой события.
+    assert "default_branch" in record["jobs"]["record"]["if"]
     assert catalog["name"] == "ai-ops-feature-catalog" and set(catalog["jobs"]) == {"feature-catalog"}
     assert catalog["on"] == {"pull_request": {}, "push": {"branches": ["main"]}, "workflow_dispatch": {}}
     assert record["permissions"] == catalog["permissions"] == {"contents": "write"}
