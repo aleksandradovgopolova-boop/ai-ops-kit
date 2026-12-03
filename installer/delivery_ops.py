@@ -71,15 +71,10 @@ def _core():
 def parent_source():
     """URL parent-репозитория для parent.source ('git+<url>'), из git remote пакета.
     userinfo (креды) вырезается — секреты в конфиг не попадают. None, если remote недоступен."""
-    import re as _re
     r = subprocess.run(["git", "-C", str(_ao().PKG), "config", "--get", "remote.origin.url"],
                        capture_output=True, text=True)
-    url = r.stdout.strip()
-    if r.returncode != 0 or not url:
-        return None
-    url = _re.sub(r"^(https?://)[^/@]*@", r"\1", url)   # убрать user[:pass]@ из http(s)
-    url = _re.sub(r"^(ssh://)[^/@]*@", r"\1", url)
-    return f"git+{url}"
+    url = _core().public_git_url(r.stdout) if r.returncode == 0 else None
+    return f"git+{url}" if url else None
 
 
 def _child_cfg_data():

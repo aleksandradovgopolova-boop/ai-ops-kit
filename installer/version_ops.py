@@ -85,6 +85,26 @@ def _read_child_cfg():
     return data
 
 
+# Учётные данные в адресе git-remote (`https://<user>:<token>@host/...`) в файлы дочки не пишем (#1632):
+# provenance коммитится в каждую дочку, и токен из адреса клона кита уходил бы в их историю.
+_URL_USERINFO = re.compile(r"^((?:git\+)?(?:https?|ssh)://)[^/@]*@")
+
+
+def public_git_url(url):
+    """Адрес git-remote без user[:password]@. -> str | None (None для пустого)."""
+    return _URL_USERINFO.sub(r"\1", (url or "").strip()) or None
+
+
+def provenance_has_credentials(managed=None):
+    """Записанный `.provenance.json` содержит адрес с учётными данными (старые версии кита). -> bool"""
+    try:
+        doc = json.loads((Path(managed or _ao().MANAGED) / ".provenance.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    origins = [doc.get("source"), (doc.get("source_identity") or {}).get("origin")]
+    return any(isinstance(o, str) and public_git_url(o) != o.strip() for o in origins)
+
+
 def pkg_version():
     return (_ao().PKG / "VERSION").read_text(encoding="utf-8").strip()
 

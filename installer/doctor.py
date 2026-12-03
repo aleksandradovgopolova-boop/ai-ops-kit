@@ -262,6 +262,10 @@ def cmd_doctor(argv=()):
     drift = _core().detect_drift() or []
     _dprint(f"целостность managed: {'✓' if not drift else '✗ drift (' + str(len(drift)) + ')'}")
     ok = ok and not drift
+    if _core().provenance_has_credentials():   # #1632: след старых версий — до `./ai-ops update`
+        _dprint("✗ .ai/managed/.provenance.json содержит адрес с учётными данными — выполните "
+                "`./ai-ops update`, затем проверьте историю git и отзовите токен")
+        ok = False
     # v2.82 Standalone Child: движок должен быть в .ai/managed, чтобы `ai-ops run` работал без
     # внешнего клона кита. Наличие ai_ops_run.py в managed = движок установлен; если его нет,
     # это не всегда ошибка (child мог выбрать packages без ai-ops-execution) — сообщаем честно.
