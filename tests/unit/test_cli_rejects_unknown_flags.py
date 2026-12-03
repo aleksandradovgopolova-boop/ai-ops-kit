@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -36,6 +37,19 @@ def test_installer_update_refuses_unknown_flag_before_any_action(tmp_path, flags
     assert r.returncode == 2, r.stdout + r.stderr
     assert "ОТКАЗ" in r.stderr and "ничего не изменено" in r.stderr
     assert _snapshot(tmp_path) == before
+
+
+def test_installer_core_refuses_in_process_without_touching_anything(tmp_path, monkeypatch, capsys):
+    """Тот же отказ при вызове ядра установщика в процессе: до чтения конфига и любых записей."""
+    monkeypatch.syspath_prepend(str(PKG / "installer"))
+    monkeypatch.chdir(tmp_path)
+    spec = importlib.util.spec_from_file_location("ai_ops_flags_under_test", PKG / "installer" / "ai_ops.py")
+    ai_ops = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ai_ops)
+    assert ai_ops.main(["ai_ops.py", "update", "--dry-run", "--in-place"]) == 2
+    err = capsys.readouterr().err
+    assert "не знает --dry-run" in err and "--in-place" not in err.split("не знает")[1].split("—")[0]
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_dry_run_is_refused_with_a_way_to_look_without_changes(tmp_path):
