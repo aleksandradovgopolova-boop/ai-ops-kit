@@ -66,7 +66,25 @@ jobs:
           # Клон в $RUNNER_TEMP, а НЕ в /tmp: свой раннер не одноразовый, /tmp живёт между
           # прогонами, и клон падал на «destination path already exists». $RUNNER_TEMP раннер
           # чистит на каждую джобу — и на своей машине, и на раннерах GitHub.
-          git clone --depth 1 --branch "v$VER" "$SRC" "$RUNNER_TEMP/ai-ops-kit" \
+          DEST="$RUNNER_TEMP/ai-ops-kit"
+          # Свой раннер живёт между прогонами: кит закреплённой версии храним в кэше
+          # раннера и копируем локально, а не качаем в каждом workflow. Замер ии-среды
+          # 02.12.2026: медленная сеть раннера — 11 МБ кита за 1–2 мин, × 5–6 проверок
+          # на каждый PR. Облачный раннер одноразовый — там клон как прежде.
+          # Кэш публикуется атомарно (rename): параллельные раннеры одной машины
+          # не видят полузаписанный каталог; проигравший гонку просто удаляет свой.
+          if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ]; then
+            CACHE="${AI_OPS_KIT_CACHE:-$HOME/.cache/ai-ops-kit}/v$VER"
+            if [ ! -f "$CACHE/VERSION" ]; then
+              mkdir -p "$(dirname "$CACHE")"; TMP="$CACHE.tmp.$$"; rm -rf "$TMP"
+              git clone -q --depth 1 --branch "v$VER" "$SRC" "$TMP" \
+                && { python3 -c 'import os,sys; os.rename(sys.argv[1], sys.argv[2])' "$TMP" "$CACHE" 2>/dev/null || rm -rf "$TMP"; }
+            fi
+            if [ "$(git -C "$CACHE" describe --tags --exact-match 2>/dev/null)" = "v$VER" ]; then
+              cp -R "$CACHE" "$DEST" && echo "kit v$VER — из кэша раннера ($CACHE)"
+            fi
+          fi
+          [ -d "$DEST" ] || git clone --depth 1 --branch "v$VER" "$SRC" "$DEST" \
             || { echo "не удалось клонировать kit v$VER из $SRC — нет тега v$VER, нет доступа к репозиторию или каталог занят (причина в выводе git выше)"; exit 1; }
       # ГЕЙТ ОТСТАВАНИЯ (2026-08-18). Второй по размеру класс находок поля — «исправление живёт в
       # ките и не доезжает до установленной копии»: 8 из 48 (F-030..F-033, B2-15, B2-19, B2-29,
