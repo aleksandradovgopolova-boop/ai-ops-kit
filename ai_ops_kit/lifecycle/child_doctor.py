@@ -48,7 +48,12 @@ ZONES = ("managed", "project", "custom", "generated", "runtime")
 # проекта» значит обесценить оба ответа.
 # Блокирует только то, после чего кит НЕ РАБОТАЕТ; остальное — замечание, видимое и не мешающее.
 BLOCKING = {"зона managed", "версия установленной копии", "точка входа ./ai-ops",
-            "ai_managed_checksums", "validate_ai_ops_child", "проектное подключение Claude/Codex"}
+            "ai_managed_checksums", "validate_ai_ops_child", "проектное подключение Claude/Codex",
+            "установка завершена", "слой Claude Code доставлен"}
+
+# #1634: отметку ставит `init` в начале и снимает в конце. Осталась — установка прервана.
+INSTALL_IN_PROGRESS = ".ai/runtime/install-in-progress"
+LINT_HOOK_MARKER = "ai-ops-kit:lint-hook"      # = installer/lint_hook_setup.MARKER
 
 # Пункты, которых в child-подмножестве нет, и почему. Список ОБЪЯВЛЕН, а не подразумевается:
 # молчаливое отсутствие пункта неотличимо от пройденного пункта.
@@ -114,6 +119,37 @@ def _policy_form_checks(root: Path) -> list:
     return out
 
 
+def _layer_checks(root: Path) -> list:
+    """#1634: то, что обещает установка, на месте. Без этого doctor был зелёным при пустом слое."""
+    unfinished = (root / INSTALL_IN_PROGRESS).is_file()
+    out = [{"check": "установка завершена", "ok": not unfinished,
+            "detail": "прервана — повторите `ai-ops setup <путь>`: он доведёт установку" if unfinished else ""}]
+    try:
+        cfg = yaml.safe_load((root / ".ai-ops.yaml").read_text(encoding="utf-8")) or {}
+        lint = (cfg.get("standard") or {}).get("lint_hook", True) if isinstance(cfg, dict) else True
+    except (OSError, yaml.YAMLError, AttributeError) as exc:
+        # Что обещано, решает конфиг; не прочитан — «не проверено», а не «в порядке» и не «провал».
+        return out + [{"check": "слой Claude Code доставлен", "ok": None,
+                       "detail": f"не запустился: не прочитан .ai-ops.yaml: {exc}"}]
+    problems = []
+    skills = root / ".claude" / "skills"
+    if not skills.is_dir() or not any(skills.iterdir()):
+        problems.append(".claude/skills: навыки кита не доставлены")
+    if (lint.lower() if isinstance(lint, str) else lint) not in (False, 0, "off", "false", "no", "disabled"):
+        try:
+            doc = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
+            groups = (doc.get("hooks") or {}).get("PostToolUse") or []
+            if doc.get("disableAllHooks") is True:
+                problems.append(".claude/settings.json: хуки отключены")
+            elif LINT_HOOK_MARKER not in json.dumps(groups, ensure_ascii=False):
+                problems.append(".claude/settings.json: нет хука линта при правке (standard.lint_hook включён)")
+        except (OSError, ValueError, AttributeError):
+            problems.append(".claude/settings.json: нет или не читается — хуки кита не подключены")
+    out.append({"check": "слой Claude Code доставлен", "ok": not problems,
+                "detail": "; ".join(problems) + ("; повторите `./ai-ops update --in-place`" if problems else "")})
+    return out
+
+
 def assess(child_root) -> dict:
     """Отчёт о состоянии установки. -> dict.
 
@@ -146,6 +182,7 @@ def assess(child_root) -> dict:
     checks.append(_run_validator(root, "validate_ai_ops_child"))
     checks.append(_run_validator(root, "validate_child_config_filled"))
     checks += _policy_form_checks(root)
+    checks += _layer_checks(root)
     try:
         team_required = project_session.required(root)
     except OSError as exc:
