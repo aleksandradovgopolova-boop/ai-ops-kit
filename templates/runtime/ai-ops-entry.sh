@@ -15,11 +15,11 @@ if [ "${1:-}" = update ]; then
   for arg in "$@"; do
     case "$arg" in
       -h | --help)
-        echo "Использование: ./ai-ops update [--in-place] [--refresh-ci] [--force]"
+        echo "Использование: ./ai-ops update [--in-place] [--refresh-ci] [--force] [--allow-downgrade]"
         echo "Обновить Кит согласно политике проекта. --in-place применяет изменения в рабочей копии."
         exit 0
         ;;
-      update | --in-place | --refresh-ci | --force) ;;
+      update | --in-place | --refresh-ci | --force | --allow-downgrade) ;;
       *)
         # #1637: неизвестный флаг — отказ до клона кита и любых изменений, а не настоящее обновление.
         echo "ОТКАЗ: ./ai-ops update не знает $arg — ничего не изменено. Справка: ./ai-ops update --help" >&2
@@ -152,8 +152,14 @@ try: print(yaml.safe_load(open('.ai-ops.yaml'))['parent'].get('update_channel','
 except Exception: print('stable', end='')" 2>/dev/null)
   # Ревизию под канал выбирает кит; отказ («под этот канал брать нечего») — законный ответ,
   # и он НЕ подменяется веткой по умолчанию.
+  # #1638: ВЫБИРАЕТ КОД ВЫПУСКА, А НЕ HEAD. Клон стоит на ветке по умолчанию — непроверенном коде.
+  # Выбор ревизии исполняется из последнего выпущенного тега (прошёл полный гейт), и только потом
+  # берётся выбранная ревизия. HEAD исполняется лишь для канала edge — его владелец выбрал сам.
+  head=$(git -C "$tmp/kit" rev-parse HEAD)
+  latest=$(git -C "$tmp/kit" tag -l 'v[0-9]*' --sort=-v:refname | head -n 1)
+  if [ -n "$latest" ]; then git -C "$tmp/kit" checkout -q "$latest" 2>/dev/null; fi
   if ref=$("$py" "$tmp/kit/installer/ai_ops.py" resolve-ref --channel "$chan" --repo "$tmp/kit"); then
-    [ -n "$ref" ] && git -C "$tmp/kit" checkout -q "$ref" 2>/dev/null
+    git -C "$tmp/kit" checkout -q "${ref:-$head}" 2>/dev/null
     echo "  канал '$chan' -> ${ref:-ветка по умолчанию}" >&2
   else
     echo "  под канал '$chan' брать нечего — обновление не выполняется" >&2
@@ -165,6 +171,12 @@ except Exception: print('stable', end='')" 2>/dev/null)
   # подоболочке. Временный клон оставался на диске после каждой команды; поймано прогоном, а не
   # чтением. Каталог теперь выводится из самого пути к установщику, и догадываться не о чем.
   echo "$tmp/kit/installer/ai_ops.py"
+}
+
+# #1638: откат — только осознанно; тогда решение принимает ядро установщика, а не эта проверка.
+downgrade_allowed() {
+  for arg in "$@"; do [ "$arg" = --allow-downgrade ] && return 0; done
+  return 1
 }
 
 check_update_source() {
@@ -217,7 +229,7 @@ case "$cmd" in
   # имён нет, и команду можно честно вести в установщик наравне с прочими kit-командами.
   init | capability | bundle | setup | update | diff | validate | migrate | verify-capabilities | selftest | delivery-proof | usage | audit | drift | subsession | engops | method | ui-status)
     if inst=$(find_installer); then
-      if [ "$cmd" = update ]; then check_update_source "$inst" || exit 2; fi
+      if [ "$cmd" = update ] && ! downgrade_allowed "$@"; then check_update_source "$inst" || exit 2; fi
       exec "$py" "$inst" "$@"
     fi
     # Клон по адресу — только для `update`: остальные команды установщика либо не про эту дочку,
@@ -228,7 +240,7 @@ case "$cmd" in
         # переживший Ctrl-C, — мусор, о котором человек не узнает.
         tmpdir=${inst%/kit/installer/ai_ops.py}
         trap 'rm -rf "$tmpdir"' EXIT INT TERM
-        check_update_source "$inst" || exit 2
+        if ! downgrade_allowed "$@"; then check_update_source "$inst" || exit 2; fi
         "$py" "$inst" "$@"
         rc=$?
         rm -rf "$tmpdir"

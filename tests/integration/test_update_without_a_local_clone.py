@@ -173,3 +173,48 @@ def test_update_help_never_starts_an_update(tmp_path, flag):
         assert result.returncode == 0
         assert "Использование" in result.stdout
         assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.slow
+def test_head_of_the_kit_is_not_executed_before_the_tag_is_chosen(stage):
+    """#1638 (ревью 4.15.0, R8): ревизию под канал выбирает код ВЫПУСКА, а не HEAD ветки по умолчанию.
+
+    Было: обёртка клонировала кит и звала `resolve-ref` установщиком из HEAD — непроверенный код
+    исполнялся до того, как выбран тег. Здесь HEAD адреса «отравлен»: его установщик при любом
+    запуске оставляет метку. Канал `qualification` выбирает тег — метки быть не должно.
+    """
+    child, env, tmp_path = stage
+    remote, work, marker = tmp_path / "kit.git", tmp_path / "kit-work", tmp_path / "head-executed"
+    branch = _git("symbolic-ref", "--short", "HEAD", cwd=remote).stdout.strip()
+    _git("clone", "-q", "--branch", branch, str(remote), str(work))
+    installer = work / "installer" / "ai_ops.py"
+    installer.write_text(f"from pathlib import Path as _P\n_P({str(marker)!r}).write_text('HEAD')\n"
+                         + installer.read_text(encoding="utf-8"), encoding="utf-8")
+    _git("-c", "user.email=t@t.t", "-c", "user.name=t", "commit", "-qam", "непроверенный HEAD", cwd=work)
+    _git("push", "-q", "origin", f"HEAD:{branch}", cwd=work)
+
+    r = subprocess.run(["./ai-ops", "update"], cwd=str(child), capture_output=True, text=True,
+                       env={**env, "AI_OPS_PYTHON": sys.executable}, timeout=900)
+    out = r.stdout + r.stderr
+    assert "канал 'qualification' -> v" in out, out[-800:]
+    assert not marker.exists(), "код HEAD исполнен до выбора тега:\n" + out[-800:]
+
+
+def test_installed_wrapper_leaves_an_explicit_downgrade_to_the_core(stage):
+    """#1638: `--allow-downgrade` — осознанный откат; решение принимает ядро, обёртка не отказывает."""
+    import yaml
+
+    child, env, _ = stage
+    cfg = child / ".ai-ops.yaml"
+    settings = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    settings["parent"]["installed_version"] = "4.15.0"
+    cfg.write_text(yaml.safe_dump(settings, allow_unicode=True), encoding="utf-8")
+    kit = Path(env["HOME"]) / "ai-ops-kit"
+    (kit / "installer").mkdir(parents=True)
+    (kit / "VERSION").write_text("4.9.9", encoding="utf-8")
+    (kit / "installer/ai_ops.py").write_text("from pathlib import Path\nPath('invoked').touch()\n", encoding="utf-8")
+    result = subprocess.run(["./ai-ops", "update", "--allow-downgrade"], cwd=child, capture_output=True,
+                            text=True, env={**env, "AI_OPS_PYTHON": sys.executable})
+    assert result.returncode == 0, result.stderr
+    assert "привело бы к откату" not in result.stderr
+    assert (child / "invoked").exists()
