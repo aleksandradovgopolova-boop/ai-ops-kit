@@ -44,7 +44,7 @@ class TestDecisionEqualsLaunch:
         «правок не будет» ПРИ ЖИВОМ исполнителе. Дороже некуда: прогон проходит целиком и ничего
         не меняет."""
         env = {"PATH": "/nonexistent-bin", op.CLAUDE_BIN_ENV: working_claude,
-               op.PROVIDER_AUTORESOLVE_ENV: "1"}
+               op.PROVIDER_AUTORESOLVE_ENV: "1", op.CLAUDE_CLI_EXPERIMENTAL_ENV: "1"}
         res = op.resolve_provider(None, ".", env=env, which=_which_of(env))
 
         assert res["provider"] == "claude-cli", \
@@ -64,7 +64,7 @@ class TestDecisionEqualsLaunch:
         Fail-closed: отказ ДО прогона. Названный путь сильнее PATH осознанно — молча пойти другим
         исполнителем, чем сказал владелец, хуже отказа."""
         env = {"PATH": "/usr/bin:/bin", op.CLAUDE_BIN_ENV: "/nope/claude",
-               op.PROVIDER_AUTORESOLVE_ENV: "1"}
+               op.PROVIDER_AUTORESOLVE_ENV: "1", op.CLAUDE_CLI_EXPERIMENTAL_ENV: "1"}
         res = op.resolve_provider(None, ".", env=env, which=lambda n, path=None: "/usr/bin/claude")
 
         assert res["provider"] != "claude-cli", \
@@ -86,7 +86,7 @@ class TestDecisionEqualsLaunch:
             "path-only": {"PATH": str(__import__("pathlib").Path(working_claude).parent)},
             "nothing": {"PATH": "/nonexistent-bin"},
         }
-        env = dict(envs[case], **{op.PROVIDER_AUTORESOLVE_ENV: "1"})
+        env = dict(envs[case], **{op.PROVIDER_AUTORESOLVE_ENV: "1", op.CLAUDE_CLI_EXPERIMENTAL_ENV: "1"})
         which = _which_of(env)
 
         chose_cli = op.resolve_provider(None, ".", env=env, which=which)["provider"] == "claude-cli"
@@ -98,7 +98,7 @@ class TestDecisionEqualsLaunch:
         """Side-effect proof: обычный случай (ничего не названо, claude в PATH) — прежний, слово в
         слово. Исправление обязано трогать только расхождение."""
         env = {"PATH": str(__import__("pathlib").Path(working_claude).parent),
-               op.PROVIDER_AUTORESOLVE_ENV: "1"}
+               op.PROVIDER_AUTORESOLVE_ENV: "1", op.CLAUDE_CLI_EXPERIMENTAL_ENV: "1"}
         res = op.resolve_provider(None, ".", env=env, which=_which_of(env))
         assert res["source"] == "claude-cli-in-path"
         assert res["reason"] == "claude CLI найден в PATH (локальная сессия, API-ключ не нужен)"

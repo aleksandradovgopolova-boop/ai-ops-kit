@@ -96,6 +96,13 @@ from ai_ops_kit.providers.provider_calls import (  # noqa: E402,F401
 # AI_OPS_PROVIDER_AUTORESOLVE=0 выключает его где угодно явно (selftest-пути ставят именно его).
 
 PROVIDER_AUTORESOLVE_ENV = "AI_OPS_PROVIDER_AUTORESOLVE"
+# ИСПОЛНИТЕЛЬ ЗАМОРОЖЕН (#1630, решение владельца 03.12.2026, #1629). Без квалифицированного read-only
+# runtime (#1476) `claude-cli` отказывает на первом вызове модели, а автовыбор вёл туда каждого, у кого
+# `claude` в PATH: прогон регистрировал работу, готовил дерево и падал. Автовыбор claude-cli — только
+# по явному согласию на эксперимент; без него задачу выполняет сам агент по правилам кита.
+CLAUDE_CLI_EXPERIMENTAL_ENV = "AI_OPS_EXPERIMENTAL_CLAUDE_CLI"
+EXECUTOR_FROZEN_HINT = ("собственный исполнитель кита заморожен: поставьте задачу агенту (Claude Code или "
+                        "Codex) — правила кита в проекте уже подключены")
 _FALSY = {"0", "false", "no", "off", "none", ""}
 _TRUTHY = {"1", "true", "yes", "on"}
 
@@ -275,6 +282,9 @@ def resolve_provider(explicit: str | None = None, root: str | os.PathLike[str] |
         # разбора, плана и подготовки дерева. Провайдер остаётся тем, что назвал человек — меняется
         # только то, что об отсутствии сказано ДО прогона, а не трейсбеком посреди него.
         warning = None
+        if explicit == "claude-cli":
+            checked.append("claude-cli — экспериментальный исполнитель (#1630): без квалифицированного "
+                           "read-only runtime (#1476) первый вызов модели получит отказ")
         if explicit == "claude-cli" and not claude_binary(env=env, which=which):
             warning = ("выбран claude-cli, но исполняемый файл `claude` не найден — прогон дойдёт "
                        "до вызова модели и остановится. " + claude_missing_message(env=env))
@@ -315,6 +325,11 @@ def resolve_provider(explicit: str | None = None, root: str | os.PathLike[str] |
     #   · claude в PATH, назван битый путь -> `which` есть -> claude-cli без предупреждения, работа
     #     зарегистрирована, дерево подготовлено, и прогон умирает на первом вызове модели.
     _look = claude_lookup(env=env, which=which)
+    if _look["path"] and env.get(CLAUDE_CLI_EXPERIMENTAL_ENV) != "1":
+        checked.append(f"claude CLI найден, но не выбран: {EXECUTOR_FROZEN_HINT} "
+                       f"(эксперимент: {CLAUDE_CLI_EXPERIMENTAL_ENV}=1)")
+        return {"provider": "mock", "source": "fallback", "autoresolve": True,
+                "reason": "исполнитель кита заморожен", "warning": EXECUTOR_FROZEN_HINT, "checked": checked}
     if _look["path"]:
         return {"provider": "claude-cli",
                 "source": "claude-cli-named" if _look["where"] == "named" else "claude-cli-in-path",
