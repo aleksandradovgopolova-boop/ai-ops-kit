@@ -454,7 +454,7 @@ def build(root, snapshot, *, prior=None):
 
 
 _ADVISORY_MACOS_IF = ("(github.event_name != 'pull_request' || github.event.pull_request.draft == false)"
-                      " && inputs.advisory_macos != false")
+                      " && !inputs.skip_advisory_macos")
 
 
 def _release_job_results(root, policy):
@@ -471,7 +471,7 @@ def _release_job_results(root, policy):
         elif condition == "github.event_name == 'pull_request'":
             result = "skipped"
         elif condition == _ADVISORY_MACOS_IF:
-            result = "skipped"           # release.yml передаёт advisory_macos: false
+            result = "skipped"           # release.yml передаёт skip_advisory_macos: true
         else:
             raise ValueError("release job condition unsupported")
         expected["full-gate / " + name] = result

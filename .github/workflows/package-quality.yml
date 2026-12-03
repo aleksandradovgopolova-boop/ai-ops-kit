@@ -24,8 +24,10 @@ on:
     inputs:
       # Наблюдательный smoke-macos в релизном гейте не нужен: он не блокирует по замыслу и уже прошёл
       # на PR выпуска. А машина macOS, которую GitHub не выдал, роняет джобу ДО шагов — мимо
-      # continue-on-error — и держала тег (выпуск 4.16.1, 03.12.2026). release передаёт false.
-      advisory_macos: {type: boolean, default: true}
+      # continue-on-error — и держала тег (выпуск 4.16.1, 03.12.2026). release передаёт true.
+      # Вход «пропустить», а не «включить»: на pull_request `inputs` пуст, а пустое значение в
+      # выражениях GitHub равно false — условие `!= false` выключило бы джобу и на PR.
+      skip_advisory_macos: {type: boolean, default: false}
   workflow_dispatch: {}  # ручной запуск перед release
 
 # Lane A1: минимальные привилегии — workflow получает только чтение контента.
@@ -360,7 +362,7 @@ jobs:
   # (continue-on-error): реальные отличия macOS/Linux (NFC/NFD имён, case-sensitivity) станут видны,
   # а не спрячутся. НЕ в required-контекстах branch protection — красный здесь PR не держит.
   smoke-macos:
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && inputs.advisory_macos != false
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && !inputs.skip_advisory_macos
     runs-on: macos-latest
     continue-on-error: true
     steps:
