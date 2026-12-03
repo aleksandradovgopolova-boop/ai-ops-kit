@@ -299,6 +299,18 @@ def main(argv):
         return 2
 
 
+_UPDATE_FLAGS = ("--in-place", "--refresh-ci", "--force")
+
+
+def _unknown_flags(cmd, unknown):
+    """#1637: мутирующая команда не выполняется с флагом, которого не знает. -> текст отказа."""
+    text = f"ОТКАЗ: ai-ops {cmd} не знает {' '.join(unknown)} — ничего не изменено."
+    if cmd == "update" and "--dry-run" in unknown:
+        text += (" Посмотреть, что придёт, без изменений: ./ai-ops check-update; при"
+                 " update_policy: pr обновление и так готовится в отдельной ветке.")
+    return text + f" Справка: ai-ops {cmd} --help"
+
+
 def _dispatch(argv):
     if len(argv) < 2:
         print(__doc__); return 0
@@ -315,6 +327,10 @@ def _dispatch(argv):
         if any(arg in ("--help", "-h") for arg in argv[2:]):
             print("Использование: ai-ops update [--in-place] [--refresh-ci] [--force]")
             return 0
+        unknown = [arg for arg in argv[2:] if arg not in _UPDATE_FLAGS]
+        if unknown:                       # #1637: до любых действий, а не молча настоящее обновление
+            print(_unknown_flags("update", unknown), file=sys.stderr)
+            return 2
         # --refresh-ci: перезаписать и те kit-owned workflow, которые правил владелец. Отдельный
         # флаг, а не поведение по умолчанию: чужие правки молча не теряются.
         return _update_ops().cmd_update(force="--force" in argv, refresh_ci="--refresh-ci" in argv,
@@ -333,6 +349,9 @@ def _dispatch(argv):
     if cmd == "init":
         if len(argv) < 3:
             print("использование: ai-ops init <путь-к-репозиторию>"); return 2
+        if argv[2].startswith("-"):       # #1637: флаг — не путь к репозиторию
+            print(_unknown_flags("init", [argv[2]]), file=sys.stderr)
+            return 2
         return _setup_ops().cmd_init(argv[2])
     if cmd == "setup":
         if len(argv) < 3:
