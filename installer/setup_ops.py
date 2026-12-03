@@ -111,7 +111,7 @@ def cmd_init(target_dir, *, profile=None):
         print("предыдущая установка прервана — довожу её.")
     for zone in ("managed", "project", "custom", "generated", "runtime"):
         (ai / zone).mkdir(parents=True, exist_ok=True)
-    marker.write_text("init начат; снимается в конце установки\n", encoding="utf-8")
+    marker.write_text("init начат; снимается в конце установки\n", encoding="utf-8", newline="\n")
     _core().ensure_zone_markers(root)
     for src, rel in _core().managed_set():
         dst = ai / "managed" / rel
