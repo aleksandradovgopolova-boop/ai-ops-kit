@@ -265,9 +265,10 @@ def release_run(root, *, publishing=True):
     expected = [s["name"] for s in workflow["jobs"]["release"]["steps"] if "pytest" in s.get("run", "")]
     jobs = [{"name": name, "status": "completed", "conclusion": "success"} for name in
             ["check", *["full-gate / " + n for n in policy["package-quality.yml"]]]]
-    # Фактический профиль stock release run 41065592704: две PR-only jobs неприменимы.
+    # Фактический профиль stock release run 41065592704: две PR-only jobs неприменимы; наблюдательный
+    # smoke-macos в релизе не запускается (skip_advisory_macos: true — невыданная машина держала тег 4.16.1).
     for job in jobs:
-        if job["name"] in {"full-gate / security-scan", "full-gate / delivered-footprint"}:
+        if job["name"] in {"full-gate / security-scan", "full-gate / delivered-footprint", "full-gate / smoke-macos"}:
             job["conclusion"] = "skipped"
     jobs.append({"name": "release", "status": "in_progress" if publishing else "completed",
                  "conclusion": None if publishing else "success", "steps": [
