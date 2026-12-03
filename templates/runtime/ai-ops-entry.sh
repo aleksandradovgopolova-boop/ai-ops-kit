@@ -19,6 +19,15 @@ if [ "${1:-}" = update ]; then
         echo "Обновить Кит согласно политике проекта. --in-place применяет изменения в рабочей копии."
         exit 0
         ;;
+      update | --in-place | --refresh-ci | --force) ;;
+      *)
+        # #1637: неизвестный флаг — отказ до клона кита и любых изменений, а не настоящее обновление.
+        echo "ОТКАЗ: ./ai-ops update не знает $arg — ничего не изменено. Справка: ./ai-ops update --help" >&2
+        if [ "$arg" = --dry-run ]; then
+          echo "Посмотреть, что придёт, без изменений: ./ai-ops check-update" >&2
+        fi
+        exit 2
+        ;;
     esac
   done
   cd "$here"
