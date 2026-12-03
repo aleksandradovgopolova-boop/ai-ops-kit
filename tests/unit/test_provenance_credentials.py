@@ -58,7 +58,7 @@ def test_doctor_detects_credentials_left_by_old_versions(tmp_path):
     assert provenance_has_credentials(tmp_path / "clean") is False
     assert provenance_has_credentials(tmp_path / "missing") is False
     doctor = (PKG / "installer" / "doctor.py").read_text(encoding="utf-8")
-    assert "provenance_has_credentials()" in doctor, "doctor не сообщает о старом provenance"
+    assert "_doctor_provenance_clean(_dprint)" in doctor, "doctor не сообщает о старом provenance"
 
 
 def test_parent_source_and_provenance_share_one_redaction():
