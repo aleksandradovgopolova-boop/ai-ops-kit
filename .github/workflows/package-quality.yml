@@ -20,7 +20,12 @@ on:
   # полный обязательный набор на КАЖДЫЙ merge в main больше не гоняется — только на релизном SHA.
   # Решение владельца (merge queue на его плане недоступен). Не возвращать `push: [main]` без переноса
   # финального гейта обратно: это снова даст дубль PR↔merge, ради снятия которого триггер и убран.
-  workflow_call: {}      # release.yml вызывает полный гейт на точном релизном SHA (reusable)
+  workflow_call:          # release.yml вызывает полный гейт на точном релизном SHA (reusable)
+    inputs:
+      # Наблюдательный smoke-macos в релизном гейте не нужен: он не блокирует по замыслу и уже прошёл
+      # на PR выпуска. А машина macOS, которую GitHub не выдал, роняет джобу ДО шагов — мимо
+      # continue-on-error — и держала тег (выпуск 4.16.1, 03.12.2026). release передаёт false.
+      advisory_macos: {type: boolean, default: true}
   workflow_dispatch: {}  # ручной запуск перед release
 
 # Lane A1: минимальные привилегии — workflow получает только чтение контента.
@@ -355,7 +360,7 @@ jobs:
   # (continue-on-error): реальные отличия macOS/Linux (NFC/NFD имён, case-sensitivity) станут видны,
   # а не спрячутся. НЕ в required-контекстах branch protection — красный здесь PR не держит.
   smoke-macos:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && inputs.advisory_macos != false
     runs-on: macos-latest
     continue-on-error: true
     steps:

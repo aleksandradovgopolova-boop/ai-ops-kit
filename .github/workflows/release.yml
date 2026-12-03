@@ -63,6 +63,8 @@ jobs:
     needs: check
     if: ${{ needs.check.outputs.needed == 'true' }}
     uses: ./.github/workflows/package-quality.yml
+    with:
+      advisory_macos: false   # наблюдательная джоба; невыданная машина macOS не держит тег
 
   field-rehearsal:
     needs: check

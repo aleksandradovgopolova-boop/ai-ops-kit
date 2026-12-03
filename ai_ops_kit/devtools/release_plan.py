@@ -453,6 +453,10 @@ def build(root, snapshot, *, prior=None):
     return finalize(report)
 
 
+_ADVISORY_MACOS_IF = ("(github.event_name != 'pull_request' || github.event.pull_request.draft == false)"
+                      " && inputs.advisory_macos != false")
+
+
 def _release_job_results(root, policy):
     """Только известные условия stock workflow на push/dispatch; неизвестность блокирует."""
     workflow = yaml.safe_load((Path(root) / ".github/workflows/package-quality.yml").read_text())
@@ -466,6 +470,8 @@ def _release_job_results(root, policy):
             result = "success"
         elif condition == "github.event_name == 'pull_request'":
             result = "skipped"
+        elif condition == _ADVISORY_MACOS_IF:
+            result = "skipped"           # release.yml передаёт advisory_macos: false
         else:
             raise ValueError("release job condition unsupported")
         expected["full-gate / " + name] = result
