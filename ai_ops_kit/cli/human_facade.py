@@ -55,7 +55,7 @@ HUMAN_ACTIONS = {
     "check":    {"intents": ("status", "inbox", "next"),  "mode": "all",     "needs_task": False,
                  "label": "где мы и можно ли двигаться: статус, что ждёт решения, что дальше"},
     "work":     {"intents": ("run", "do"),                "mode": "primary", "needs_task": True,
-                 "label": 'делай:  ai-ops work "что нужно"  (сначала показывает план; --execute — выполнить)'},
+                 "label": 'делай:  ai-ops work "что нужно"  (показывает план; выполняет агент — Claude Code или Codex)'},
     "review":   {"intents": ("review",),                  "mode": "primary", "needs_task": False,
                  "label": "проверь, можно ли выпускать и почему — включая безопасность "
                           "(review all — полный обзор продукта сейчас)"},

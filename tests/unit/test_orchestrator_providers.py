@@ -338,10 +338,13 @@ class TestResolveProvider:
         assert r["provider"] == "mock"
         assert r["source"] == "explicit"
 
-    def test_claude_in_path_gives_claude_cli(self):
+    def test_claude_in_path_gives_claude_cli_only_as_experiment(self):
+        """#1630: исполнитель заморожен — claude в PATH выбирается только с согласием на эксперимент."""
+        which = lambda n: "/usr/bin/claude" if n == "claude" else None  # noqa: E731
         env = {PROVIDER_AUTORESOLVE_ENV: "1"}
-        r = resolve_provider(env=env, which=lambda n: "/usr/bin/claude" if n == "claude" else None)
-        assert r["provider"] == "claude-cli"
+        assert resolve_provider(env=env, which=which)["provider"] == "mock"
+        env["AI_OPS_EXPERIMENTAL_CLAUDE_CLI"] = "1"
+        assert resolve_provider(env=env, which=which)["provider"] == "claude-cli"
 
     def test_no_keys_no_cli_gives_mock_with_warning(self):
         env = {PROVIDER_AUTORESOLVE_ENV: "1"}

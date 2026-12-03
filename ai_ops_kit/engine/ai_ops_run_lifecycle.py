@@ -61,10 +61,12 @@ def live_provider_refusal(res, explicit):
     if res.get("provider") != "mock" or res.get("source") != "fallback":
         return None
     checked = "; ".join(res.get("checked") or []) or "проверять было нечего"
+    if res.get("reason") == "исполнитель кита заморожен":   # #1630: claude есть, но run его не берёт
+        return f"{res.get('warning')}. Ничего не создано. Проверено: {checked}."
     return ("живого провайдера не нашлось, а с заглушкой (mock) прогон не вызывает модель и правок "
             "не делает — отчёт об успехе был бы ложным. Проверено: " + checked
-            + ". Дайте живого: ключ провайдера в окружении и `providers.default` в .ai-ops.yaml, "
-              "либо локальный `claude` в PATH. Нужен именно офлайн — попросите его прямо: "
+            + ". Дайте живого: ключ провайдера в окружении и `providers.default` в .ai-ops.yaml "
+              "или поставьте задачу агенту (Claude Code, Codex). Нужен именно офлайн — попросите его прямо: "
               "`--provider mock`.")
 
 

@@ -26,7 +26,9 @@ from ai_ops_kit.engine import ai_ops_run
 from ai_ops_kit.providers import orchestrator_providers as op
 
 # env, в котором автовыбор разрешён: под pytest он иначе выключен самой autoresolve_enabled
-LIVE_ENV = {"AI_OPS_PROVIDER_AUTORESOLVE": "1"}
+# Механика автовыбора claude-cli проверяется с явным согласием на эксперимент (#1630);
+# поведение без согласия — в tests/unit/test_executor_frozen.py.
+LIVE_ENV = {"AI_OPS_PROVIDER_AUTORESOLVE": "1", "AI_OPS_EXPERIMENTAL_CLAUDE_CLI": "1"}
 
 
 def _no_cli(_name, path=None):
@@ -231,6 +233,7 @@ class TestResolutionIsAnnouncedAndCarried:
         даже когда claude есть в PATH."""
         monkeypatch.setattr(op.shutil, "which", _has_claude)
         monkeypatch.setenv("AI_OPS_PROVIDER_AUTORESOLVE", "1")
+        monkeypatch.setenv("AI_OPS_EXPERIMENTAL_CLAUDE_CLI", "1")
         res = ai_ops_run.resolve_provider_for_run(None, tmp_path, execute=False)
         assert res["provider"] == "mock"
         assert res["source"] == "no-execute"
@@ -240,6 +243,7 @@ class TestResolutionIsAnnouncedAndCarried:
         """Пользовательский путь `run --execute`: автовыбор сработал и напечатан."""
         monkeypatch.setattr(op.shutil, "which", _has_claude)
         monkeypatch.setenv("AI_OPS_PROVIDER_AUTORESOLVE", "1")
+        monkeypatch.setenv("AI_OPS_EXPERIMENTAL_CLAUDE_CLI", "1")
         res = ai_ops_run.resolve_provider_for_run(None, tmp_path, execute=True)
         assert res["provider"] == "claude-cli"
         assert "claude-cli" in capsys.readouterr().out
@@ -248,6 +252,7 @@ class TestResolutionIsAnnouncedAndCarried:
         """--json: решение не пачкает машиночитаемый вывод (оно едет в отчёте)."""
         monkeypatch.setattr(op.shutil, "which", _no_cli)
         monkeypatch.setenv("AI_OPS_PROVIDER_AUTORESOLVE", "1")
+        monkeypatch.setenv("AI_OPS_EXPERIMENTAL_CLAUDE_CLI", "1")
         ai_ops_run.resolve_provider_for_run(None, tmp_path, execute=True, quiet=True)
         assert capsys.readouterr().out == ""
 
