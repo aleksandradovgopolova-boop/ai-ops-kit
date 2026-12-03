@@ -14,9 +14,9 @@
 # Требует, чтобы релизы kit были тегированы (v2.34.0 и т.п.) — release.yml это делает.
 name: ai-ops-validate
 on:
+  # Только PR: на main приходят уже проверенные PR, повтор тех же проверок после
+  # слияния стоил дочке минут раннера без нового сигнала (#1626, п.5).
   pull_request: {}
-  push:
-    branches: [main]
   workflow_dispatch: {}
 permissions:
   contents: read

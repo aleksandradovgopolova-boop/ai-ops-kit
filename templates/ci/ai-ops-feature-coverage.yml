@@ -20,9 +20,9 @@
 # (как в ai-ops-validate): один источник версии, который и так едет через PR обновления.
 name: ai-ops-feature-coverage
 on:
+  # Только PR: на main приходят уже проверенные PR, повтор тех же проверок после
+  # слияния стоил дочке минут раннера без нового сигнала (#1626, п.5).
   pull_request: {}
-  push:
-    branches: [main]
   workflow_dispatch: {}
 permissions:
   contents: read   # baseline меняется только через проверенный PR
