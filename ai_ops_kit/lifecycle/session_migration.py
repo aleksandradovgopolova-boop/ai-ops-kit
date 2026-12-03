@@ -15,7 +15,8 @@ from ai_ops_kit.lifecycle import session_migration_store as store
 
 PROTECTED = (".ai/runtime", "features", ".ai/runplan", "openspec/changes", ".git/ai-ops/claims")
 INSTALLER_RUNTIME = (".ai/runtime/backups", ".ai/runtime/last-update-report.json",
-                     ".ai/runtime/ci-templates.json", ".ai/runtime/skill-prints.json")
+                     ".ai/runtime/ci-templates.json", ".ai/runtime/skill-prints.json",
+                     ".ai/runtime/.gitignore")   # #1631: правило установщика для траты сессии
 CI_PRINTS = ".ai/runtime/ci-templates.json"
 INSTALL = (".ai/managed", ".ai-ops.yaml", "ai-ops", "AGENTS.md", "CLAUDE.md", ".codex", ".claude")
 FIELDS = {"schema_version", "request_id", "session_id", "runtime", "turn_id", "prompt", "status",

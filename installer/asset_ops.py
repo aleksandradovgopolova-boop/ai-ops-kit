@@ -449,6 +449,24 @@ _GITIGNORE_RULES = """
 """
 
 
+_SPEND_RULE = "process-spend.yaml"
+
+
+def ensure_runtime_gitignore(root: Path = None):
+    """#1631: трата сессии (id и расход сессии Claude Code) не уезжает в историю дочки. Правило — в СВОЁМ
+    .ai/runtime/.gitignore: правку корневого (владельца) миграция сессий отвергает. Индекс чистится, файл остаётся."""
+    path = Path(root or _ao().REPO_ROOT) / ".ai" / "runtime" / ".gitignore"
+    old = path.read_text(encoding="utf-8") if path.is_file() else ""
+    status = "present" if _SPEND_RULE in old.splitlines() else "created"
+    if status == "created":
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(old + ("\n" if old and not old.endswith("\n") else "") + _SPEND_RULE + "\n",
+                        encoding="utf-8", newline="\n")
+    subprocess.run(["git", "-C", str(path.parents[2]), "rm", "--cached", "--quiet", "--ignore-unmatch", "--",
+                    ".ai/runtime/" + _SPEND_RULE], capture_output=True, text=True)
+    return status
+
+
 def ensure_gitignore(root: Path = None):
     """Спрятать служебное состояние кита от git дочки. -> "created" | "appended" | "present".
 
@@ -466,6 +484,7 @@ def ensure_gitignore(root: Path = None):
     `init` и `update` могут звать функцию свободно.
     """
     root = Path(root or _ao().REPO_ROOT)
+    ensure_runtime_gitignore(root)
     path = root / ".gitignore"
     block = f"{_GITIGNORE_MARK}\n{_GITIGNORE_RULES.strip()}\n"
     if not path.exists():
