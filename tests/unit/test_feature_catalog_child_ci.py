@@ -207,3 +207,14 @@ def test_applicability_optimization_keeps_workflow_events_and_check_names():
     assert record["permissions"] == catalog["permissions"] == {"contents": "write"}
     assert record["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
     assert catalog["concurrency"] == record["concurrency"]
+
+
+def test_read_only_checks_do_not_rerun_on_main():
+    """#1626 п.5: проверки только на PR — на main приходят уже проверенные PR.
+
+    Повтор после слияния стоил дочке минут раннера без нового сигнала. На main остаются
+    то, что пишет (record, feature-catalog), безопасность (codeql) и выпуск.
+    """
+    for name in ("ai-ops-validate", "ai-ops-lint", "ai-ops-feature-coverage", "ai-ops-secret-scan"):
+        doc = yaml.load((KIT / "templates/ci" / f"{name}.yml").read_text(), Loader=yaml.BaseLoader)
+        assert doc["on"] == {"pull_request": {}, "workflow_dispatch": {}}, name
