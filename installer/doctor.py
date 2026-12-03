@@ -146,6 +146,15 @@ def _doctor_verdict(lines, blockers=()):
                 f"  (человекочитаемый слой недоступен: {type(_e).__name__}: {_e})")
 
 
+def _doctor_provenance_clean(dprint):
+    """#1632: адрес клона с учётными данными, записанный старыми версиями кита. -> ok:bool."""
+    if not _core().provenance_has_credentials():
+        return True
+    dprint("✗ .ai/managed/.provenance.json содержит адрес с учётными данными — выполните "
+           "`./ai-ops update`, затем проверьте историю git и отзовите токен")
+    return False
+
+
 def cmd_doctor(argv=()):
     inst, avail = _core().installed_version(), _core().pkg_version()
     ok = True
@@ -261,7 +270,7 @@ def cmd_doctor(argv=()):
             ok = _blocker(f"каталог {zone} отсутствует — установка неполная")
     drift = _core().detect_drift() or []
     _dprint(f"целостность managed: {'✓' if not drift else '✗ drift (' + str(len(drift)) + ')'}")
-    ok = ok and not drift
+    ok = _doctor_provenance_clean(_dprint) and ok and not drift
     # v2.82 Standalone Child: движок должен быть в .ai/managed, чтобы `ai-ops run` работал без
     # внешнего клона кита. Наличие ai_ops_run.py в managed = движок установлен; если его нет,
     # это не всегда ошибка (child мог выбрать packages без ai-ops-execution) — сообщаем честно.

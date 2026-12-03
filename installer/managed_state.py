@@ -351,7 +351,7 @@ def source_identity(pkg_root=None) -> dict:
     branch = _git("rev-parse", "--abbrev-ref", "HEAD")
     tag = _git("describe", "--exact-match", "--tags", "HEAD")
     return {"path": str(root), "sha": sha[:12], "branch": branch or None, "tag": tag or None,
-            "is_release": bool(tag), "origin": _git("remote", "get-url", "origin") or None}
+            "is_release": bool(tag), "origin": _core().public_git_url(_git("remote", "get-url", "origin"))}
 
 
 def write_provenance(version, root=None, note=""):
