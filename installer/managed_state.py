@@ -409,7 +409,7 @@ def asset_inventory(root, refresh_ci=False):
          + [root / core.CI_PRINTS_REL]),
         ("zone_markers", lambda: core.ensure_zone_markers(root),
          [root / ".ai" / zone / "README.md" for zone in core._ZONE_WHY]),
-        ("gitignore", lambda: core.ensure_gitignore(root), [root / ".gitignore"]),
+        ("gitignore", lambda: core.ensure_gitignore(root), [root / ".gitignore", root / ".ai/runtime/.gitignore"]),
         ("gitattributes", lambda: core.ensure_gitattributes(root), [root / ".gitattributes"]),
         ("plan_merge_driver", lambda: "deferred" if _preparing_branch(root)
          else ao._plan_merge_setup().ensure_plan_merge_driver(root), []),

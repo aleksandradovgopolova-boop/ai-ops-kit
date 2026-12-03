@@ -1,8 +1,9 @@
 """Трата сессии не уезжает в историю дочки (#1631, ревью 4.15.0, R2).
 
-`.ai/runtime/process-spend.yaml` хранит id сессии Claude Code и её расход. Файл не был в правилах
-`.gitignore`, и `git add -A` уносил его в коммиты дочки. Для дочек, где он уже закоммичен, строки в
-`.gitignore` мало: обновление убирает файл из индекса, рабочая копия остаётся.
+`.ai/runtime/process-spend.yaml` хранит id сессии Claude Code и её расход. Файла не было в правилах
+игнорирования, и `git add -A` уносил его в коммиты дочки. Правило живёт в собственном
+`.ai/runtime/.gitignore`: корневой `.gitignore` — документ владельца, и миграция сессий при обновлении
+отказывает на любой его правке. Уже закоммиченный файл обновление убирает из индекса.
 """
 from __future__ import annotations
 
@@ -25,35 +26,38 @@ def _child(tmp_path, gitignore):
         _git(tmp_path, *args)
     (tmp_path / ".ai/runtime").mkdir(parents=True)
     (tmp_path / SPEND).write_text("session_id: x\nsession_total: 3280000\n", encoding="utf-8")
-    if gitignore is not None:
-        (tmp_path / ".gitignore").write_text(gitignore, encoding="utf-8")
+    (tmp_path / ".gitignore").write_text(gitignore, encoding="utf-8")
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-q", "-m", "старая дочка: трата сессии в истории")
     return tmp_path
 
 
-def test_fresh_rules_ignore_session_spend(tmp_path):
+def test_fresh_install_ignores_session_spend(tmp_path):
     from ai_ops import ensure_gitignore
-    tmp_path.joinpath(".ai/runtime").mkdir(parents=True)
-    (tmp_path / SPEND).write_text("x: 1\n", encoding="utf-8")
     _git(tmp_path, "init", "-q")
-    assert ensure_gitignore(tmp_path) == "created"
+    (tmp_path / ".ai/runtime").mkdir(parents=True)
+    (tmp_path / SPEND).write_text("x: 1\n", encoding="utf-8")
+    ensure_gitignore(tmp_path)
     assert _git(tmp_path, "check-ignore", SPEND).strip() == SPEND
 
 
-def test_update_untracks_spend_in_child_with_old_kit_block(tmp_path):
-    from ai_ops import ensure_gitignore, _GITIGNORE_MARK
-    root = _child(tmp_path, f"{_GITIGNORE_MARK}\n.ai/worktrees/\n")
-    assert ensure_gitignore(root) == "appended"
-    assert SPEND in (root / ".gitignore").read_text(encoding="utf-8").splitlines()
+def test_update_untracks_spend_and_leaves_owner_gitignore_alone(tmp_path):
+    from ai_ops import ensure_gitignore, _GITIGNORE_MARK, _GITIGNORE_RULES
+    owner = f"node_modules/\n{_GITIGNORE_MARK}\n{_GITIGNORE_RULES.strip()}\n"
+    root = _child(tmp_path, owner)
+    assert ensure_gitignore(root) == "present"
+    assert (root / ".gitignore").read_text(encoding="utf-8") == owner, "правка корневого .gitignore владельца"
     assert _git(root, "ls-files", SPEND) == "", "файл остался в индексе"
     assert (root / SPEND).is_file(), "рабочую копию трогать нельзя"
-    assert ensure_gitignore(root) == "present"
+    assert _git(root, "check-ignore", SPEND).strip() == SPEND
 
 
-def test_update_untracks_spend_in_child_without_kit_block(tmp_path):
-    from ai_ops import ensure_gitignore
-    root = _child(tmp_path, "node_modules/\n")
-    assert ensure_gitignore(root) == "appended"
-    assert _git(root, "ls-files", SPEND) == ""
-    assert (root / ".gitignore").read_text(encoding="utf-8").startswith("node_modules/\n")
+def test_runtime_rule_is_idempotent_and_keeps_other_lines(tmp_path):
+    from ai_ops import ensure_runtime_gitignore
+    _git(tmp_path, "init", "-q")
+    rules = tmp_path / ".ai/runtime/.gitignore"
+    rules.parent.mkdir(parents=True)
+    rules.write_text("local.txt", encoding="utf-8")
+    assert ensure_runtime_gitignore(tmp_path) == "created"
+    assert ensure_runtime_gitignore(tmp_path) == "present"
+    assert rules.read_text(encoding="utf-8") == "local.txt\nprocess-spend.yaml\n"

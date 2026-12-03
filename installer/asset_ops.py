@@ -419,10 +419,6 @@ _GITIGNORE_RULES = """
 .ai/runtime/setup/
 .ai/runtime/sessions/
 
-# Потолок процессной траты (#1631): id сессии Claude Code и её расход — данные этой машины и этого
-# человека, а не факт о продукте. Без строки файл уезжал в каждый коммит дочки по `git add -A`.
-.ai/runtime/process-spend.yaml
-
 # Локальный учёт стоимости прогонов: цифры этой машины, а не общий факт. ЕДИНСТВЕННОЕ правило
 # здесь, о котором можно спорить: если команде нужна общая история стоимости — снимите эту
 # строку, и ledger начнёт коммититься. Остальные строки спорными не являются.
@@ -453,16 +449,22 @@ _GITIGNORE_RULES = """
 """
 
 
-_SPEND_REL = ".ai/runtime/process-spend.yaml"
+_SPEND_RULE = "process-spend.yaml"
 
 
-def _untrack(root, rel):
-    """Убрать из индекса уже закоммиченный служебный файл (#1631); рабочая копия остаётся.
-
-    Строка в .gitignore не действует на отслеживаемый файл: без этого шага он продолжал бы уезжать
-    в каждый коммит у дочек, где его закоммитили до исправления. Удаление попадёт в PR обновления."""
-    subprocess.run(["git", "-C", str(root), "rm", "--cached", "--quiet", "--ignore-unmatch", "--", rel],
-                   capture_output=True, text=True)
+def ensure_runtime_gitignore(root: Path = None):
+    """#1631: трата сессии (id и расход сессии Claude Code) не уезжает в историю дочки. Правило — в СВОЁМ
+    .ai/runtime/.gitignore: правку корневого (владельца) миграция сессий отвергает. Индекс чистится, файл остаётся."""
+    path = Path(root or _ao().REPO_ROOT) / ".ai" / "runtime" / ".gitignore"
+    old = path.read_text(encoding="utf-8") if path.is_file() else ""
+    status = "present" if _SPEND_RULE in old.splitlines() else "created"
+    if status == "created":
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(old + ("\n" if old and not old.endswith("\n") else "") + _SPEND_RULE + "\n",
+                        encoding="utf-8", newline="\n")
+    subprocess.run(["git", "-C", str(path.parents[2]), "rm", "--cached", "--quiet", "--ignore-unmatch", "--",
+                    ".ai/runtime/" + _SPEND_RULE], capture_output=True, text=True)
+    return status
 
 
 def ensure_gitignore(root: Path = None):
@@ -482,6 +484,7 @@ def ensure_gitignore(root: Path = None):
     `init` и `update` могут звать функцию свободно.
     """
     root = Path(root or _ao().REPO_ROOT)
+    ensure_runtime_gitignore(root)
     path = root / ".gitignore"
     block = f"{_GITIGNORE_MARK}\n{_GITIGNORE_RULES.strip()}\n"
     if not path.exists():
@@ -489,17 +492,15 @@ def ensure_gitignore(root: Path = None):
         return "created"
     current = path.read_text(encoding="utf-8")
     if _GITIGNORE_MARK in current:
-        missing = [rule for rule in (".ai/runtime/setup/", ".ai/runtime/sessions/", _SPEND_REL)
+        missing = [rule for rule in (".ai/runtime/setup/", ".ai/runtime/sessions/")
                    if rule not in current.splitlines()]
         if missing:
-            path.write_text(current + "\n# Локальные журналы установки, проектных сессий и траты сессии.\n"
+            path.write_text(current + "\n# Локальные журналы установки и проектных сессий.\n"
                             + "\n".join(missing) + "\n", encoding="utf-8", newline="\n")
-            _untrack(root, _SPEND_REL)
             return "appended"
         return "present"
     sep = "" if current.endswith("\n\n") else ("\n" if current.endswith("\n") else "\n\n")
     path.write_text(current + sep + block, encoding="utf-8", newline="\n")
-    _untrack(root, _SPEND_REL)
     return "appended"
 
 
