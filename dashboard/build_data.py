@@ -629,6 +629,98 @@ def _github(root, slug, path, collection=None):
     return data
 
 
+OK_CONCLUSIONS = {"success", "skipped", "neutral"}
+
+
+def _ago(iso, now=None):
+    try:
+        then = _dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    minutes = int(((now or _dt.datetime.now(_dt.timezone.utc)) - then).total_seconds() // 60)
+    if minutes < 60:
+        return f"{max(minutes, 1)} мин назад"
+    if minutes < 48 * 60:
+        return f"{minutes // 60} ч назад"
+    return f"{minutes // 1440} дн назад"
+
+
+def child_pulse(root: Path, github=None, head=None, behind=None):
+    """Пульс проекта из GitHub Actions: проверки текущего main и последняя выкатка.
+
+    Технологии — последние прогоны каждого workflow для HEAD main (push). Выкатка —
+    последний прогон `.github/workflows/deploy.yml` на main: успех, какой коммит и
+    насколько main ушёл вперёд. Нет данных — честное «unknown», а не зелёный."""
+    github = github or _github
+    unknown_tech = {"state": "unknown", "label": "результаты недоступны",
+                    "detail": "Не удалось прочитать проверки GitHub Actions для текущего main."}
+    out = {"tech": unknown_tech, "release": None, "deploy": None}
+    repo = repo_slug(root)
+    if not repo:
+        return out
+    slug = f"{repo['owner']}/{repo['name']}"
+    try:
+        head = head or subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True,
+                                      text=True, timeout=10, check=True).stdout.strip()
+        runs = github(root, slug, f"actions/runs?head_sha={head}&per_page=100", "workflow_runs")
+        latest = {}
+        for r in runs:
+            if r.get("head_branch") != "main" or r.get("event") not in ("push", "workflow_run", "schedule", "workflow_dispatch"):
+                continue
+            if r.get("path", "").endswith("/deploy.yml") or r.get("path", "").endswith("/product-console.yml"):
+                continue
+            key = r.get("path") or r.get("name")
+            if key not in latest or (r["id"], r.get("run_attempt", 1)) > (latest[key]["id"], latest[key].get("run_attempt", 1)):
+                latest[key] = r
+        if latest:
+            failed = [r["name"] for r in latest.values() if r["status"] == "completed" and r["conclusion"] not in OK_CONCLUSIONS]
+            pending = [r["name"] for r in latest.values() if r["status"] != "completed"]
+            total = len(latest)
+            if failed:
+                state, label = "red", f"упало: {', '.join(sorted(failed)[:3])}"
+            elif pending:
+                state, label = "yellow", f"идут проверки · {total - len(pending)} из {total} готовы"
+            else:
+                state, label = "green", f"main зелёный · {total} из {total} проверок"
+            out["tech"] = {"state": state, "label": label,
+                           "detail": f"Проверки GitHub Actions для main {head[:8]}: прошло {total - len(failed) - len(pending)}, "
+                                     f"упало {len(failed)}, идёт {len(pending)}.",
+                           "sources": [{"name": r["name"], "url": r["html_url"], "attempt": r.get("run_attempt", 1)}
+                                       for r in sorted(latest.values(), key=lambda r: r["name"])]}
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        if not local_source(root, ".github/workflows/deploy.yml").is_file():
+            return out
+        runs = github(root, slug, "actions/workflows/deploy.yml/runs?branch=main&per_page=20", "workflow_runs")
+        done = [r for r in runs if r["status"] == "completed" and r["conclusion"] not in ("skipped", "cancelled")]
+        running = any(r["status"] != "completed" for r in runs)
+        if not done:
+            return out
+        last = max(done, key=lambda r: r["id"])
+        ok = [r for r in done if r["conclusion"] == "success"]
+        live = max(ok, key=lambda r: r["id"]) if ok else None
+        if behind is None and live:
+            behind = int(subprocess.run(["git", "rev-list", "--count", f"{live['head_sha']}..{head}"], cwd=root,
+                                        capture_output=True, text=True, timeout=10, check=True).stdout.strip() or 0)
+        when = _ago(last.get("updated_at") or last.get("created_at"))
+        if last["conclusion"] != "success":
+            state, label = "red", f"выкатка упала · {when}"
+        elif running:
+            state, label = "yellow", "идёт выкатка"
+        elif behind:
+            state, label = "yellow", f"на проде main без {behind} коммит(ов)"
+        else:
+            state, label = "green", f"на проде текущий main · {when}"
+        out["deploy"] = {"state": state, "label": label, "url": last["html_url"],
+                         "sha": (live or last)["head_sha"][:8], "behind": behind,
+                         "detail": f"Последняя выкатка: {last['conclusion']}, {when}. На проде {(live or {}).get('head_sha', '—')[:8]}"
+                                   + (f", main впереди на {behind}." if behind else ".")}
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        pass
+    return out
+
+
 def delivery_evidence(root: Path):
     """Результаты точного main SHA и опубликованный выпуск, а не inventory паспорта."""
     repo = repo_slug(root)
@@ -1068,7 +1160,7 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
     g = goals(plan, road_text)
     waiting = waiting_on_owner(plan)
     obs = metric_observations(root)
-    delivery = None if standalone else delivery_evidence(root)
+    delivery = child_pulse(root) if standalone else delivery_evidence(root)
     field = field_readout(root)
     has_git = not standalone or (root / ".git").exists()
     repo = repo_slug(root) if has_git else None
@@ -1080,6 +1172,8 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
     caps = product_capabilities(root) if standalone else None
     data = {
         "product_capabilities": caps,
+        # Сводка использования из прода: сборщик её не знает, подставляет сервер проекта при показе.
+        "live_metrics": None,
         "work_now": work_now(plan, g["titles"]) if standalone else None,
         "decisions": open_decisions(plan) if standalone else None,
         "release_plan": release_plan,
@@ -1205,7 +1299,7 @@ def child_view(root: Path):
         raise ValueError("view.json: допустимы theme, blocks и sections")
     if view.get("theme", "default") not in ("default", "mint", "amber"):
         raise ValueError("view.json: неизвестная тема")
-    allowed = ("decisions", "work", "capabilities", "health", "metrics", "focus", "roadmap", "release", "artifacts")
+    allowed = ("health", "metrics", "decisions", "work", "capabilities", "focus", "roadmap", "release", "artifacts")
     blocks = view.get("blocks", list(allowed))
     if (not isinstance(blocks, list) or not blocks or any(b not in allowed for b in blocks)
             or len(set(blocks)) != len(blocks)):

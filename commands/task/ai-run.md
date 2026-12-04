@@ -116,8 +116,8 @@ generic-orchestrator — прогон стадий с вердиктом гей�
  "sections":[{"title":"Команда","text":"За продукт отвечает команда платформы."}]}
 ```
 
-Список blocks задаёт видимые блоки и их порядок (decisions, work, capabilities,
-health, metrics, focus, roadmap, release, artifacts).
+Список blocks задаёт видимые блоки и их порядок (health, metrics, decisions, work,
+capabilities, focus, roadmap, release, artifacts).
 
 Три блока плана и карты появляются сами, когда есть данные:
 - decisions («Ждёт решения») — владельцу и команде: задачи `waiting_on_owner`, задачи
@@ -126,6 +126,12 @@ health, metrics, focus, roadmap, release, artifacts).
 - work («Сейчас в работе») — задачи плана `in_progress` и заблокированные, по приоритету.
 - capabilities («Что продукт умеет») — карта возможностей продукта: первый найденный из
   `docs/capability-map.md`, `docs/architecture/CAPABILITY_MAP.md`, `docs/CAPABILITY_MAP.md`,
-  `CAPABILITY_MAP.md`. Возможность — строка таблицы с состоянием 🟢/🟡/⬜/⛔, раздел — `## …`. Темы: default, mint, amber. Разделы открываются кнопкой
+  `CAPABILITY_MAP.md`. Возможность — строка таблицы с состоянием 🟢/🟡/⬜/⛔, раздел — `## …`.
+
+Пульс пульта проекта: «Технологии» — последние прогоны GitHub Actions для текущего main,
+«Доставка» — последний прогон `.github/workflows/deploy.yml` и насколько main ушёл вперёд.
+«Ценность» и «Метрики» берутся из поля снимка `live_metrics`, которое подставляет сервер
+проекта при показе (`period`, `state`, `label`, `detail`, `north_star` и `tiles` вида
+`{label, value, previous, unit?, hint?}`); без него блок честно пишет «нет данных». Темы: default, mint, amber. Разделы открываются кнопкой
 «Разделы проекта». Настройки и тексты принадлежат дочке, в том числе при обновлении
 Кита и сборке для Pages. Чтобы вернуться к стандартному виду, убери файл настроек.

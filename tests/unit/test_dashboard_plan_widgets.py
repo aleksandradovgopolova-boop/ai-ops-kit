@@ -90,3 +90,57 @@ def test_build_exposes_widgets_and_points_capability_link_to_product_map(tmp_pat
     modal = data["modals"]["capability"]
     assert modal["sections"][0]["h"] == "Генерация · 1 из 3 в проде"
     assert {"name": "Слайды", "desc": "ограниченно — нет экспорта"} in modal["sections"][0]["list"]
+
+
+def _repo(tmp_path, deploy=True):
+    import subprocess
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "remote", "add", "origin", "https://github.com/Org/app.git"], check=True)
+    if deploy:
+        (tmp_path / ".github/workflows").mkdir(parents=True)
+        (tmp_path / ".github/workflows/deploy.yml").write_text("name: deploy\n", encoding="utf-8")
+
+
+def _run(name, conclusion="success", status="completed", sha="h" * 40, rid=1, path=None, when="2026-12-04T10:00:00Z"):
+    return {"id": rid, "name": name, "status": status, "conclusion": conclusion, "head_sha": sha, "head_branch": "main",
+            "event": "push", "path": path or f".github/workflows/{name}.yml", "html_url": f"https://x/{rid}",
+            "run_attempt": 1, "updated_at": when}
+
+
+def test_pulse_tech_green_red_and_pending(tmp_path):
+    _repo(tmp_path, deploy=False)
+    head = "h" * 40
+    gh = lambda runs: (lambda root, slug, path, coll=None: runs)
+    green = dashboard.child_pulse(tmp_path, github=gh([_run("ci", rid=1), _run("lint", rid=2), _run("ci", "failure", rid=0)]), head=head)
+    assert green["tech"]["state"] == "green" and green["tech"]["label"] == "main зелёный · 2 из 2 проверок"
+    red = dashboard.child_pulse(tmp_path, github=gh([_run("ci", "failure", rid=3), _run("lint", rid=2)]), head=head)
+    assert red["tech"]["state"] == "red" and "ci" in red["tech"]["label"]
+    pend = dashboard.child_pulse(tmp_path, github=gh([_run("ci", None, "in_progress", rid=3)]), head=head)
+    assert pend["tech"]["state"] == "yellow"
+    assert green["deploy"] is None  # нет deploy.yml — о выкатке молчим
+
+
+def test_pulse_deploy_states(tmp_path):
+    _repo(tmp_path)
+
+    def gh(deploys):
+        def call(root, slug, path, coll=None):
+            return deploys if "deploy.yml" in path else []
+        return call
+    ok = dashboard.child_pulse(tmp_path, github=gh([_run("deploy", rid=5)]), head="h" * 40, behind=0)
+    assert ok["deploy"]["state"] == "green" and ok["deploy"]["label"].startswith("на проде текущий main")
+    behind = dashboard.child_pulse(tmp_path, github=gh([_run("deploy", rid=5)]), head="h" * 40, behind=3)
+    assert behind["deploy"]["state"] == "yellow" and "3" in behind["deploy"]["label"]
+    failed = dashboard.child_pulse(tmp_path, github=gh([_run("deploy", rid=5), _run("deploy", "failure", rid=6)]),
+                                   head="h" * 40, behind=0)
+    assert failed["deploy"]["state"] == "red"
+    assert ok["tech"]["state"] == "unknown"  # проверок для HEAD нет — не зелёный
+
+
+def test_github_unavailable_gives_honest_unknown(tmp_path):
+    _repo(tmp_path)
+
+    def boom(*a, **k):
+        raise OSError("no network")
+    out = dashboard.child_pulse(tmp_path, github=boom, head="h" * 40)
+    assert out["tech"]["state"] == "unknown" and out["deploy"] is None

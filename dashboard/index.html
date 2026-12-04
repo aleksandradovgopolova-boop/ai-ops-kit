@@ -622,6 +622,27 @@
     </div>
 </div>
 
+  <section data-block="health" class="panel card-health" aria-label="Пульс продукта">
+    <div class="eyebrow"><span>Пульс продукта</span><span class="n">по источникам</span><button class="more" data-modal="panel:health">подробнее →</button></div>
+    <div class="preview health" id="health-preview"></div>
+    <div id="health-full" hidden>
+    <div class="health" id="health"></div>
+    <div class="techdims" id="tech-dims" hidden></div>
+    <div class="maturity" id="maturity" hidden></div>
+    <div id="health-evidence"></div>
+</div>
+  </section>
+
+  <section data-block="metrics" class="panel metrics-panel" id="overview" aria-label="Метрики продукта">
+    <div class="eyebrow"><span>Метрики продукта<span class="metric-context"> · North Star</span></span>
+      <button class="more" data-modal="metrics">подробнее →</button></div>
+    <p class="compact-metric" id="metric-summary"></p>
+    <div class="metrics-row">
+    <div class="northstar-metric" id="ns-metric"></div>
+    <div class="metric-tiles" id="metric-tiles"></div>
+    </div>
+  </section>
+
   <section data-block="decisions" class="panel wide card-decisions" aria-label="Ждёт решения" hidden>
     <div class="eyebrow"><span>Ждёт решения</span><span class="n" id="dec-n"></span></div>
     <div class="tasks">
@@ -645,27 +666,6 @@
     <div class="eyebrow"><span>Что продукт умеет</span><button class="more" data-modal="capability">вся карта →</button></div>
     <div class="captot" id="cap-total"></div>
     <div class="caplist" id="cap-list"></div>
-  </section>
-
-  <section data-block="health" class="panel card-health" aria-label="Пульс продукта">
-    <div class="eyebrow"><span>Пульс продукта</span><span class="n">по источникам</span><button class="more" data-modal="panel:health">подробнее →</button></div>
-    <div class="preview health" id="health-preview"></div>
-    <div id="health-full" hidden>
-    <div class="health" id="health"></div>
-    <div class="techdims" id="tech-dims" hidden></div>
-    <div class="maturity" id="maturity" hidden></div>
-    <div id="health-evidence"></div>
-</div>
-  </section>
-
-  <section data-block="metrics" class="panel metrics-panel" id="overview" aria-label="Метрики продукта">
-    <div class="eyebrow"><span>Метрики продукта<span class="metric-context"> · North Star</span></span>
-      <button class="more" data-modal="metrics">подробнее →</button></div>
-    <p class="compact-metric" id="metric-summary"></p>
-    <div class="metrics-row">
-    <div class="northstar-metric" id="ns-metric"></div>
-    <div class="metric-tiles" id="metric-tiles"></div>
-    </div>
   </section>
 
   <section data-block="focus" class="panel card-focus focus" id="focus-block" aria-label="Текущий фокус" hidden>
@@ -1908,9 +1908,13 @@
       const release=evidence.release;
       const tipTech=tech.detail;
       const tipDelivery=release ? `Опубликован ${release.tag}, ${release.published_at.slice(0,10)}. Отклонение от плана и состояние production этим не измерены.` : "Не удалось прочитать опубликованные выпуски GitHub Releases.";
-      setMarkup($("health"),hcell("Ценность для пользователя",prodState,prodVal,tipProduct)+
+      // Пульт проекта: ценность — из сводки прода (подставляет сервер), выкатка — из deploy.yml.
+      const live=d.live_metrics, deploy=evidence.deploy;
+      const valueState=live?live.state:prodState, valueLabel=live?live.label:prodVal, tipValue=live?live.detail:tipProduct;
+      setMarkup($("health"),hcell("Ценность для пользователя",valueState,valueLabel,tipValue)+
         hcell("Технологии и качество",tech.state,tech.label,tipTech)+
-        hcell("Доставка и релизы",release?"early":"unknown",release?`${release.tag} выпущен`:"выпуск не проверен",tipDelivery,release?"published-release":null));
+        (deploy?hcell("Доставка и выкатка",deploy.state,deploy.label,deploy.detail)
+          :hcell("Доставка и релизы",release?"early":"unknown",release?`${release.tag} выпущен`:"выпуск не проверен",tipDelivery,release?"published-release":null)));
       const evidenceLink=(url,label)=>`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
       setMarkup($("health-evidence"),`<p>${esc(tipProduct)}</p><p>${esc(tipTech)}</p>`+
         (tech.sources||[]).map(s=>`<p>${evidenceLink(s.url,s.name+" · попытка "+s.attempt)}</p>`).join("")+
@@ -1930,9 +1934,24 @@
         tdm.hidden=false;
       } else {setMarkup(tdm,"");tdm.hidden=true;}
 
+      // Сводка использования из прода (пульт проекта): north star и плитки с прошлым периодом.
+      const LM=d.live_metrics;
+      const fmtN=v=>v==null?"—":(typeof v==="number"?v.toLocaleString("ru-RU"):String(v));
+      const delta=(m)=>{if(typeof m.value!=="number"||typeof m.previous!=="number")return "";
+        const diff=m.value-m.previous; if(!diff)return "как прошлый период";
+        return `${diff>0?"↑":"↓"} ${fmtN(Math.abs(Math.round(diff*10)/10))} к прошлому периоду`;};
+      if(LM){
+        $("metric-summary").textContent=`${LM.north_star.label} · ${fmtN(LM.north_star.value)}`;
+        setMarkup($("ns-metric"),`<div class="k"><span class="tag">North Star</span>${esc(LM.north_star.label)} · ${esc(LM.period)}</div>`+
+          `<div class="v">${esc(fmtN(LM.north_star.value))}<span class="u">${esc(delta(LM.north_star)||LM.north_star.hint||"")}</span></div>`);
+        setMarkup($("metric-tiles"),(LM.tiles||[]).map(t=>`<div class="mtile"><div class="mk">${esc(t.label)}</div>`+
+          `<div class="mv">${esc(fmtN(t.value))}${t.unit?esc(t.unit):""}</div><div class="ms">${esc(delta(t)||t.hint||"")}</div></div>`).join(""));
+        $("ns-metric").hidden=false; $("metric-tiles").hidden=false;
+      }
       // north-star metric — одна понятная цифра: идея → проверенный результат
-      const obs=d.metrics&&d.metrics.observations;
+      const obs=LM?null:(d.metrics&&d.metrics.observations);
       const agg=obs&&obs.aggregate;
+      if(!LM){
       $("metric-summary").textContent=agg?.median_intent_to_verified
         ? "Идея → проверенный результат · "+agg.median_intent_to_verified
         : "Наблюдения метрик недоступны";
@@ -1954,6 +1973,7 @@
           tile("Переделки · дефекты после релиза",(obs.guardrails||{}).label||"итог не проверен","guardrail · окно 7 дней",true));
         tiles.hidden=false;
       } else {setMarkup(tiles,"");tiles.hidden=true;}
+      }
 
       // Ждёт решения: владельцу и команде — из плана (human_decision, waiting_on_owner, open_questions).
       const dec=d.decisions;
