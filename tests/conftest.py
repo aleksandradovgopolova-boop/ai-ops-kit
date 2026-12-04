@@ -23,6 +23,9 @@ import pytest
 # test_validator_runtime_contract — он запускает каждый процессом из копии репозитория с
 # вычищенным PYTHONPATH.
 PKG_ROOT = Path(__file__).resolve().parents[1]
+# #1649: тесты обновляют дочку из рабочего дерева кита, а не с тега выпуска. Отказ проверяет
+# test_update_refuses_untagged, снимая эту переменную.
+os.environ.setdefault("AI_OPS_ALLOW_UNTAGGED", "1")
 VALIDATION_DIR = PKG_ROOT / "ai_ops_kit" / "validation"
 TESTS_DIR = PKG_ROOT / "tests"          # общие инструменты проб (`ambient.py`) импортируются по имени
 # session-ritual-validators-are-dead: session-модули в engops/ импортируют ai_ops_kit.shared,

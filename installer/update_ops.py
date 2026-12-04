@@ -18,6 +18,7 @@ test_child_lag_gate.py), а ленивый импорт сателлита та�
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -376,7 +377,43 @@ def _downgrade_refusal(allow_downgrade):
             "ничего не изменено. Укажите свежий кит (AI_OPS_HOME) или осознанно: --allow-downgrade")
 
 
-def cmd_update(force=False, smoke_checks=None, refresh_ci=False, in_place=False, allow_downgrade=False):
+def _git_line(repo, *args):
+    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def _untagged_refusal(allow_untagged):
+    """#1649: CI дочки проверяет её валидатором тега v<VERSION>. Код с другого коммита рассинхронизирует
+    их, и краснеет каждый следующий PR дочки. -> (текст отказа|None, предупреждение|None)."""
+    pkg = _ao().PKG
+    top = _git_line(pkg, "rev-parse", "--show-toplevel")
+    # Не git-клон (пакет выпуска) или кит лежит внутри чужого репозитория (.ai/managed дочки) —
+    # HEAD и теги были бы чужими, сверять не с чем.
+    if top is None or Path(top).resolve() != Path(pkg).resolve():
+        return None, None
+    head, target = _git_line(pkg, "rev-parse", "HEAD"), _core().pkg_version()
+    tag = _git_line(pkg, "rev-parse", "-q", "--verify", f"refs/tags/v{target}^{{commit}}")
+    if tag == head:
+        return None, None
+    where = f"тег v{target} указывает на другой коммит" if tag else f"тега v{target} нет"
+    risk = (f"CI дочки проверяет её валидатором v{target} — с кодом коммита {head[:7]} они могут "
+            "разойтись, и проверки дочки покраснеют")
+    if allow_untagged or _core().child_update_channel() == "edge" or os.environ.get("AI_OPS_ALLOW_UNTAGGED") == "1":
+        return None, f"⚠ Кит взят с коммита {head[:7]}, а не с выпуска: {where}. {risk}."
+    return (f"ОТКАЗ: кит в {pkg} стоит на коммите {head[:7]}, а не на выпуске: {where}. {risk}. "
+            f"Ничего не изменено. Обновитесь на выпуск (git -C {pkg} checkout v{target}) "
+            "или осознанно: --allow-untagged"), None
+
+
+def cmd_update(force=False, smoke_checks=None, refresh_ci=False, in_place=False, allow_downgrade=False,
+               allow_untagged=False):
+    refused, warning = _untagged_refusal(allow_untagged)
+    if refused:
+        print(refused, file=sys.stderr)
+        return 2
+    if warning:
+        print(warning, file=sys.stderr)
     refused = _downgrade_refusal(allow_downgrade)
     if refused:
         print(refused, file=sys.stderr)

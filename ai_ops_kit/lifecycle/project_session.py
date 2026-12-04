@@ -120,7 +120,10 @@ def configuration_problems(root, *, before_read=None, capture_legacy=False):
                     expected = old
             for event in EVENTS:
                 if expected not in groups.get(event, []):
-                    problems.append(f"{relative}: нет штатного {event}")
+                    other = MARKER in json.dumps(groups.get(event, []), ensure_ascii=False)
+                    problems.append(f"{relative}: {event} — хук изменён или от другой версии Кита (не совпадает "
+                                    "с командой этого выпуска; проверьте installed_version)" if other
+                                    else f"{relative}: нет штатного {event}")
         except (OSError, ValueError, AttributeError, TypeError):
             problems.append(f"{relative}: настройки не читаются")
     return problems

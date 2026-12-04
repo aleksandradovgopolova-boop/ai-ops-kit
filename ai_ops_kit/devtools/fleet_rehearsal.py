@@ -217,7 +217,8 @@ def _trial(kit, root, old, mode, witness):
             json.dump(expected, stream)
         checks = [[str(probe), target, str(witness), str(payload)]]
     with redirect_stdout(io.StringIO()):
-        rc = installer._update_ops().cmd_update(in_place=True, smoke_checks=checks)
+        # #1649: репетиция идёт ДО тега — кандидат в выпуск ещё не помечен, обход осознанный.
+        rc = installer._update_ops().cmd_update(in_place=True, smoke_checks=checks, allow_untagged=True)
     report = json.loads(report_path.read_bytes())
     _require((report.get("from_version"), report.get("to_version")) == (old, target), "update_report_version_mismatch")
     after = _snapshot(root, runtime_paths)

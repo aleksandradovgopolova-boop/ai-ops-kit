@@ -392,10 +392,10 @@ def test_historical_claude_command_exception_is_limited_to_capture_and_exact_ref
         doc["hooks"]["Stop"][0]["hooks"][0]["command"] += " && echo unexpected"
     settings.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     snapshot, plan = tmp_path / "snapshot.json", tmp_path / "plan.json"
-    with pytest.raises(ValueError, match="нет штатного"):
+    with pytest.raises(ValueError, match="нет штатного|хук изменён"):
         sessions.binding(project)
     if damage == "old-command":
-        with pytest.raises(ValueError, match="нет штатного Stop"):
+        with pytest.raises(ValueError, match="нет штатного Stop|Stop — хук изменён"):
             migration.capture(project, snapshot)
         assert not snapshot.exists()
         return
@@ -411,6 +411,6 @@ def test_historical_claude_command_exception_is_limited_to_capture_and_exact_ref
     if damage == "new-mode":
         settings.chmod((settings.stat().st_mode & 0o777) ^ 0o040)
     before = migration.protected_files(project)
-    with pytest.raises(ValueError, match="independent product/config change|нет штатного Stop"):
+    with pytest.raises(ValueError, match="independent product/config change|нет штатного Stop|Stop — хук изменён"):
         migration.preview(project, snapshot, captured["sha256"], plan)
     assert migration.protected_files(project) == before and not plan.exists()
