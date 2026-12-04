@@ -162,7 +162,7 @@ def _output_paths(root: str | Path, files: list | None, output_contract: str | N
     tracked = set()
     if (Path(root) / ".git").exists():
         result = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True,
-                                text=True, timeout=15, check=True)
+                                text=True, encoding="utf-8", errors="replace", timeout=15, check=True)
         tracked = set(result.stdout.split("\0"))
     return {p for p, _, _ in files if p not in tracked and _PYTEST_OUTPUT_PATH.fullmatch(p)}
 
@@ -185,7 +185,7 @@ def _semantic_inputs(inputs: dict | None, files: list | None, outputs: set[str])
 
 def load(path: str | Path) -> dict:
     try:
-        value = json.loads(Path(path).read_text())
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
         return value if isinstance(value, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -200,7 +200,8 @@ def state_root(root: str | Path) -> Path:
     root = Path(root).resolve()
     if (root / ".git").exists():
         result = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=root,
-                                capture_output=True, text=True, timeout=15, check=True)
+                                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                timeout=15, check=True)
         common = Path(result.stdout.strip())
         common = (common if common.is_absolute() else root / common).resolve()
         return common.parent.parent / ".ai-ops-kit-state" / digest(str(common))

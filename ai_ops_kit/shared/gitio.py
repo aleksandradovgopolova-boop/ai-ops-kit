@@ -134,7 +134,8 @@ def run(args: list[str], *, cwd: str | Path | None = None, timeout: int = GIT_TI
     (124, '', reason), а не блокировка."""
     try:
         r = subprocess.run(["git", *args], cwd=(str(cwd) if cwd is not None else None),
-                           capture_output=True, text=True, timeout=timeout, env=env)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
         return 124, "", f"git timeout {timeout}s: {' '.join(str(a) for a in args)[:120]}"
     return r.returncode, r.stdout.strip(), r.stderr.strip()
