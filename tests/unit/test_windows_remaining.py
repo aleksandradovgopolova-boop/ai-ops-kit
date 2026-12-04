@@ -9,6 +9,7 @@ import ast
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -167,3 +168,45 @@ def test_installer_subprocess_text_names_its_encoding():
             if isinstance(kw.get("text"), ast.Constant) and kw["text"].value is True and "encoding" not in kw:
                 offenders.append(f"{path.name}:{node.lineno}")
     assert not offenders, offenders
+
+
+HOOK_PATH = ("ai_ops_kit/shared", "ai_ops_kit/cli/project_session*.py", "ai_ops_kit/lifecycle/project_session*.py",
+             "ai_ops_kit/lifecycle/session*.py", "templates/runtime/team_hook.py")
+
+
+def _locale_text_io(path):
+    """Текстовый ввод-вывод, который на Windows молча берёт кодировку локали. -> [строка]."""
+    found = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if not isinstance(node, ast.Call):
+            continue
+        kw = {k.arg: k.value for k in node.keywords}
+        name = getattr(node.func, "attr", None) or getattr(node.func, "id", None)
+        named = "encoding" in kw or "errors" in kw
+        if isinstance(kw.get("text"), ast.Constant) and kw["text"].value is True and not named:
+            found.append(node.lineno)
+        elif name == "read_text" and not node.args and not named:
+            found.append(node.lineno)
+    return found
+
+
+def test_hook_path_text_io_names_its_encoding():
+    """Хуки сессии на русской Windows (cp1251, PYTHONUTF8=0) читают UTF-8 и вывод git (#1619, сценарий 1).
+
+    Полевой отчёт: «ошибка декодирования байта 0x98» внутри файлов спецификации и плана. Чтения в
+    cli/project_session* уже идут байтами (#1621); здесь — общий путь: git и квитанции происхождения.
+    """
+    offenders = []
+    for pattern in HOOK_PATH:
+        paths = sorted(KIT.glob(pattern)) if "*" in pattern or pattern.endswith(".py") else sorted((KIT / pattern).glob("*.py"))
+        for path in paths:
+            offenders += [f"{path.relative_to(KIT).as_posix()}:{line}" for line in _locale_text_io(path)]
+    assert not offenders, offenders
+
+
+def test_git_output_with_cyrillic_is_read_as_utf8(tmp_path, monkeypatch):
+    """Ветка с кириллицей: вывод git — UTF-8; чтение локалью давало мусор или UnicodeDecodeError."""
+    from ai_ops_kit.shared import gitio
+    subprocess.run(["git", "init", "-q", "-b", "ии-среда", str(tmp_path)], check=True)
+    rc, out, _err = gitio.run(["symbolic-ref", "--short", "HEAD"], cwd=tmp_path)
+    assert rc == 0 and out == "ии-среда", out
