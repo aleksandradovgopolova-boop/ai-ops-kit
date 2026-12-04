@@ -303,6 +303,97 @@ def capability_map(root: Path):
     }
 
 
+# Карта возможностей продукта: где искать (первый найденный файл) и как читать состояния строк.
+CAPABILITY_MAP_PATHS = ("docs/capability-map.md", "docs/architecture/CAPABILITY_MAP.md",
+                        "docs/CAPABILITY_MAP.md", "CAPABILITY_MAP.md")
+CAPABILITY_STATES = (("🟢", "live", "в проде"), ("🟡", "limited", "ограниченно"),
+                     ("⬜", "not_started", "не начато"), ("⛔", "forbidden", "запрещено намеренно"))
+
+
+def capability_map_path(root: Path):
+    return next((rel for rel in CAPABILITY_MAP_PATHS if local_source(root, rel).is_file()), None)
+
+
+def product_capabilities(root: Path):
+    """Возможности продукта из таблиц карты: строка с состоянием 🟢/🟡/⬜/⛔ — одна возможность.
+
+    Разделы — заголовки «## …». Без единой такой строки — None (карта в другом формате)."""
+    rel = capability_map_path(root)
+    if not rel:
+        return None
+    sections, current = [], None
+    for line in _read(root, rel).splitlines():
+        head = re.match(r"^##\s+(.+?)\s*$", line)
+        if head:
+            current = {"title": re.sub(r"^\d+[.)]?\s*", "", head.group(1)), "rows": []}
+            sections.append(current)
+            continue
+        if current is None or not line.startswith("|") or re.match(r"^\|\s*:?-", line):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        state = next((key for mark, key, _ in CAPABILITY_STATES if any(mark in c for c in cells[1:2] or cells)), None)
+        if not state or len(cells) < 2:
+            continue
+        name = re.sub(r"\*\*|`", "", cells[0]).strip()
+        proof = re.sub(r"\*\*|`", "", cells[-1]).strip() if len(cells) > 2 else ""
+        current["rows"].append({"name": name, "state": state, "proof": proof})
+    sections = [s for s in sections if s["rows"]]
+    if not sections:
+        return None
+    totals = {key: 0 for _, key, _ in CAPABILITY_STATES}
+    for sec in sections:
+        sec["counts"] = {key: sum(1 for r in sec["rows"] if r["state"] == key) for _, key, _ in CAPABILITY_STATES}
+        for key, n in sec["counts"].items():
+            totals[key] += n
+    return {"path": rel, "totals": totals, "labels": {key: label for _, key, label in CAPABILITY_STATES},
+            "sections": sections}
+
+
+PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
+
+
+def work_now(plan, goal_titles=None):
+    """Что сейчас в работе по плану: in_progress и заблокированные, по приоритету."""
+    gs = goal_titles or {}
+    rows = []
+    for w in (plan or {}).get("work", []) or []:
+        if w.get("status") not in ("in_progress", "blocked"):
+            continue
+        rows.append({"id": w.get("id"), "title": _russian_text(w.get("title")) or w.get("id"),
+                     "priority": w.get("priority"), "status": w.get("status"),
+                     "goal": gs.get(w.get("goal")),
+                     "blocked_by": _russian_text(w.get("human_decision")) if w.get("status") == "blocked" else None})
+    rows.sort(key=lambda r: (PRIORITY_ORDER.get(r["priority"], 9), r["status"] == "blocked"))
+    return rows
+
+
+def open_decisions(plan):
+    """Чего ждём от людей: владельцу и команде.
+
+    Источники: задачи `waiting_on_owner`; задачи в работе или заблокированные с
+    `human_decision`, а также любые незакрытые с явным `decision_by: owner|team`
+    (у задач в очереди `human_decision` — обычно заметка, а не вопрос); список
+    `open_questions` плана (`title`, `detail`, `to: owner|team`) — для вопросов без задачи."""
+    out = {"owner": [], "team": []}
+    for w in (plan or {}).get("work", []) or []:
+        if w.get("status") in ("done", "dropped"):
+            continue
+        if w.get("status") not in ("in_progress", "blocked", "waiting_on_owner") and not w.get("decision_by"):
+            continue
+        text = _russian_text(w.get("human_decision")) or (
+            _russian_text(w.get("waiting_on")) if w.get("status") == "waiting_on_owner" else None)
+        if not text:
+            continue
+        to = "team" if w.get("decision_by") == "team" else "owner"
+        out[to].append({"title": _russian_text(w.get("title")) or w.get("id"), "detail": text, "work": w.get("id")})
+    for q in (plan or {}).get("open_questions", []) or []:
+        if not isinstance(q, dict) or not _russian_text(q.get("title")):
+            continue
+        to = "team" if q.get("to") == "team" else "owner"
+        out[to].append({"title": _russian_text(q["title"]), "detail": _russian_text(q.get("detail")) or "", "work": None})
+    return out
+
+
 def discovery(root: Path):
     d = root / ".research"
     n = lambda sub, pat="*": len(list((d / sub).glob(pat))) if (d / sub).is_dir() else 0
@@ -536,6 +627,100 @@ def _github(root, slug, path, collection=None):
             raise ValueError("API collection incomplete")
         return values
     return data
+
+
+OK_CONCLUSIONS = {"success", "skipped", "neutral"}
+
+
+def _ago(iso, now=None):
+    try:
+        then = _dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    minutes = int(((now or _dt.datetime.now(_dt.timezone.utc)) - then).total_seconds() // 60)
+    if minutes < 60:
+        return f"{max(minutes, 1)} мин назад"
+    if minutes < 48 * 60:
+        return f"{minutes // 60} ч назад"
+    return f"{minutes // 1440} дн назад"
+
+
+def child_pulse(root: Path, github=None, head=None, behind=None):
+    """Пульс проекта из GitHub Actions: проверки текущего main и последняя выкатка.
+
+    Технологии — последние прогоны каждого workflow для HEAD main (push). Выкатка —
+    последний прогон `.github/workflows/deploy.yml` на main: успех, какой коммит и
+    насколько main ушёл вперёд. Нет данных — честное «unknown», а не зелёный."""
+    github = github or _github
+    unknown_tech = {"state": "unknown", "label": "результаты недоступны",
+                    "detail": "Не удалось прочитать проверки GitHub Actions для текущего main."}
+    out = {"tech": unknown_tech, "release": None, "deploy": None}
+    repo = repo_slug(root)
+    if not repo:
+        return out
+    slug = f"{repo['owner']}/{repo['name']}"
+    try:
+        head = head or subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True,
+                                      text=True, timeout=10, check=True).stdout.strip()
+        runs = github(root, slug, f"actions/runs?head_sha={head}&per_page=100", "workflow_runs")
+        latest = {}
+        for r in runs:
+            # Проверки самого коммита — прогоны по push; сигналы и выкатка (workflow_run) — не проверки.
+            if r.get("head_branch") != "main" or r.get("event") != "push":
+                continue
+            if r.get("path", "").endswith("/deploy.yml") or r.get("path", "").endswith("/product-console.yml"):
+                continue
+            key = r.get("path") or r.get("name")
+            if key not in latest or (r["id"], r.get("run_attempt", 1)) > (latest[key]["id"], latest[key].get("run_attempt", 1)):
+                latest[key] = r
+        latest = {k: r for k, r in latest.items() if not (r["status"] == "completed" and r["conclusion"] == "skipped")}
+        if latest:
+            failed = [r["name"] for r in latest.values() if r["status"] == "completed" and r["conclusion"] not in OK_CONCLUSIONS]
+            pending = [r["name"] for r in latest.values() if r["status"] != "completed"]
+            total = len(latest)
+            if failed:
+                state, label = "red", f"упало: {', '.join(sorted(failed)[:3])}"
+            elif pending:
+                state, label = "yellow", f"идут проверки · {total - len(pending)} из {total} готовы"
+            else:
+                state, label = "green", f"main зелёный · {total} из {total} проверок"
+            out["tech"] = {"state": state, "label": label,
+                           "detail": f"Проверки GitHub Actions для main {head[:8]}: прошло {total - len(failed) - len(pending)}, "
+                                     f"упало {len(failed)}, идёт {len(pending)}.",
+                           "sources": [{"name": r["name"], "url": r["html_url"], "attempt": r.get("run_attempt", 1)}
+                                       for r in sorted(latest.values(), key=lambda r: r["name"])]}
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        if not local_source(root, ".github/workflows/deploy.yml").is_file():
+            return out
+        runs = github(root, slug, "actions/workflows/deploy.yml/runs?branch=main&per_page=20", "workflow_runs")
+        done = [r for r in runs if r["status"] == "completed" and r["conclusion"] not in ("skipped", "cancelled")]
+        running = any(r["status"] != "completed" for r in runs)
+        if not done:
+            return out
+        last = max(done, key=lambda r: r["id"])
+        ok = [r for r in done if r["conclusion"] == "success"]
+        live = max(ok, key=lambda r: r["id"]) if ok else None
+        if behind is None and live:
+            behind = int(subprocess.run(["git", "rev-list", "--count", f"{live['head_sha']}..{head}"], cwd=root,
+                                        capture_output=True, text=True, timeout=10, check=True).stdout.strip() or 0)
+        when = _ago(last.get("updated_at") or last.get("created_at"))
+        if last["conclusion"] != "success":
+            state, label = "red", f"выкатка упала · {when}"
+        elif running:
+            state, label = "yellow", "идёт выкатка"
+        elif behind:
+            state, label = "yellow", f"на проде main без {behind} коммит(ов)"
+        else:
+            state, label = "green", f"на проде текущий main · {when}"
+        out["deploy"] = {"state": state, "label": label, "url": last["html_url"],
+                         "sha": (live or last)["head_sha"][:8], "behind": behind,
+                         "detail": f"Последняя выкатка: {last['conclusion']}, {when}. На проде {(live or {}).get('head_sha', '—')[:8]}"
+                                   + (f", main впереди на {behind}." if behind else ".")}
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        pass
+    return out
 
 
 def delivery_evidence(root: Path):
@@ -977,7 +1162,7 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
     g = goals(plan, road_text)
     waiting = waiting_on_owner(plan)
     obs = metric_observations(root)
-    delivery = None if standalone else delivery_evidence(root)
+    delivery = child_pulse(root) if standalone else delivery_evidence(root)
     field = field_readout(root)
     has_git = not standalone or (root / ".git").exists()
     repo = repo_slug(root) if has_git else None
@@ -985,7 +1170,14 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
     health["tech"] = ((delivery or {}).get("tech") or {}).get("state") or "unknown"
     if not standalone:
         psections = passport_snapshot(root, psections, delivery=delivery, observations=obs, field=field, plan=plan)
+    # Виджеты плана и карты — для пультов проектов; обзор самого кита держится в одном экране.
+    caps = product_capabilities(root) if standalone else None
     data = {
+        "product_capabilities": caps,
+        # Сводка использования из прода: сборщик её не знает, подставляет сервер проекта при показе.
+        "live_metrics": None,
+        "work_now": work_now(plan, g["titles"]) if standalone else None,
+        "decisions": open_decisions(plan) if standalone else None,
         "release_plan": release_plan,
         "upcoming_release_notes": upcoming_release_notes(root, release_plan, repo),
         "generated_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
@@ -1022,6 +1214,20 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
         "modals": build_modals(root, roadmap_data=road, goals_data=g,
                                waiting=waiting, capmap=capmap, obs=obs, standalone=standalone),
     }
+
+    if caps:
+        # Карта возможностей продукта найдена: ссылка и окно ведут на неё, а не на сводку реестров кита.
+        labels = caps["labels"]
+        for item in data["spine"]:
+            if item["key"] == "capability":
+                item.update(path=caps["path"], state="filled")
+        t = caps["totals"]
+        data["modals"]["capability"] = {
+            "title": "Карта возможностей", "path": caps["path"],
+            "lead": " · ".join(f"{labels[k]}: {n}" for k, n in t.items() if n),
+            "sections": [{"h": f"{sec['title']} · {sec['counts']['live']} из {len(sec['rows'])} в проде", "list": [
+                {"name": r["name"], "desc": labels[r["state"]] + (f" — {r['proof']}" if r["proof"] else "")}
+                for r in sec["rows"]]} for sec in caps["sections"]]}
 
     if standalone:
         data["standalone"] = True
@@ -1095,7 +1301,7 @@ def child_view(root: Path):
         raise ValueError("view.json: допустимы theme, blocks и sections")
     if view.get("theme", "default") not in ("default", "mint", "amber"):
         raise ValueError("view.json: неизвестная тема")
-    allowed = ("health", "metrics", "focus", "roadmap", "release", "artifacts")
+    allowed = ("health", "metrics", "decisions", "work", "capabilities", "focus", "roadmap", "release", "artifacts")
     blocks = view.get("blocks", list(allowed))
     if (not isinstance(blocks, list) or not blocks or any(b not in allowed for b in blocks)
             or len(set(blocks)) != len(blocks)):

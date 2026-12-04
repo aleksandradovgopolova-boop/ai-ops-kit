@@ -205,6 +205,28 @@
   .waiti{font-size:11.5px;color:var(--ink);line-height:1.35;padding:8px 10px;border-radius:9px;
     background:var(--need-soft);border:1px solid transparent;border-left:2px solid var(--need)}
   .issues{display:flex;flex-direction:column;gap:7px;overflow:auto;min-height:0}
+  /* виджеты плана и карты возможностей */
+  .card-decisions .wait{display:flex;flex-direction:column;gap:7px}
+  .waiti p{margin:3px 0 0;color:var(--muted);font-size:var(--type-caption);line-height:1.4}
+  .worklist{display:flex;flex-direction:column}
+  .workrow{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;padding:7px 2px;border-top:1px solid var(--line-2)}
+  .workrow:first-child{border-top:0;padding-top:0}
+  .workrow .pr{font-family:var(--font-meta);font-size:var(--type-caption);color:var(--muted);padding-top:1px}
+  .workrow .pr.P0{color:var(--error)} .workrow .pr.P1{color:var(--hold)}
+  .workrow .wt{font-size:var(--type-body);line-height:1.35}
+  .workrow .wg{display:block;font-size:var(--type-caption);color:var(--muted);margin-top:2px}
+  .workrow .wb{display:block;font-size:var(--type-caption);color:var(--hold);margin-top:2px}
+  .captot{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:10px;align-items:baseline}
+  .captot span{font-size:var(--type-detail);color:var(--muted)}
+  .captot b{font-family:var(--font-display);font-size:22px;margin-right:5px;color:var(--ink)}
+  .captot .live b{color:var(--ok)} .captot .limited b{color:var(--hold)}
+  .caplist{display:flex;flex-direction:column;gap:2px}
+  .caprow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 54px;gap:10px;align-items:center;width:100%;
+    padding:5px 6px;border:0;border-radius:8px;background:none;color:var(--ink);font:inherit;font-size:var(--type-detail);text-align:left;cursor:pointer}
+  .caprow:hover{background:var(--panel-2)}
+  .capbar{display:flex;height:7px;border-radius:4px;overflow:hidden;background:var(--zero-soft)}
+  .capbar i{display:block;height:100%} .capbar .l{background:var(--ok)} .capbar .m{background:var(--hold)}
+  .caprow .cn{font-family:var(--font-meta);font-size:var(--type-caption);color:var(--muted);text-align:right}
   .issue{border:1px solid var(--line-2);border-radius:10px;padding:8px 11px;background:var(--panel-2);
     display:flex;flex-direction:column;gap:4px}
   a.issue:hover{border-color:var(--accent)}
@@ -352,6 +374,8 @@
   .eyebrow{color:var(--muted);letter-spacing:.11em;margin-bottom:10px;flex-wrap:wrap}
   .eyebrow .n{font-family:var(--font-text);letter-spacing:0;text-transform:none;font-size:var(--type-section)}
   .more{padding:3px 6px;letter-spacing:0}
+  .card-work{grid-column:1}
+  .card-caps{grid-column:2}
   .card-health{grid-column:1}
   .metrics-panel{grid-column:2}
   .card-focus{grid-column:1}
@@ -437,7 +461,7 @@
   @media (max-width:1100px){
     .head{flex-wrap:wrap}
     .main{grid-template-columns:minmax(0,1fr)}
-    .wide,.card-health,.metrics-panel,.card-focus,.roadstrip{grid-column:auto}
+    .wide,.card-health,.metrics-panel,.card-focus,.roadstrip,.card-work,.card-caps{grid-column:auto}
     .mapstrip .spine{grid-template-columns:repeat(2,minmax(0,1fr))}
     .road{min-height:240px}
     .pgrid{grid-template-columns:1fr 1fr}
@@ -617,6 +641,31 @@
     <div class="northstar-metric" id="ns-metric"></div>
     <div class="metric-tiles" id="metric-tiles"></div>
     </div>
+  </section>
+
+  <section data-block="decisions" class="panel wide card-decisions" aria-label="Ждёт решения" hidden>
+    <div class="eyebrow"><span>Ждёт решения</span><span class="n" id="dec-n"></span></div>
+    <div class="tasks">
+      <div class="tasks-col">
+        <div class="tasks-h"><span>Владельцу</span><span class="n" id="dec-owner-n"></span></div>
+        <div class="wait" id="dec-owner"></div>
+      </div>
+      <div class="tasks-col">
+        <div class="tasks-h"><span>Команде</span><span class="n" id="dec-team-n"></span></div>
+        <div class="wait" id="dec-team"></div>
+      </div>
+    </div>
+  </section>
+
+  <section data-block="work" class="panel card-work" aria-label="Сейчас в работе" hidden>
+    <div class="eyebrow"><span>Сейчас в работе</span><span class="n" id="work-n"></span></div>
+    <div class="worklist" id="work-list"></div>
+  </section>
+
+  <section data-block="capabilities" class="panel card-caps" aria-label="Что продукт умеет" hidden>
+    <div class="eyebrow"><span>Что продукт умеет</span><button class="more" data-modal="capability">вся карта →</button></div>
+    <div class="captot" id="cap-total"></div>
+    <div class="caplist" id="cap-list"></div>
   </section>
 
   <section data-block="focus" class="panel card-focus focus" id="focus-block" aria-label="Текущий фокус" hidden>
@@ -1859,9 +1908,13 @@
       const release=evidence.release;
       const tipTech=tech.detail;
       const tipDelivery=release ? `Опубликован ${release.tag}, ${release.published_at.slice(0,10)}. Отклонение от плана и состояние production этим не измерены.` : "Не удалось прочитать опубликованные выпуски GitHub Releases.";
-      setMarkup($("health"),hcell("Ценность для пользователя",prodState,prodVal,tipProduct)+
+      // Пульт проекта: ценность — из сводки прода (подставляет сервер), выкатка — из deploy.yml.
+      const live=d.live_metrics, deploy=evidence.deploy;
+      const valueState=live?live.state:prodState, valueLabel=live?live.label:prodVal, tipValue=live?live.detail:tipProduct;
+      setMarkup($("health"),hcell("Ценность для пользователя",valueState,valueLabel,tipValue)+
         hcell("Технологии и качество",tech.state,tech.label,tipTech)+
-        hcell("Доставка и релизы",release?"early":"unknown",release?`${release.tag} выпущен`:"выпуск не проверен",tipDelivery,release?"published-release":null));
+        (deploy?hcell("Доставка и выкатка",deploy.state,deploy.label,deploy.detail)
+          :hcell("Доставка и релизы",release?"early":"unknown",release?`${release.tag} выпущен`:"выпуск не проверен",tipDelivery,release?"published-release":null)));
       const evidenceLink=(url,label)=>`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
       setMarkup($("health-evidence"),`<p>${esc(tipProduct)}</p><p>${esc(tipTech)}</p>`+
         (tech.sources||[]).map(s=>`<p>${evidenceLink(s.url,s.name+" · попытка "+s.attempt)}</p>`).join("")+
@@ -1881,9 +1934,24 @@
         tdm.hidden=false;
       } else {setMarkup(tdm,"");tdm.hidden=true;}
 
+      // Сводка использования из прода (пульт проекта): north star и плитки с прошлым периодом.
+      const LM=d.live_metrics;
+      const fmtN=v=>v==null?"—":(typeof v==="number"?v.toLocaleString("ru-RU"):String(v));
+      const delta=(m)=>{if(typeof m.value!=="number"||typeof m.previous!=="number")return "";
+        const diff=m.value-m.previous; if(!diff)return "как прошлый период";
+        return `${diff>0?"↑":"↓"} ${fmtN(Math.abs(Math.round(diff*10)/10))} к прошлому периоду`;};
+      if(LM){
+        $("metric-summary").textContent=`${LM.north_star.label} · ${fmtN(LM.north_star.value)}`;
+        setMarkup($("ns-metric"),`<div class="k"><span class="tag">North Star</span>${esc(LM.north_star.label)} · ${esc(LM.period)}</div>`+
+          `<div class="v">${esc(fmtN(LM.north_star.value))}<span class="u">${esc(delta(LM.north_star)||LM.north_star.hint||"")}</span></div>`);
+        setMarkup($("metric-tiles"),(LM.tiles||[]).map(t=>`<div class="mtile"><div class="mk">${esc(t.label)}</div>`+
+          `<div class="mv">${esc(fmtN(t.value))}${t.unit?esc(t.unit):""}</div><div class="ms">${esc(delta(t)||t.hint||"")}</div></div>`).join(""));
+        $("ns-metric").hidden=false; $("metric-tiles").hidden=false;
+      }
       // north-star metric — одна понятная цифра: идея → проверенный результат
-      const obs=d.metrics&&d.metrics.observations;
+      const obs=LM?null:(d.metrics&&d.metrics.observations);
       const agg=obs&&obs.aggregate;
+      if(!LM){
       $("metric-summary").textContent=agg?.median_intent_to_verified
         ? "Идея → проверенный результат · "+agg.median_intent_to_verified
         : "Наблюдения метрик недоступны";
@@ -1905,6 +1973,45 @@
           tile("Переделки · дефекты после релиза",(obs.guardrails||{}).label||"итог не проверен","guardrail · окно 7 дней",true));
         tiles.hidden=false;
       } else {setMarkup(tiles,"");tiles.hidden=true;}
+      }
+
+      // Ждёт решения: владельцу и команде — из плана (human_decision, waiting_on_owner, open_questions).
+      const dec=d.decisions;
+      if(dec && (dec.owner.length || dec.team.length)){
+        const card=x=>`<div class="waiti">${esc(x.title)}${x.detail?`<p>${esc(x.detail)}</p>`:""}</div>`;
+        const none=`<div class="nowi">не ждём</div>`;
+        $("dec-n").textContent=`${dec.owner.length} владельцу · ${dec.team.length} команде`;
+        $("dec-owner-n").textContent=dec.owner.length||"";
+        $("dec-team-n").textContent=dec.team.length||"";
+        setMarkup($("dec-owner"),dec.owner.map(card).join("")||none);
+        setMarkup($("dec-team"),dec.team.map(card).join("")||none);
+        document.querySelector(".card-decisions").hidden=false;
+      }
+      // Сейчас в работе: задачи плана in_progress и заблокированные.
+      const wn=d.work_now||[];
+      if(wn.length){
+        const blocked=wn.filter(x=>x.status==="blocked").length;
+        $("work-n").textContent=`${wn.length-blocked} в работе`+(blocked?` · ${blocked} заблокировано`:"");
+        setMarkup($("work-list"),wn.map(x=>`<div class="workrow"><span class="pr ${esc(x.priority||"")}">${esc(x.priority||"—")}</span>`+
+          `<div><div class="wt">${esc(x.title)}</div>`+(x.goal?`<span class="wg">${esc(x.goal)}</span>`:"")+
+          (x.status==="blocked"?`<span class="wb">заблокирована${x.blocked_by?": "+esc(x.blocked_by):""}</span>`:"")+`</div></div>`).join(""));
+        document.querySelector(".card-work").hidden=false;
+      }
+      // Что продукт умеет: итог карты возможностей и полоса по каждому разделу; клик — вся карта.
+      const caps=d.product_capabilities;
+      if(caps){
+        const t=caps.totals, L=caps.labels;
+        setMarkup($("cap-total"),["live","limited","not_started","forbidden"].filter(k=>t[k])
+          .map(k=>`<span class="${k}"><b>${t[k]}</b>${esc(L[k])}</span>`).join(""));
+        setMarkup($("cap-list"),caps.sections.map(sec=>{
+          const n=sec.rows.length, c=sec.counts;
+          const pl=Math.round(c.live/n*100), pm=Math.round(c.limited/n*100);
+          return `<button class="caprow" data-modal="capability"><span>${esc(sec.title)}</span>`+
+            `<span class="capbar"><i class="l" style="width:${pl}%"></i><i class="m" style="width:${pm}%"></i></span>`+
+            `<span class="cn">${c.live} из ${n}</span></button>`;
+        }).join(""));
+        document.querySelector(".card-caps").hidden=false;
+      }
 
       // Обзор показывает первый пункт каждого горизонта; остальные доступны в полном роадмапе.
       setMarkup($("road"),(d.roadmap||[]).map(h=>{
