@@ -335,7 +335,7 @@ def run(argv: Sequence[str], *, cwd: str | os.PathLike[str] | None = None,
         # Чужая команда печатает в кодировке своей консоли: читаем локалью, но непредставимый байт
         # не роняет поток чтения (stdout=None) — он заменяется (#1619, русская Windows, cp1251).
         return subprocess.run(list(argv), cwd=cwd, env=env, timeout=timeout,
-                              capture_output=True, text=text, **({"errors": "replace"} if text else {}))
+                              capture_output=True, text=text, errors="replace" if text else None)
     except FileNotFoundError:
         if cwd is not None and not os.path.isdir(cwd):
             raise                          # нет каталога, а не бинаря — это не «команда не найдена»
