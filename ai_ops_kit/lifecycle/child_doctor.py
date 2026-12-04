@@ -201,6 +201,12 @@ def assess(child_root) -> dict:
             checks.append({"check": "проектное подключение Claude/Codex", "ok": not problems,
                            "detail": "; ".join(problems) or "файлы целы; доверие runtime ещё не проверено"})
 
+    from ai_ops_kit.lifecycle import release_choice
+    auto = release_choice.decision(root)
+    checks.append({"check": "автовыпуск", "ok": True,
+                   "detail": {True: "включён", False: "выключен"}.get(
+                       auto, "не решено — спросите участника команды: ./ai-ops auto-release yes|no")})
+
     bad = [c for c in checks if c["ok"] is False]
     blockers = [c for c in bad if c["check"] in BLOCKING]
     unknown = [c for c in checks if c["ok"] is None]
