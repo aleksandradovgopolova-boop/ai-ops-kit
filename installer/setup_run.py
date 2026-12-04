@@ -171,7 +171,12 @@ def setup_cli(argv, setup):
     parser = argparse.ArgumentParser(prog='ai-ops setup')
     parser.add_argument('path')
     parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--minimal', action='store_true',
+                        help='минимальный профиль: правила и хуки без движка и CI-workflow (#1644)')
     parser.add_argument('--timeout-seconds', type=positive_timeout, default=DEFAULT_TIMEOUT,
                         help='общий бюджет подпроцессов установки (по умолчанию 150 секунд)')
     args = parser.parse_args(argv)
+    if args.minimal:
+        import os
+        os.environ["AI_OPS_INSTALL_PROFILE"] = "minimal"   # init читает его, пока конфига ещё нет
     return setup(args.path, apply=not args.dry_run, timeout=args.timeout_seconds)

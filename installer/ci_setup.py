@@ -111,6 +111,9 @@ def _applicable_ci_templates(root):
 
     Не-применимый условный workflow не попадает ни в состояние, ни в доставку — он для этой дочки
     не существует, а не «absent/opted-out»: гейтит не владелец, а сам кит по природе репозитория."""
+    import install_profile
+    if not install_profile.workflows_enabled(root):   # #1644: в минимальном — по выбору владельца
+        return []
     out = []
     for name in _core().CI_TEMPLATES:
         pred = _CONDITIONAL_CI.get(name)

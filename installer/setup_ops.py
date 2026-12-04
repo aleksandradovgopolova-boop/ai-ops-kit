@@ -174,6 +174,11 @@ def cmd_init(target_dir, *, profile=None):
         if profile is not None:
             from stack_profiles import configure_template
             text = configure_template(text, profile)
+        import install_profile
+        if install_profile.read(root) == "minimal":      # #1644: выбор профиля живёт в конфиге дочки
+            text = text.rstrip("\n") + "\n\n# Профиль установки (#1644): minimal — правила и хуки; full — всё.\n" \
+                "install_profile: minimal\n# CI-workflow кита в минимальном профиле — по выбору: true и ./ai-ops update.\n" \
+                "ci_workflows: false\n"
         cfg.write_text(text, encoding="utf-8", newline="\n")
         edit_hint = ("providers" if pname else "project.name и providers") if psrc else \
             ("providers и parent.source" if pname else "project.name, providers и parent.source")
@@ -223,10 +228,14 @@ def print_console_offer(root):
 def _run_managed_intent(root: Path, intent: str, *extra, run):
     """Запуск из доставленного слоя; stdout/stderr сразу сохраняются журналом установки."""
     import os
-    cli = root / ".ai" / "managed" / "ai_ops_kit" / "cli" / "ai_ops_cli.py"
+    managed = root / ".ai" / "managed"
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1")
-    env["PYTHONPATH"] = str(root / ".ai" / "managed") + os.pathsep + env.get("PYTHONPATH", "")
-    result = run.command(intent, [sys.executable, "-u", str(cli), intent, str(root), *extra], env=env)
+    env["PYTHONPATH"] = str(managed) + os.pathsep + env.get("PYTHONPATH", "")
+    if intent == "doctor":       # #1644: doctor дочки не нуждается в CLI движка (его нет в минимальном)
+        args = [str(managed / "ai_ops_kit" / "lifecycle" / "child_doctor.py"), str(root), *extra]
+    else:
+        args = [str(managed / "ai_ops_kit" / "cli" / "ai_ops_cli.py"), intent, str(root), *extra]
+    result = run.command(intent, [sys.executable, "-u", *args], env=env)
     return result.returncode, (result.stdout + result.stderr).strip()
 
 
@@ -484,6 +493,43 @@ def _setup_summary(root: Path, steps_done, steps_failed, first_hour=None):
         print(f"  • {r}")
 
 
+def _engine_steps(root, *, apply, run, done, failed):
+    """Шаги 3–5 полного профиля: стек, черновик, первый час. -> разобранный первый час или None."""
+    # 3) onboard — детект стека → .ai/repository-profile.yaml.
+    print("→ шаг 3/5: определяю стек (onboard)")
+    orc, oout = _run_managed_intent(root, "onboard", run=run)
+    if orc == 0:
+        done.append("стек репозитория определён (.ai/repository-profile.yaml)")
+    else:
+        failed.append(("определение стека (onboard)", oout))
+
+    # 4) bootstrap — черновики направления/плана ИЗ ФАКТОВ (реальный план не трогает).
+    print("→ шаг 4/5: черновик направления и плана (bootstrap)")
+    brc, bout = _run_managed_intent(root, "bootstrap", *(("--apply",) if apply else ()), run=run)
+    if brc == 0:
+        done.append("черновик направления и плана из фактов репозитория"
+                    + ("" if apply else " (показан, без записи — --dry-run)"))
+    else:
+        failed.append(("черновик направления/плана (bootstrap)", bout))
+
+    # 5) model --flow --apply --json — первый час ДО КОНЦА и СТРУКТУРНО. `--apply` безопасен: при
+    #    needs_answers/blocked_understanding first_hour возвращается ДО apply (гейт честности в
+    #    planning/first_hour.py — есть блокирующие вопросы или конфликты → ничего лишнего не пишется);
+    #    при ready он собирает направление/план и считает первую работу, и экран её называет. `--flow`
+    #    надмножество обычного `model` — форма вопросов пишется в любом случае. Шаг НЕ блокирует
+    #    установку: setup неинтерактивен, ответы всё равно за человеком.
+    print("→ шаг 5/5: первый час — что понял и что нужно (model --flow)")
+    mrc, mout = _run_managed_intent(root, "model", "--flow", "--apply", "--json", run=run)
+    first_hour = _parse_first_hour_json(mout)
+    if first_hour is None:
+        # Старый managed-слой без `--json`/`--apply`, argparse-ошибка или посторонний вывод — НЕ
+        # роняем setup: помечаем шаг и ведём себя как раньше (остаток «ответь на вопросы» по форме).
+        failed.append(("первый час (model --flow)", mout))
+    else:
+        done.extend(_first_hour_done_lines(first_hour))
+    return first_hour
+
+
 def _setup_steps(root, *, apply, run):
     """Единая установка вместо ручной цепочки init → doctor → onboard → bootstrap → model --flow.
 
@@ -537,38 +583,15 @@ def _setup_steps(root, *, apply, run):
         print("Установка неполна: дальнейшие шаги не запускались. Подробности в журнале.", flush=True)
         return 1
 
-    # 3) onboard — детект стека → .ai/repository-profile.yaml.
-    print("→ шаг 3/5: определяю стек (onboard)")
-    orc, oout = _run_managed_intent(root, "onboard", run=run)
-    if orc == 0:
-        done.append("стек репозитория определён (.ai/repository-profile.yaml)")
+    # #1644: минимальный профиль — правила и хуки без движка: стек, черновик и первый час — шаги
+    # движка, его в поставке нет. Установка честно говорит, что поставлено, и как включить полный.
+    import install_profile
+    if install_profile.read(root) == "minimal":
+        done.append("минимальный профиль: правила и хуки без движка и CI-workflow "
+                    "(полный — install_profile: full и ./ai-ops update)")
+        first_hour = None
     else:
-        failed.append(("определение стека (onboard)", oout))
-
-    # 4) bootstrap — черновики направления/плана ИЗ ФАКТОВ (реальный план не трогает).
-    print("→ шаг 4/5: черновик направления и плана (bootstrap)")
-    brc, bout = _run_managed_intent(root, "bootstrap", *(("--apply",) if apply else ()), run=run)
-    if brc == 0:
-        done.append("черновик направления и плана из фактов репозитория"
-                    + ("" if apply else " (показан, без записи — --dry-run)"))
-    else:
-        failed.append(("черновик направления/плана (bootstrap)", bout))
-
-    # 5) model --flow --apply --json — первый час ДО КОНЦА и СТРУКТУРНО. `--apply` безопасен: при
-    #    needs_answers/blocked_understanding first_hour возвращается ДО apply (гейт честности в
-    #    planning/first_hour.py — есть блокирующие вопросы или конфликты → ничего лишнего не пишется);
-    #    при ready он собирает направление/план и считает первую работу, и экран её называет. `--flow`
-    #    надмножество обычного `model` — форма вопросов пишется в любом случае. Шаг НЕ блокирует
-    #    установку: setup неинтерактивен, ответы всё равно за человеком.
-    print("→ шаг 5/5: первый час — что понял и что нужно (model --flow)")
-    mrc, mout = _run_managed_intent(root, "model", "--flow", "--apply", "--json", run=run)
-    first_hour = _parse_first_hour_json(mout)
-    if first_hour is None:
-        # Старый managed-слой без `--json`/`--apply`, argparse-ошибка или посторонний вывод — НЕ
-        # роняем setup: помечаем шаг и ведём себя как раньше (остаток «ответь на вопросы» по форме).
-        failed.append(("первый час (model --flow)", mout))
-    else:
-        done.extend(_first_hour_done_lines(first_hour))
+        first_hour = _engine_steps(root, apply=apply, run=run, done=done, failed=failed)
 
     # Финал автоматизируемого: setup фиксирует СВОИ служебные файлы (только пути установки).
     print("→ фиксирую служебные файлы кита (только пути установки, продуктовые — никогда)")
