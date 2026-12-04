@@ -229,7 +229,7 @@ def _run_managed_intent(root: Path, intent: str, *extra, run):
     """Запуск из доставленного слоя; stdout/stderr сразу сохраняются журналом установки."""
     import os
     managed = root / ".ai" / "managed"
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1")
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
     env["PYTHONPATH"] = str(managed) + os.pathsep + env.get("PYTHONPATH", "")
     if intent == "doctor":       # #1644: doctor дочки не нуждается в CLI движка (его нет в минимальном)
         args = [str(managed / "ai_ops_kit" / "lifecycle" / "child_doctor.py"), str(root), *extra]
@@ -313,7 +313,7 @@ def _commit_kit_files(root: Path, *, run=None):
         if run is not None:
             accepted = (0, 1) if args[0] == "diff" else (0,)
             return run.command("git-" + args[0], command, accepted=accepted)
-        return subprocess.run(command, capture_output=True, text=True)
+        return subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
     try:
         # git add считает даже отрицательный pathspec игнорируемого каталога ошибкой.
@@ -401,7 +401,7 @@ def _project_name(root: Path):
     Ничего подходящего -> None: заготовка остаётся, выдумывать имя нельзя."""
     def _git(*args):
         try:
-            r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
+            r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
                                timeout=10)
             return r.stdout.strip() if r.returncode == 0 else ""
         except (OSError, subprocess.TimeoutExpired):
@@ -555,7 +555,8 @@ def _setup_steps(root, *, apply, run):
     print("→ шаг 1/5: managed-зона (init)")
     import os
     result = run.command("init", [sys.executable, "-u", str(_ao().HERE), "init", str(root)],
-                         env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1"),
+                         env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1",
+                                  PYTHONIOENCODING="utf-8"),
                          accepted=(0, INIT_ALREADY_INSTALLED))
     print(result.stdout, end="", flush=True)
     if result.stderr:

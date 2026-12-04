@@ -230,7 +230,7 @@ def _deferred_update(inst, target, force=False, refresh_ci=False):
     # кит печатал команду, которая не работает. Ровно тот класс, что F-020/F-021: инструкция,
     # которую нельзя выполнить, хуже отсутствующей.
     _base = subprocess.run(["git", "-C", str(_ao().REPO_ROOT), "rev-parse", "--abbrev-ref", "HEAD"],
-                           capture_output=True, text=True).stdout.strip() or "HEAD"
+                           capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip() or "HEAD"
     if not _core()._is_git_worktree(_ao().REPO_ROOT):
         print(f"ОШИБКА: {_ao().REPO_ROOT} — не git-репозиторий, а `update_policy: pr` требует ветки и PR. "
               f"Либо инициализируйте git, либо поставьте `parent.update_policy: manual` осознанно.")
@@ -259,7 +259,7 @@ def _deferred_update(inst, target, force=False, refresh_ci=False):
     tmp = Path(tempfile.mkdtemp(prefix="ai-ops-update-"))
     wt = tmp / "wt"
     r = subprocess.run(["git", "-C", str(_ao().REPO_ROOT), "worktree", "add", "-q", "-b", branch, str(wt)],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         shutil.rmtree(tmp, ignore_errors=True)
         print(f"ОШИБКА: не удалось создать worktree для обновления: {r.stderr.strip()[:300]}")
@@ -283,7 +283,7 @@ def _deferred_update(inst, target, force=False, refresh_ci=False):
 
         subprocess.run(["git", "-C", str(wt), "add", "-A"], capture_output=True)
         staged = subprocess.run(["git", "-C", str(wt), "diff", "--cached", "--name-only"],
-                                capture_output=True, text=True).stdout.split()
+                                capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.split()
         if not staged:
             subprocess.run(["git", "-C", str(_ao().REPO_ROOT), "worktree", "remove", "--force", str(wt)],
                            capture_output=True)
@@ -299,7 +299,7 @@ def _deferred_update(inst, target, force=False, refresh_ci=False):
         c = subprocess.run(["git", "-C", str(wt),
                             "-c", "user.name=ai-ops-updater",
                             "-c", "user.email=ai-ops-updater@users.noreply.github.com",
-                            "commit", "-q", "-m", msg], capture_output=True, text=True)
+                            "commit", "-q", "-m", msg], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if c.returncode != 0:
             print(f"ОШИБКА: обновление применено в {branch}, но коммит не создан: "
                   f"{(c.stderr or c.stdout).strip()[:300]}. Ветка оставлена как есть.")
@@ -328,7 +328,7 @@ def _deferred_update(inst, target, force=False, refresh_ci=False):
         # и его родителя для последующей локальной сверки оператором.
         try:
             identity = subprocess.run(["git", "-C", str(wt), "rev-parse", "HEAD", "HEAD^@"],
-                                      capture_output=True, text=True, timeout=10, check=True)
+                                      capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=True)
         except (OSError, subprocess.SubprocessError):
             pass  # Созданная ветка сохраняется. Флот покажет unknown без точных SHA.
         else:

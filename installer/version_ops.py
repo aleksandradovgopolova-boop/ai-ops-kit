@@ -363,13 +363,13 @@ def tag_channels(repo_dir=None, limit=60):
     """
     root = str(repo_dir or _ao().PKG)
     r = subprocess.run(["git", "-C", root, "tag", "--sort=-v:refname"],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         return []
     out = []
     for tag in [t.strip() for t in r.stdout.splitlines() if t.strip()][:limit]:
         show = subprocess.run(["git", "-C", root, "show", f"{tag}:registry/release-claims.yaml"],
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
         if show.returncode != 0:
             continue
         try:

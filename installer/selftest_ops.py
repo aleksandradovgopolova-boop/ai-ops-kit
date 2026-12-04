@@ -141,7 +141,7 @@ def selftest():
         finally:
             _os.environ.pop("CODEX_HOME", None) if _old is None else _os.environ.update(CODEX_HOME=_old)
         r = subprocess.run([sys.executable, str(_ao().CI / "validate_ai_ops_child.py")],
-                           cwd=str(child), capture_output=True, text=True)
+                           cwd=str(child), capture_output=True, text=True, encoding="utf-8", errors="replace")
         expect("validate_ai_ops_child PASS на свежей установке", r.returncode == 0)
         if r.returncode != 0:
             print("  " + (r.stdout + r.stderr).strip()[-600:])

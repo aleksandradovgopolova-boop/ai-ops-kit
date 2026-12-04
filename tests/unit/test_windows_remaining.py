@@ -150,3 +150,20 @@ def test_provenance_omits_local_clone_path(tmp_path):
     assert str(KIT) not in data.decode("utf-8")
     assert doc["source"] and doc["source"] != str(KIT)
     assert b"\r\n" not in data
+
+
+def test_installer_subprocess_text_names_its_encoding():
+    """`text=True` без encoding= читает вывод кодировкой локали (#1642, найдено сквозным тестом).
+
+    На Windows с PYTHONUTF8=0 git печатает путь с кириллицей в UTF-8, чтение в cp1252 падает в
+    потоке чтения, stdout приходит None — и `init` обрывался AttributeError на имени проекта.
+    """
+    offenders = []
+    for path in sorted((KIT / "installer").glob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call):
+                continue
+            kw = {k.arg: k.value for k in node.keywords}
+            if isinstance(kw.get("text"), ast.Constant) and kw["text"].value is True and "encoding" not in kw:
+                offenders.append(f"{path.name}:{node.lineno}")
+    assert not offenders, offenders

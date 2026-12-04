@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import re
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -87,8 +88,11 @@ def _run_validator(root: Path, name: str, *args, target: str = None) -> dict:
         # где лежит `.checksums.json` (то есть `.ai/managed`), остальные — корень репозитория.
         # Первая редакция подавала всем корень, и на ИСПРАВНОЙ установке проверка целостности
         # краснела «нет .checksums.json» — ложный красный из собственной ошибки вызова.
+        # #1642: вывод валидатора — UTF-8 в обе стороны, независимо от кодировки локали и
+        # PYTHONIOENCODING человека (cp1251 у ребёнка и UTF-8 у родителя роняли doctor).
         r = subprocess.run([sys.executable, str(script), *args, target or str(root)],
-                           capture_output=True, text=True, timeout=120, cwd=str(root))
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=120, cwd=str(root), env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     except (OSError, subprocess.SubprocessError) as e:
         return {"check": name, "ok": None, "detail": f"не запустился ({type(e).__name__}: {e})"}
     tail = (r.stdout + r.stderr).strip().splitlines()
@@ -259,6 +263,11 @@ def check_update_source(root, installer) -> tuple[int, str]:
 
 
 def main(argv):
+    # #1642: ✓/✗ нет в cp1251 — вывод в канал на русской Windows ронял doctor UnicodeEncodeError.
+    # Кодировку не меняем (консоль человека её ждёт), непредставимый символ заменяется.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     if len(argv) == 4 and argv[1] == "--check-update-source":
         code, message = check_update_source(argv[2], argv[3])
         stream = sys.stderr

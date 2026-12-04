@@ -560,6 +560,12 @@ def _summary(lines: list) -> None:
 def main(argv: list) -> int:
     mode = argv[0] if argv else "hook"
     args = argv[1:]
+    if mode == "hook":
+        # #1642: клиент (Claude Code, Codex) читает ответ хука как UTF-8 — так же, как командный хук.
+        # На русской Windows вывод шёл в cp1251, и русский текст ответа доходил до агента битым.
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8", errors="backslashreplace")
 
     def opt(name):
         return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None

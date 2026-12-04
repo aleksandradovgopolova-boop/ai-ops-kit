@@ -463,7 +463,7 @@ def ensure_runtime_gitignore(root: Path = None):
         path.write_text(old + ("\n" if old and not old.endswith("\n") else "") + _SPEND_RULE + "\n",
                         encoding="utf-8", newline="\n")
     subprocess.run(["git", "-C", str(path.parents[2]), "rm", "--cached", "--quiet", "--ignore-unmatch", "--",
-                    ".ai/runtime/" + _SPEND_RULE], capture_output=True, text=True)
+                    ".ai/runtime/" + _SPEND_RULE], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return status
 
 
@@ -564,7 +564,7 @@ def _tracked_by_git(path: Path) -> bool:
     """Лежит ли файл под контролем git — тогда прежнее содержимое уже сохранено историей."""
     try:
         r = subprocess.run(["git", "-C", str(path.parent), "ls-files", "--error-unmatch",
-                            path.name], capture_output=True, text=True)
+                            path.name], capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError:
         return False
     return r.returncode == 0
@@ -578,7 +578,7 @@ def _is_git_worktree(root: Path):
     """Находится ли root внутри рабочего дерева git. False и когда git не установлен."""
     try:
         r = subprocess.run(["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError:
         return False
     return r.returncode == 0 and r.stdout.strip() == "true"
@@ -604,7 +604,7 @@ def _validate_pre_pr(argv):
             try:
                 result = subprocess.run(["git", "-C", str(_ao().REPO_ROOT), "rev-parse",
                                          "--verify", candidate + "^{commit}"],
-                                        capture_output=True, text=True)
+                                        capture_output=True, text=True, encoding="utf-8", errors="replace")
             except OSError:
                 break
             if result.returncode == 0:

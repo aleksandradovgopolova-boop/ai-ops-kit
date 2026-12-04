@@ -268,6 +268,11 @@ def hook(runtime, payload):
                 return {}
             if runtime == "claude-code" and "agent_id" in payload:
                 return {"systemMessage": notice + _claude_child_context(root, payload)}
+            # #1642: в сессии нет сохранённой задачи (только старт, ответ без постановки) —
+            # подтверждать нечего. Раньше ход останавливался сырой ошибкой «нет active.json».
+            # След работы без указателя по-прежнему отказ: load() поднимает ValueError.
+            if sessions.load(root, runtime, payload["session_id"], missing_ok=True) is None:
+                return {"systemMessage": notice + "AI Ops: в этой сессии нет сохранённой задачи — подтверждать нечего."}
             from ai_ops_kit.cli import project_session_completion as completion
             # Сверить уже завершённую проверку без worker, модели и нового turn.
             # Pending/неизвестный исход не восстанавливается предположением.

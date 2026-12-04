@@ -72,7 +72,7 @@ def parent_source():
     """URL parent-репозитория для parent.source ('git+<url>'), из git remote пакета.
     userinfo (креды) вырезается — секреты в конфиг не попадают. None, если remote недоступен."""
     r = subprocess.run(["git", "-C", str(_ao().PKG), "config", "--get", "remote.origin.url"],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     url = _core().public_git_url(r.stdout) if r.returncode == 0 else None
     return f"git+{url}" if url else None
 
