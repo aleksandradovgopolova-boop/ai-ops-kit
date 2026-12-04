@@ -386,10 +386,13 @@ def _git_line(repo, *args):
 def _untagged_refusal(allow_untagged):
     """#1649: CI дочки проверяет её валидатором тега v<VERSION>. Код с другого коммита рассинхронизирует
     их, и краснеет каждый следующий PR дочки. -> (текст отказа|None, предупреждение|None)."""
-    pkg, target = _ao().PKG, _core().pkg_version()
-    head = _git_line(pkg, "rev-parse", "HEAD")
-    if head is None:                                # не git-клон — пакет выпуска, сверять не с чем
+    pkg = _ao().PKG
+    top = _git_line(pkg, "rev-parse", "--show-toplevel")
+    # Не git-клон (пакет выпуска) или кит лежит внутри чужого репозитория (.ai/managed дочки) —
+    # HEAD и теги были бы чужими, сверять не с чем.
+    if top is None or Path(top).resolve() != Path(pkg).resolve():
         return None, None
+    head, target = _git_line(pkg, "rev-parse", "HEAD"), _core().pkg_version()
     tag = _git_line(pkg, "rev-parse", "-q", "--verify", f"refs/tags/v{target}^{{commit}}")
     if tag == head:
         return None, None

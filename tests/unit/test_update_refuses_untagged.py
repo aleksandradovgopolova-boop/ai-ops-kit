@@ -99,6 +99,25 @@ def test_update_without_any_tag_is_refused(tmp_path, released_kit):
     assert r.returncode == 2 and f"тега v{version} нет" in r.stderr, r.stderr
 
 
+def test_kit_nested_in_another_repository_is_not_judged_by_its_tags(tmp_path, released_kit, monkeypatch):
+    """Кит внутри чужого репозитория (managed-копия в дочке): HEAD и теги — чужие, отказывать по ним нельзя."""
+    host = tmp_path / "host"
+    host.mkdir()
+    _git(host, "init", "-q")
+    nested = host / "kit"
+    shutil.copytree(released_kit, nested, ignore=shutil.ignore_patterns(".git"))
+    _git(host, "add", "-A")
+    _git(host, "commit", "-q", "-m", "host", "--no-verify")
+    sys.path.insert(0, str(nested / "installer"))
+    try:
+        import update_ops
+        monkeypatch.setattr(update_ops, "_ao", lambda: type("AO", (), {"PKG": nested})())
+        assert update_ops._untagged_refusal(False) == (None, None)
+    finally:
+        sys.path.remove(str(nested / "installer"))
+        sys.modules.pop("update_ops", None)
+
+
 def test_validator_names_a_hook_from_another_kit_version(tmp_path):
     """«нет штатного SessionStart» при изменённой команде вводил в заблуждение: хук есть, но чужой версии."""
     other = {"hooks": [{"type": "command", "command": f"old-command # {project_session.MARKER}"}]}
