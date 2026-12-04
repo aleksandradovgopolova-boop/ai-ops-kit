@@ -186,6 +186,13 @@ try: print(str((yaml.safe_load(open(sys.argv[1], encoding='utf-8')) or {}).get('
 except Exception: print('full', end='')" "$here/.ai-ops.yaml" 2>/dev/null || printf full
 }
 
+# #1642: ✓/✗ нет в cp1251 — вывод в канал на русской Windows ронял команды UnicodeEncodeError.
+# Кодировку человека не меняем, только обработчик ошибок: непредставимый символ заменяется.
+case "${PYTHONIOENCODING:-}" in
+  *:*) ;;
+  *) export PYTHONIOENCODING="${PYTHONIOENCODING:-}:replace" ;;
+esac
+
 check_update_source() {
   PYTHONIOENCODING=utf-8 "$py" "$managed/ai_ops_kit/lifecycle/child_doctor.py" --check-update-source "$here" "$1"
 }

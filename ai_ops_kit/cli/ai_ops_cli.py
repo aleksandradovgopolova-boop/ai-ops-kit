@@ -548,11 +548,6 @@ def _parse_task_and_root(intent, rest):
 
 
 def main(argv):
-    # #1642: ✓/✗ нет в cp1251 — вывод CLI в канал на русской Windows падал UnicodeEncodeError.
-    # Кодировку консоли не трогаем; непредставимый символ заменяется, а не обрывает команду.
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(errors="replace")
     # #675: короткий список команд владельца; `help --all` показывает полный.
     _door = human_help.handle(argv, INTENTS, HUMAN_ACTIONS)
     if _door is not None:
