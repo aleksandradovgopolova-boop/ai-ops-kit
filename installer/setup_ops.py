@@ -82,6 +82,9 @@ def _with_init_lock(command):
     return run
 
 
+INIT_ALREADY_INSTALLED = 3
+
+
 @_with_init_lock
 def cmd_init(target_dir, *, profile=None):
     """Установка в новый child (для второго пилота)."""
@@ -98,10 +101,17 @@ def cmd_init(target_dir, *, profile=None):
               f"на точном SHA. Выполните `git init` (и первый коммит), затем повторите init.")
         return 2
     ai = root / ".ai"
-    if (ai / "managed").exists():
-        print(f"{ai} уже существует — используйте update."); return 1
+    # #1634: отметка «установка идёт» снимается только в конце. Осталась — прошлый init прерван, и
+    # повтор ДОВОДИТ установку, а не отвечает «уже установлено». Код 3 — «уже установлено»: 1 даёт
+    # и любое необработанное исключение Python, и setup путал сбой init с успехом.
+    marker = ai / "runtime" / "install-in-progress"
+    if (ai / "managed").exists() and not marker.is_file():
+        print(f"{ai} уже существует — используйте update."); return INIT_ALREADY_INSTALLED
+    if marker.is_file():
+        print("предыдущая установка прервана — довожу её.")
     for zone in ("managed", "project", "custom", "generated", "runtime"):
         (ai / zone).mkdir(parents=True, exist_ok=True)
+    marker.write_text("init начат; снимается в конце установки\n", encoding="utf-8", newline="\n")
     _core().ensure_zone_markers(root)
     for src, rel in _core().managed_set():
         dst = ai / "managed" / rel
@@ -195,6 +205,7 @@ def cmd_init(target_dir, *, profile=None):
     ob_dst = root / "AI-OPS-ONBOARDING.md"      # не затираем собственный ONBOARDING.md репо
     if ob_src.exists() and not ob_dst.exists():
         shutil.copy2(ob_src, ob_dst)
+    marker.unlink(missing_ok=True)
     print(f"установлено в {root} (версия {_core().pkg_version()}, {n} файлов). Закоммитьте и настройте CI.")
     print(_onboarding_summary(ob_dst if ob_dst.exists() else None))
     print_console_offer(root)
@@ -494,22 +505,23 @@ def _setup_steps(root, *, apply, run):
     """
     done, failed = [], []
 
-    # 1) init — идемпотентно: уже установлено (rc 1) не роняет setup, продолжаем.
+    # 1) init — идемпотентно: уже установлено (rc 3) не роняет setup, прерванная установка доводится.
     print("→ шаг 1/5: managed-зона (init)")
     import os
     result = run.command("init", [sys.executable, "-u", str(_ao().HERE), "init", str(root)],
                          env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1"),
-                         accepted=(0, 1))
+                         accepted=(0, INIT_ALREADY_INSTALLED))
     print(result.stdout, end="", flush=True)
     if result.stderr:
         print(result.stderr, end="", file=sys.stderr, flush=True)
     rc = result.returncode
-    if rc not in (0, 1):
-        # Предпроверки (не каталог/не git) отсеяны выше; rc 2 здесь — иной жёсткий отказ init.
-        print("\nУстановка прервана: подготовить managed-зону не удалось (см. сообщение выше).")
+    if rc not in (0, INIT_ALREADY_INSTALLED):
+        # #1634: любой иной код — сбой init (включая исключение Python, rc 1), а не «уже было».
+        print(f"\nУстановка НЕ завершена: init упал (код {rc}, см. сообщение выше). Следующий шаг: "
+              f"устраните причину и повторите `ai-ops setup {root}` — он доведёт установку.")
         return 2
-    done.append("managed-зона на месте" if rc == 1 else "managed-зона создана")
-    if rc == 1:
+    done.append("managed-зона на месте" if rc == INIT_ALREADY_INSTALLED else "managed-зона создана")
+    if rc == INIT_ALREADY_INSTALLED:
         print("· managed-зона уже была — обновляю состояние (setup можно перезапускать).")
 
     # 2) doctor — целостность установки ИЗНУТРИ репозитория (тот же интент, что `./ai-ops doctor`).
