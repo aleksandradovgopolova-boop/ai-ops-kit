@@ -15,11 +15,11 @@ if [ "${1:-}" = update ]; then
   for arg in "$@"; do
     case "$arg" in
       -h | --help)
-        echo "Использование: ./ai-ops update [--in-place] [--refresh-ci] [--force] [--allow-downgrade]"
+        echo "Использование: ./ai-ops update [--in-place] [--refresh-ci] [--force] [--allow-downgrade] [--allow-untagged]"
         echo "Обновить Кит согласно политике проекта. --in-place применяет изменения в рабочей копии."
         exit 0
         ;;
-      update | --in-place | --refresh-ci | --force | --allow-downgrade) ;;
+      update | --in-place | --refresh-ci | --force | --allow-downgrade | --allow-untagged) ;;
       *)
         # #1637: неизвестный флаг — отказ до клона кита и любых изменений, а не настоящее обновление.
         echo "ОТКАЗ: ./ai-ops update не знает $arg — ничего не изменено. Справка: ./ai-ops update --help" >&2

@@ -97,9 +97,10 @@ INSTALLED_BEFORE="$(python3 -c "import yaml;print(yaml.safe_load(open('.ai-ops.y
 PREV_MAJOR="${PREV_TAG#v}"
 PREV_MAJOR="${PREV_MAJOR%%.*}"
 CUR_MAJOR="${CURRENT%%.*}"
-UPDATE_FLAGS=(--in-place)
+# #1649: обновление идёт из рабочего дерева кита, а не с тега выпуска — осознанно.
+UPDATE_FLAGS=(--in-place --allow-untagged)
 if [ "${CUR_MAJOR}" -gt "${PREV_MAJOR}" ]; then
-  UPDATE_FLAGS=(--in-place --force)
+  UPDATE_FLAGS=(--in-place --force --allow-untagged)
   note "major-переход ${PREV_MAJOR}.x -> ${CUR_MAJOR}.x: обновление с --force (осознанный major)"
 fi
 python3 "$KIT/installer/ai_ops.py" update "${UPDATE_FLAGS[@]}" >"$WORK/update.log" 2>&1 \
