@@ -303,6 +303,97 @@ def capability_map(root: Path):
     }
 
 
+# Карта возможностей продукта: где искать (первый найденный файл) и как читать состояния строк.
+CAPABILITY_MAP_PATHS = ("docs/capability-map.md", "docs/architecture/CAPABILITY_MAP.md",
+                        "docs/CAPABILITY_MAP.md", "CAPABILITY_MAP.md")
+CAPABILITY_STATES = (("🟢", "live", "в проде"), ("🟡", "limited", "ограниченно"),
+                     ("⬜", "not_started", "не начато"), ("⛔", "forbidden", "запрещено намеренно"))
+
+
+def capability_map_path(root: Path):
+    return next((rel for rel in CAPABILITY_MAP_PATHS if local_source(root, rel).is_file()), None)
+
+
+def product_capabilities(root: Path):
+    """Возможности продукта из таблиц карты: строка с состоянием 🟢/🟡/⬜/⛔ — одна возможность.
+
+    Разделы — заголовки «## …». Без единой такой строки — None (карта в другом формате)."""
+    rel = capability_map_path(root)
+    if not rel:
+        return None
+    sections, current = [], None
+    for line in _read(root, rel).splitlines():
+        head = re.match(r"^##\s+(.+?)\s*$", line)
+        if head:
+            current = {"title": re.sub(r"^\d+[.)]?\s*", "", head.group(1)), "rows": []}
+            sections.append(current)
+            continue
+        if current is None or not line.startswith("|") or re.match(r"^\|\s*:?-", line):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        state = next((key for mark, key, _ in CAPABILITY_STATES if any(mark in c for c in cells[1:2] or cells)), None)
+        if not state or len(cells) < 2:
+            continue
+        name = re.sub(r"\*\*|`", "", cells[0]).strip()
+        proof = re.sub(r"\*\*|`", "", cells[-1]).strip() if len(cells) > 2 else ""
+        current["rows"].append({"name": name, "state": state, "proof": proof})
+    sections = [s for s in sections if s["rows"]]
+    if not sections:
+        return None
+    totals = {key: 0 for _, key, _ in CAPABILITY_STATES}
+    for sec in sections:
+        sec["counts"] = {key: sum(1 for r in sec["rows"] if r["state"] == key) for _, key, _ in CAPABILITY_STATES}
+        for key, n in sec["counts"].items():
+            totals[key] += n
+    return {"path": rel, "totals": totals, "labels": {key: label for _, key, label in CAPABILITY_STATES},
+            "sections": sections}
+
+
+PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
+
+
+def work_now(plan, goal_titles=None):
+    """Что сейчас в работе по плану: in_progress и заблокированные, по приоритету."""
+    gs = goal_titles or {}
+    rows = []
+    for w in (plan or {}).get("work", []) or []:
+        if w.get("status") not in ("in_progress", "blocked"):
+            continue
+        rows.append({"id": w.get("id"), "title": _russian_text(w.get("title")) or w.get("id"),
+                     "priority": w.get("priority"), "status": w.get("status"),
+                     "goal": gs.get(w.get("goal")),
+                     "blocked_by": _russian_text(w.get("human_decision")) if w.get("status") == "blocked" else None})
+    rows.sort(key=lambda r: (PRIORITY_ORDER.get(r["priority"], 9), r["status"] == "blocked"))
+    return rows
+
+
+def open_decisions(plan):
+    """Чего ждём от людей: владельцу и команде.
+
+    Источники: задачи `waiting_on_owner`; задачи в работе или заблокированные с
+    `human_decision`, а также любые незакрытые с явным `decision_by: owner|team`
+    (у задач в очереди `human_decision` — обычно заметка, а не вопрос); список
+    `open_questions` плана (`title`, `detail`, `to: owner|team`) — для вопросов без задачи."""
+    out = {"owner": [], "team": []}
+    for w in (plan or {}).get("work", []) or []:
+        if w.get("status") in ("done", "dropped"):
+            continue
+        if w.get("status") not in ("in_progress", "blocked", "waiting_on_owner") and not w.get("decision_by"):
+            continue
+        text = _russian_text(w.get("human_decision")) or (
+            _russian_text(w.get("waiting_on")) if w.get("status") == "waiting_on_owner" else None)
+        if not text:
+            continue
+        to = "team" if w.get("decision_by") == "team" else "owner"
+        out[to].append({"title": _russian_text(w.get("title")) or w.get("id"), "detail": text, "work": w.get("id")})
+    for q in (plan or {}).get("open_questions", []) or []:
+        if not isinstance(q, dict) or not _russian_text(q.get("title")):
+            continue
+        to = "team" if q.get("to") == "team" else "owner"
+        out[to].append({"title": _russian_text(q["title"]), "detail": _russian_text(q.get("detail")) or "", "work": None})
+    return out
+
+
 def discovery(root: Path):
     d = root / ".research"
     n = lambda sub, pat="*": len(list((d / sub).glob(pat))) if (d / sub).is_dir() else 0
@@ -985,7 +1076,12 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
     health["tech"] = ((delivery or {}).get("tech") or {}).get("state") or "unknown"
     if not standalone:
         psections = passport_snapshot(root, psections, delivery=delivery, observations=obs, field=field, plan=plan)
+    # Виджеты плана и карты — для пультов проектов; обзор самого кита держится в одном экране.
+    caps = product_capabilities(root) if standalone else None
     data = {
+        "product_capabilities": caps,
+        "work_now": work_now(plan, g["titles"]) if standalone else None,
+        "decisions": open_decisions(plan) if standalone else None,
         "release_plan": release_plan,
         "upcoming_release_notes": upcoming_release_notes(root, release_plan, repo),
         "generated_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
@@ -1022,6 +1118,20 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
         "modals": build_modals(root, roadmap_data=road, goals_data=g,
                                waiting=waiting, capmap=capmap, obs=obs, standalone=standalone),
     }
+
+    if caps:
+        # Карта возможностей продукта найдена: ссылка и окно ведут на неё, а не на сводку реестров кита.
+        labels = caps["labels"]
+        for item in data["spine"]:
+            if item["key"] == "capability":
+                item.update(path=caps["path"], state="filled")
+        t = caps["totals"]
+        data["modals"]["capability"] = {
+            "title": "Карта возможностей", "path": caps["path"],
+            "lead": " · ".join(f"{labels[k]}: {n}" for k, n in t.items() if n),
+            "sections": [{"h": f"{sec['title']} · {sec['counts']['live']} из {len(sec['rows'])} в проде", "list": [
+                {"name": r["name"], "desc": labels[r["state"]] + (f" — {r['proof']}" if r["proof"] else "")}
+                for r in sec["rows"]]} for sec in caps["sections"]]}
 
     if standalone:
         data["standalone"] = True
@@ -1095,7 +1205,7 @@ def child_view(root: Path):
         raise ValueError("view.json: допустимы theme, blocks и sections")
     if view.get("theme", "default") not in ("default", "mint", "amber"):
         raise ValueError("view.json: неизвестная тема")
-    allowed = ("health", "metrics", "focus", "roadmap", "release", "artifacts")
+    allowed = ("decisions", "work", "capabilities", "health", "metrics", "focus", "roadmap", "release", "artifacts")
     blocks = view.get("blocks", list(allowed))
     if (not isinstance(blocks, list) or not blocks or any(b not in allowed for b in blocks)
             or len(set(blocks)) != len(blocks)):
