@@ -665,13 +665,15 @@ def child_pulse(root: Path, github=None, head=None, behind=None):
         runs = github(root, slug, f"actions/runs?head_sha={head}&per_page=100", "workflow_runs")
         latest = {}
         for r in runs:
-            if r.get("head_branch") != "main" or r.get("event") not in ("push", "workflow_run", "schedule", "workflow_dispatch"):
+            # Проверки самого коммита — прогоны по push; сигналы и выкатка (workflow_run) — не проверки.
+            if r.get("head_branch") != "main" or r.get("event") != "push":
                 continue
             if r.get("path", "").endswith("/deploy.yml") or r.get("path", "").endswith("/product-console.yml"):
                 continue
             key = r.get("path") or r.get("name")
             if key not in latest or (r["id"], r.get("run_attempt", 1)) > (latest[key]["id"], latest[key].get("run_attempt", 1)):
                 latest[key] = r
+        latest = {k: r for k, r in latest.items() if not (r["status"] == "completed" and r["conclusion"] == "skipped")}
         if latest:
             failed = [r["name"] for r in latest.values() if r["status"] == "completed" and r["conclusion"] not in OK_CONCLUSIONS]
             pending = [r["name"] for r in latest.values() if r["status"] != "completed"]
