@@ -72,16 +72,22 @@ def commit_kit_files(root: Path, *, before=None, after_init=None, version="", ru
     files = scope(before, after_init, now)
     if not files:
         return False, "файлы кита уже зафиксированы"
-    specs = [":(literal)" + p for p in files]
+    # Сотни путей не помещаются в командную строку Windows (WinError 206) — список идёт файлом.
+    listing = Path(root) / _SETUP_LOGS / "commit-paths.nul"
     try:
-        add = _git(root, "add", "-A", "--", *specs, run=run)
+        listing.parent.mkdir(parents=True, exist_ok=True)
+        listing.write_bytes(b"".join((":(literal)" + p).encode("utf-8") + b"\0" for p in files))
+        spec = ("--pathspec-from-file=" + str(listing), "--pathspec-file-nul")
+        add = _git(root, "add", "-A", *spec, run=run)
         if add.returncode != 0:
             return False, f"ошибка git add: {(add.stderr or add.stdout).strip()[:200]}"
-        commit = _git(root, "commit", "-m", f"chore: install AI Ops Kit {version}", "--", *specs, run=run)
+        commit = _git(root, "commit", "-m", f"chore: install AI Ops Kit {version}", *spec, run=run)
         if commit.returncode != 0:
             return False, f"ошибка git commit: {(commit.stderr or commit.stdout).strip()[:200]}"
     except OSError as e:
         return False, f"ошибка git: {e}"
+    finally:
+        listing.unlink(missing_ok=True)
     return True, f"коммит «chore: install AI Ops Kit {version}» ({len(files)} файлов)"
 
 
