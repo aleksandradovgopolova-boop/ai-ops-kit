@@ -229,7 +229,7 @@ def _run_managed_intent(root: Path, intent: str, *extra, run):
     """Запуск из доставленного слоя; stdout/stderr сразу сохраняются журналом установки."""
     import os
     managed = root / ".ai" / "managed"
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1")
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
     env["PYTHONPATH"] = str(managed) + os.pathsep + env.get("PYTHONPATH", "")
     if intent == "doctor":       # #1644: doctor дочки не нуждается в CLI движка (его нет в минимальном)
         args = [str(managed / "ai_ops_kit" / "lifecycle" / "child_doctor.py"), str(root), *extra]
@@ -555,7 +555,8 @@ def _setup_steps(root, *, apply, run):
     print("→ шаг 1/5: managed-зона (init)")
     import os
     result = run.command("init", [sys.executable, "-u", str(_ao().HERE), "init", str(root)],
-                         env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1"),
+                         env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1",
+                                  PYTHONIOENCODING="utf-8"),
                          accepted=(0, INIT_ALREADY_INSTALLED))
     print(result.stdout, end="", flush=True)
     if result.stderr:

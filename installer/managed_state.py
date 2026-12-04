@@ -592,7 +592,8 @@ def widen_allowed_range(version):
 
 def run_validators(names):
     # Дочку проверяет её же managed: при update_policy: pr PYTHONPATH от ./ai-ops указывает на СТАРЫЙ.
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(_ao().MANAGED), os.environ.get("PYTHONPATH", "")]))
+    env = dict(os.environ, PYTHONIOENCODING="utf-8",
+               PYTHONPATH=os.pathsep.join([str(_ao().MANAGED), os.environ.get("PYTHONPATH", "")]))
     results = []
     for n in names:
         cmd = [sys.executable, str(_ao().CI / n[0])] + n[1:]

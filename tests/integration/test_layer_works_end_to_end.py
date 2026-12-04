@@ -11,7 +11,7 @@
 Любой исход, кроме «слой работает», — красный тест: правила и контекст доставлены, задача
 сохранена, гейт завершения срабатывает на невыполненной задаче и НЕ останавливает ход там, где
 подтверждать нечего (первая же сборка теста поймала: Stop без задачи падал сырой ошибкой active.json).
-На Windows та же проверка идёт в обязательной джобе `windows-team-hook` с cp1251.
+Вывод — в кодировке cp1251 на всех ОС; на Windows тест идёт и в обязательной джобе `windows-team-hook`.
 """
 from __future__ import annotations
 
@@ -29,7 +29,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.slow]
 
 KIT = Path(__file__).resolve().parents[2]
 INSTALLER = KIT / "installer" / "ai_ops.py"
-ENCODING_ENV = ({"PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1251"} if sys.platform == "win32" else {})
+# Кодировка русской Windows — на всех ОС: так Linux-CI ловит то же, что Windows-джоба (#1642).
+ENCODING_ENV = {"PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1251"}
 
 
 def _env(root, home):
@@ -62,7 +63,10 @@ def project(tmp_path_factory):
     subprocess.run(["git", "commit", "-qm", "init"], cwd=root, check=True, capture_output=True)
 
     setup = _run([sys.executable, str(INSTALLER), "setup", "."], root, env)
-    assert setup.returncode == 0 and "Итог установки: завершена" in _text(setup), _text(setup)[-2000:]
+    if setup.returncode != 0 or "Итог установки: завершена" not in _text(setup):
+        journal = "\n".join(p.read_text(encoding="utf-8", errors="replace")[-4000:]
+                            for p in (root / ".ai/runtime/setup").glob("*/events.jsonl"))
+        pytest.fail("setup не завершён:\n" + _text(setup)[-1500:] + "\nжурнал:\n" + journal)
 
     cfg = root / ".ai-ops.yaml"
     data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
