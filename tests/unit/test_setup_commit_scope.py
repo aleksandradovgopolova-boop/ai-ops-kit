@@ -6,9 +6,9 @@
 """
 from __future__ import annotations
 
+import importlib.util
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -66,8 +66,9 @@ def test_everything_the_installer_wrote_is_in_the_commit(installed):
 
 
 def test_scope_excludes_paths_dirty_before_install():
-    sys.path.insert(0, str(KIT / "installer"))
-    import setup_commit
+    spec = importlib.util.spec_from_file_location("setup_commit_under_test", KIT / "installer" / "setup_commit.py")
+    setup_commit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(setup_commit)
     before = {"src/a.py", ".ai/project/mine.md"}
     after_init = before | {".claude/settings.json", "AGENTS.md"}
     now = after_init | {".ai/project/draft.md", "planning/plan.md"}
