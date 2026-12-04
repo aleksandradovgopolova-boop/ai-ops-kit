@@ -2,6 +2,8 @@
 from pathlib import Path
 import subprocess
 
+import sys
+
 import pytest
 
 from ai_ops_kit.devtools import commit_hook
@@ -26,6 +28,7 @@ def stage(root, name):
     return path
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-сценарий: перевод строки в имени файла Windows запрещает")
 def test_real_index_preserves_spaces_newlines_and_option_names(index, capsys):
     names = ["a space.py", "a\nnewline.py", "--message"]
     for name in names:

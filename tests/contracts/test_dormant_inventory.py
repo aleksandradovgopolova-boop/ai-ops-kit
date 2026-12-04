@@ -64,6 +64,9 @@ ALLOWLIST_PREFIXES: tuple[str, ...] = (
 # Дочка запускает их по имени файла (`python3 .ai/managed/ai_ops_kit/…`), а не импортирует —
 # поэтому нулевой импорт для них ожидаем и легитимен. Каждый — с точной ссылкой на команду.
 ALLOWLIST_MODULES: dict[str, str] = {
+    f"{PKG}.devtools.windows_quarantine":
+        "tests/conftest.py пропускает тесты из карантина Windows (#1641); импортер — корневой "
+        "conftest pytest, то есть рабочий путь обязательной джобы, а не тест",
     f"{PKG}.intelligence.nightly_review":
         "commands/maintenance/night-review.md зовёт процессом; Robin запускает по расписанию. "
         "С P1 №8/№9 ТАКЖЕ импортируется cli/ai_ops_cli для `review all` (обзор продукта по "

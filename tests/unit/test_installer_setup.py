@@ -356,7 +356,7 @@ def test_setup_journals_real_steps_and_excludes_logs_from_commit(child):
     completed = [row["step"] for row in rows if row["event"] == "step_finished"]
     assert completed[:7] == ["preflight", "source", "init", "doctor", "onboard", "bootstrap", "model"]
     assert rows[-1]["status"] == "completed"
-    assert journals[0].as_posix() in result.stdout
+    assert journals[0].as_posix() in result.stdout or str(journals[0]) in result.stdout   # путь в родном виде ОС
     tracked = _git(child, "ls-files", ".ai/runtime/setup").stdout
     assert tracked == ""
     assert _git(child, "check-ignore", str(journals[0])).returncode == 0

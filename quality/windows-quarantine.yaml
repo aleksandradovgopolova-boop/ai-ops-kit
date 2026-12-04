@@ -1,0 +1,118 @@
+# quality/windows-quarantine.yaml — карантин нестабильных тестов на Windows (#1641).
+#
+# Джоба `windows-team-hook` обязательна для merge. Тест, который на Windows нестабилен, не делает
+# необязательной всю платформу: он записывается сюда с причиной, задачей и СРОКОМ. На Windows такой
+# тест пропускается с названной причиной; после срока tests/unit/test_windows_quarantine.py красный —
+# тест нужно починить или осознанно продлить срок с новой причиной. Срок — не дальше 30 дней.
+#
+# Формат элемента:
+#   - test: tests/unit/test_x.py::test_name
+#     reason: что именно нестабильно
+#     issue: 1641
+#     until: 2026-12-31
+schema_version: 1
+tests:
+  - test: tests/unit/test_installer_entrypoint.py::test_child_gets_a_runnable_entry_point
+    reason: тест исполняет ./ai-ops напрямую (WinError 193); на Windows обёртку запускают через sh — тест нужно перевести
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_installer_entrypoint.py::test_entry_point_honours_explicit_interpreter
+    reason: тест исполняет ./ai-ops напрямую (WinError 193); на Windows обёртку запускают через sh — тест нужно перевести
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_installer_entrypoint.py::test_entry_point_without_usable_python_says_what_to_do
+    reason: тест исполняет ./ai-ops напрямую (WinError 193); на Windows обёртку запускают через sh — тест нужно перевести
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_ci_fails_on_violations
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_ci_passes_when_the_lint_command_passes
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_ci_refuses_format_command_that_rewrites
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_clean_file_exits_0_silently
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_cli_entry_reads_stdin_like_claude_code
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_codex_batch_deadline_reports_unchecked_tail
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_codex_patch_checks_every_existing_destination
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_codex_patch_checks_the_changed_file
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_config_without_the_key_keeps_the_hook_on
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_dash_named_file_reaches_the_linter_as_a_path[biome]
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_dash_named_file_reaches_the_linter_as_a_path[eslint]
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_dash_named_file_reaches_the_linter_as_a_path[flake8]
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_dash_named_file_reaches_the_linter_as_a_path[ruff]
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_failed_batch_does_not_hide_an_individual_violation
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_linter_crash_is_not_a_violation_and_not_a_pass
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_linter_sees_only_the_edited_file
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_long_output_is_capped
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_node_eslint_runs_on_the_file_via_local_bin
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_patch_batches_compatible_files_without_hiding_bad_first_target
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_patch_deduplicates_go_package_targets
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_patch_keeps_monorepo_linters_and_working_directories_separate
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_patch_preserves_dash_and_space_targets
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31
+  - test: tests/unit/test_lint_hook.py::test_violation_exits_2_with_linter_message
+    reason: фикстура линтера — sh-скрипт с shebang, на Windows не исполняется и не находится в PATH; нужен .cmd/py-шим
+    issue: 1641
+    until: 2026-12-31

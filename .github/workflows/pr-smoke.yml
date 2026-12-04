@@ -111,9 +111,12 @@ jobs:
       - name: "размер PR: одна работа = один малый PR (advisory)"
         run: python3 ai_ops_kit/validation/validate_pr_size.py --base origin/main
 
+  # #1641 (ревью 4.15.0, R18): полевые сбои #1615 и #1619 — на Windows, поэтому эта джоба —
+  # ОБЯЗАТЕЛЬНАЯ проверка merge (quality/required-contexts.yaml). Нестабильный тест не делает
+  # платформу необязательной: он уходит в карантин со сроком (quality/windows-quarantine.yaml).
   windows-team-hook:
     runs-on: windows-latest
-    timeout-minutes: 6
+    timeout-minutes: 25
     env:
       PYTHONUTF8: "1"
     steps:
@@ -128,6 +131,17 @@ jobs:
           tests/unit/test_gitio.py::test_raw_windows_timeout_releases_descendant_file
           tests/unit/test_windows_session_storage.py
           tests/unit/test_process_group.py
+      - name: "Установщик, хуки и сессии на Windows"
+        run: >-
+          python -m pytest -q -p no:cacheprovider
+          tests/unit/test_installer_setup.py
+          tests/unit/test_installer_entrypoint.py
+          tests/unit/test_installer_commands.py
+          tests/unit/test_lint_hook.py
+          tests/unit/test_commit_hook.py
+          tests/unit/test_session_guardrails.py
+          tests/unit/test_project_session_hook_bounds.py
+          tests/unit/test_windows_quarantine.py
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: {python-version: '3.13'}
       - run: python -m pip install "pyyaml==6.*" "pytest==9.*" "hypothesis==6.*"
