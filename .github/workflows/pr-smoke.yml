@@ -153,3 +153,9 @@ jobs:
           tests/unit/test_team_hook_windows.py::test_recover_preparation_reads_utf8_controller_artifacts_on_cp1251
           tests/unit/test_project_session_review_wait.py
           tests/unit/test_windows_remaining.py
+      # #1642: слой целиком у пользователя — setup -> doctor -> хуки дословно из настроек клиента,
+      # путь с кириллицей и пробелами, cp1251 (тест сам выставляет кодировку на Windows).
+      - name: "Слой работает: установка, doctor и хуки как у клиента"
+        env:
+          PYTHONUTF8: "0"
+        run: python -m pytest -q -p no:cacheprovider tests/integration/test_layer_works_end_to_end.py
