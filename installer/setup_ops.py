@@ -313,7 +313,7 @@ def _commit_kit_files(root: Path, *, run=None):
         if run is not None:
             accepted = (0, 1) if args[0] == "diff" else (0,)
             return run.command("git-" + args[0], command, accepted=accepted)
-        return subprocess.run(command, capture_output=True, text=True)
+        return subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
     try:
         # git add считает даже отрицательный pathspec игнорируемого каталога ошибкой.
@@ -401,7 +401,7 @@ def _project_name(root: Path):
     Ничего подходящего -> None: заготовка остаётся, выдумывать имя нельзя."""
     def _git(*args):
         try:
-            r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
+            r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
                                timeout=10)
             return r.stdout.strip() if r.returncode == 0 else ""
         except (OSError, subprocess.TimeoutExpired):

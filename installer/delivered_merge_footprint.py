@@ -140,7 +140,7 @@ def step_verdict(base_bytes: int, merged_bytes: int, step: int, justified: bool)
 def delivered_bytes_of(root, ref: str, managed_rels) -> int:
     """Доставляемый объём дерева `ref` (тот же расчёт, что у итога слияния)."""
     tree = subprocess.run(["git", "-C", str(root), "rev-parse", f"{ref}^{{tree}}"], capture_output=True,
-                          text=True, timeout=30, check=True).stdout.strip()
+                          text=True, encoding="utf-8", errors="replace", timeout=30, check=True).stdout.strip()
     entries = _project_entries(root, tree, merge_preview.merge_preview_entries(root, tree), managed_rels)
     return dfw.delivered_merge_footprint(entries, managed_rels)["delivered_bytes"]
 
@@ -156,7 +156,7 @@ def new_step_records(head_doc: dict, base_doc: dict) -> list[dict]:
 def _base_budget(root, base_ref: str) -> dict:
     import yaml
     shown = subprocess.run(["git", "-C", str(root), "show", f"{base_ref}:quality/delivery-budget.yaml"],
-                           capture_output=True, text=True, timeout=30)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     return (yaml.safe_load(shown.stdout) or {}) if shown.returncode == 0 else {}
 
 

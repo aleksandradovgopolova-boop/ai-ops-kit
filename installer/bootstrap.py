@@ -73,7 +73,7 @@ def dependency_ready(python, minimum):
              "v=m.version('pyyaml').split('.'); "
              "assert tuple(map(int,v[:3])) >= tuple(map(int,__import__('sys').argv[1].split('.'))) ")
     result = subprocess.run([str(python), "-I", "-c", probe, minimum],
-                            capture_output=True, text=True, timeout=15)
+                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
     return result.returncode == 0
 
 
@@ -98,7 +98,7 @@ def prepare_environment(source, *, wheelhouse=None, language="ru"):
              "import sys,pathlib; assert sys.prefix != sys.base_prefix; "
              "assert pathlib.Path(sys.prefix).resolve()==pathlib.Path(sys.argv[1]).resolve(); "
              "assert not any(p in sys.path for p in __import__('site').getsitepackages([sys.base_prefix]))",
-             str(directory)], capture_output=True, text=True)
+             str(directory)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if not dependency_ready(python, minimum):
         say("install", language, wheelhouse if wheelhouse is not None else "PyPI")
         argv = [str(python), "-I", "-m", "pip", "--isolated", "install",
@@ -123,7 +123,7 @@ def main(argv=None):
     try:
         if sys.version_info < (3, 12) or sys.platform not in ("darwin", "linux"):
             raise RuntimeError("Requires Python 3.12+ on macOS/Linux / Нужен Python 3.12+ на macOS/Linux")
-        command(["git", "--version"], capture_output=True, text=True)
+        command(["git", "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if args.demo:
             entry = SOURCE / "examples/first-session/demo.py"
             if not entry.is_file():
@@ -134,10 +134,10 @@ def main(argv=None):
             if not project.is_dir():
                 raise RuntimeError("Project directory missing / Нет каталога проекта")
             inside = command(["git", "-C", str(project), "rev-parse", "--is-inside-work-tree"],
-                             capture_output=True, text=True)
+                             capture_output=True, text=True, encoding="utf-8", errors="replace")
             if inside.stdout.strip() != "true":
                 raise RuntimeError("Target is not a Git worktree / Проект не является рабочей копией Git")
-            command(["git", "-C", str(project), "rev-parse", "--verify", "HEAD"], capture_output=True, text=True)
+            command(["git", "-C", str(project), "rev-parse", "--verify", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace")
             entry, extra = SOURCE / "installer/ai_ops.py", ["setup", str(project)]
         if args.wheelhouse is not None and not args.wheelhouse.is_dir():
             raise RuntimeError("Wheel cache directory missing / Нет каталога кеша wheel")

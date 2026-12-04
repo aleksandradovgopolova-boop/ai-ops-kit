@@ -130,12 +130,12 @@ def _release_ref(version):
     pkg = Path(_ao().PKG).resolve()
     try:
         top = subprocess.run(["git", "-C", str(pkg), "rev-parse", "--show-toplevel"],
-                             capture_output=True, text=True, timeout=30)
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         if top.returncode != 0 or Path(top.stdout.strip()).resolve() != pkg:
             return None                             # PKG — не корень клона кита (напр. чужой репозиторий)
         tag = f"v{version}"
         ok = subprocess.run(["git", "-C", str(pkg), "rev-parse", "--verify", "-q", f"{tag}^{{tree}}"],
-                            capture_output=True, text=True, timeout=30)
+                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     except (OSError, subprocess.SubprocessError):
         return None
     return tag if ok.returncode == 0 else None
@@ -343,7 +343,7 @@ def source_identity(pkg_root=None) -> dict:
     root = Path(pkg_root or _ao().PKG)
     def _git(*a):
         try:
-            r = subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True, timeout=10)
+            r = subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
             return r.stdout.strip() if r.returncode == 0 else ""
         except (OSError, subprocess.TimeoutExpired):
             return ""
@@ -596,7 +596,7 @@ def run_validators(names):
     results = []
     for n in names:
         cmd = [sys.executable, str(_ao().CI / n[0])] + n[1:]
-        r = subprocess.run(cmd, capture_output=True, text=True, env=env)
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
         results.append({"check": " ".join(n), "status": "pass" if r.returncode == 0 else "fail"})
     return results
 
