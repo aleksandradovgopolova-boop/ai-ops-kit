@@ -9,6 +9,7 @@ managed-файлов в `.checksums.json`; перед обновлением с�
 Режимы:
   generate [root]  — пересчитать и записать <root>/.checksums.json
   verify   [root]  — пересчитать и сравнить с <root>/.checksums.json (exit 1 при drift)
+  verify-release [root] [kit] — сверить с файлами выпуска кита (#1639; в CI дочки — клон на теге)
 
 root по умолчанию — пример-фикстура child-install (для CI).
 Метаданные install (.checksums.json, .provenance.json, .update-lock) в сумму не входят.
@@ -105,6 +106,45 @@ def verify(root):
     return 0
 
 
+def release_drift(root, kit_root):
+    """#1639: сверить managed-слой с файлами выпуска кита, а не с `.checksums.json` рядом с ним.
+
+    Локальный `.checksums.json` лежит в том же слое, что проверяет: подменённый хук с пересчитанной
+    суммой он не видит. Эталон — клон кита на теге `v<installed_version>` (его держит CI дочки), в той
+    же проекции, в которой установщик кладёт файлы (`delivery_ops.managed_content`).
+    -> list[str] расхождений | None, если эталона нет (проверка запущена из самой managed-копии).
+    """
+    root, kit_root = Path(root).resolve(), Path(kit_root).resolve()
+    installer = kit_root / "installer"
+    if kit_root == root or not (installer / "delivery_ops.py").is_file():
+        return None
+    sys.path.insert(0, str(installer))
+    try:
+        from delivery_ops import managed_content
+    finally:
+        sys.path.remove(str(installer))
+    drift = []
+    for rel, digest in compute(root).items():
+        src = kit_root / rel
+        if not src.is_file():
+            drift.append(f"нет в выпуске: {rel}")
+        elif hashlib.sha256(managed_content(rel, src.read_bytes())).hexdigest() != digest:
+            drift.append(f"отличается от выпуска: {rel}")
+    return drift
+
+
+def verify_release(root, kit_root):
+    drift = release_drift(root, kit_root)
+    if drift is None:
+        print(f"ПРОПУСК: эталона выпуска нет в {kit_root} — сверять не с чем.")
+        return 0
+    for line in drift:
+        print(f"  - {line}")
+    print("ОШИБКА: managed-слой не совпадает с выпуском кита." if drift else
+          f"OK: managed-слой совпадает с выпуском кита ({kit_root}).")
+    return 1 if drift else 0
+
+
 def main(argv):
     mode = argv[1] if len(argv) > 1 else "verify"
     root = Path(argv[2]).resolve() if len(argv) > 2 else DEFAULT_ROOT
@@ -115,7 +155,9 @@ def main(argv):
         return generate(root)
     if mode == "verify":
         return verify(root)
-    print(f"неизвестный режим '{mode}' (ожидалось generate|verify)")
+    if mode == "verify-release":
+        return verify_release(root, Path(argv[3]).resolve() if len(argv) > 3 else Path(__file__).resolve().parents[2])
+    print(f"неизвестный режим '{mode}' (ожидалось generate|verify|verify-release)")
     return 2
 
 
