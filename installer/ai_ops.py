@@ -299,7 +299,7 @@ def main(argv):
         return 2
 
 
-_UPDATE_FLAGS = ("--in-place", "--refresh-ci", "--force")
+_UPDATE_FLAGS = ("--in-place", "--refresh-ci", "--force", "--allow-downgrade")
 
 
 def _unknown_flags(cmd, unknown):
@@ -325,7 +325,7 @@ def _dispatch(argv):
         return cmd_check_update(argv[2:])
     if cmd == "update":
         if any(arg in ("--help", "-h") for arg in argv[2:]):
-            print("Использование: ai-ops update [--in-place] [--refresh-ci] [--force]")
+            print("Использование: ai-ops update [--in-place] [--refresh-ci] [--force] [--allow-downgrade]")
             return 0
         unknown = [arg for arg in argv[2:] if arg not in _UPDATE_FLAGS]
         if unknown:                       # #1637: до любых действий, а не молча настоящее обновление
@@ -334,7 +334,7 @@ def _dispatch(argv):
         # --refresh-ci: перезаписать и те kit-owned workflow, которые правил владелец. Отдельный
         # флаг, а не поведение по умолчанию: чужие правки молча не теряются.
         return _update_ops().cmd_update(force="--force" in argv, refresh_ci="--refresh-ci" in argv,
-                          in_place="--in-place" in argv)
+                          in_place="--in-place" in argv, allow_downgrade="--allow-downgrade" in argv)
     if cmd == "capability" or cmd == "bundle" or (cmd == "init" and len(argv) > 3):
         core = _core()
         import yaml

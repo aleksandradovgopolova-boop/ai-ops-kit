@@ -367,7 +367,20 @@ def _update_smoke(backup, footprint, report, inst, smoke_checks):
     return True
 
 
-def cmd_update(force=False, smoke_checks=None, refresh_ci=False, in_place=False):
+def _downgrade_refusal(allow_downgrade):
+    """#1638: ядро не понижает версию без явного флага — и при прямом вызове, в обход обёртки. -> текст|None."""
+    inst, target = _core().installed_version(), _core().pkg_version()
+    if allow_downgrade or not inst or _core().parse_version(target) >= _core().parse_version(inst):
+        return None
+    return (f"ОТКАЗ: установлен Кит {inst}, источник обновления — {target} ({_ao().PKG}). Это откат, "
+            "ничего не изменено. Укажите свежий кит (AI_OPS_HOME) или осознанно: --allow-downgrade")
+
+
+def cmd_update(force=False, smoke_checks=None, refresh_ci=False, in_place=False, allow_downgrade=False):
+    refused = _downgrade_refusal(allow_downgrade)
+    if refused:
+        print(refused, file=sys.stderr)
+        return 2
     from stack_profiles import install_lock
     try:
         with install_lock(_ao().REPO_ROOT):
