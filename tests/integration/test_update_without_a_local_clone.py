@@ -185,13 +185,13 @@ def test_head_of_the_kit_is_not_executed_before_the_tag_is_chosen(stage):
     """
     child, env, tmp_path = stage
     remote, work, marker = tmp_path / "kit.git", tmp_path / "kit-work", tmp_path / "head-executed"
-    branch = _git("symbolic-ref", "--short", "HEAD", cwd=remote).stdout.strip()
-    _git("clone", "-q", "--branch", branch, str(remote), str(work))
+    _git("clone", "-q", str(remote), str(work))   # HEAD рабочего дерева кита в CI бывает отделён
     installer = work / "installer" / "ai_ops.py"
     installer.write_text(f"from pathlib import Path as _P\n_P({str(marker)!r}).write_text('HEAD')\n"
                          + installer.read_text(encoding="utf-8"), encoding="utf-8")
     _git("-c", "user.email=t@t.t", "-c", "user.name=t", "commit", "-qam", "непроверенный HEAD", cwd=work)
-    _git("push", "-q", "origin", f"HEAD:{branch}", cwd=work)
+    _git("push", "-q", "origin", "HEAD:refs/heads/poisoned", cwd=work)
+    _git("symbolic-ref", "HEAD", "refs/heads/poisoned", cwd=remote)   # ветка по умолчанию адреса
 
     r = subprocess.run(["./ai-ops", "update"], cwd=str(child), capture_output=True, text=True,
                        env={**env, "AI_OPS_PYTHON": sys.executable}, timeout=900)
