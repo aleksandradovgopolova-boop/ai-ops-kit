@@ -103,6 +103,7 @@ def stopped(process):
             process.communicate(timeout=2)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-сценарий: mkfifo/SIGALRM; на Windows таймаут чтения держит отдельный процесс хука")
 def test_real_stdin_pipe_times_out_before_external_hook_limit(project, tmp_path):
     before = state(project)
     process, _ = launch(project, tmp_path, None)
@@ -115,6 +116,7 @@ def test_real_stdin_pipe_times_out_before_external_hook_limit(project, tmp_path)
     assert sessions.hook_group("codex")["hooks"][0]["timeout"] == 15
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-сценарий: mkfifo/SIGALRM; на Windows таймаут чтения держит отдельный процесс хука")
 @pytest.mark.parametrize("kind", ["binding", "artifact", "journal", "fresh"])
 def test_blocked_hook_read_preserves_state_and_claim_and_releases_locks(project, prepared, tmp_path, kind):
     event = "UserPromptSubmit" if kind in ("artifact", "fresh") else "SessionStart"
@@ -135,6 +137,7 @@ def test_blocked_hook_read_preserves_state_and_claim_and_releases_locks(project,
     assert_unlocked(project)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-сценарий: mkfifo/SIGALRM; на Windows таймаут чтения держит отдельный процесс хука")
 @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM])
 def test_cancel_during_actual_read_preserves_claim_and_unlocks(project, prepared, tmp_path, sig):
     before = state(project)
@@ -155,6 +158,7 @@ def test_cancel_during_actual_read_preserves_claim_and_unlocks(project, prepared
             process.communicate(timeout=2)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-сценарий: mkfifo/SIGALRM; на Windows таймаут чтения держит отдельный процесс хука")
 def test_read_deadline_is_shared_and_never_restarted_between_phases(monkeypatch):
     monkeypatch.setattr(sessions, "HOOK_READ_SECONDS", 0.08)
     with sessions.hook_read_budget():
@@ -166,6 +170,7 @@ def test_read_deadline_is_shared_and_never_restarted_between_phases(monkeypatch)
     assert signal.getitimer(signal.ITIMER_REAL) == (0, 0)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-сценарий: mkfifo/SIGALRM; на Windows таймаут чтения держит отдельный процесс хука")
 def test_read_timer_and_cancel_handler_are_disarmed_before_mutation(project, monkeypatch):
     actual, writes = sessions.write, []
     alarm, term = signal.getsignal(signal.SIGALRM), signal.getsignal(signal.SIGTERM)
@@ -183,6 +188,7 @@ def test_read_timer_and_cancel_handler_are_disarmed_before_mutation(project, mon
     assert_unlocked(project)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-сценарий: mkfifo/SIGALRM; на Windows таймаут чтения держит отдельный процесс хука")
 def test_expired_read_budget_does_not_interrupt_started_write_or_read_after_it(project, monkeypatch):
     actual, committed = sessions.write, []
     monkeypatch.setattr(sessions, "HOOK_READ_SECONDS", 3)
@@ -216,6 +222,7 @@ def finished(project, monkeypatch):
     return saved
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-сценарий: mkfifo/SIGALRM; на Windows таймаут чтения держит отдельный процесс хука")
 def test_stop_read_timeout_never_persists_unverified_acceptance(project, monkeypatch, tmp_path):
     task = finished(project, monkeypatch)
     before = state(project, "complete")
@@ -226,6 +233,7 @@ def test_stop_read_timeout_never_persists_unverified_acceptance(project, monkeyp
     assert_unlocked(project, "complete")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-сценарий: mkfifo/SIGALRM; на Windows таймаут чтения держит отдельный процесс хука")
 def test_stop_rejects_input_modified_between_reconciliation_and_commit(project, monkeypatch):
     finished(project, monkeypatch)
     before = state(project, "complete")
@@ -244,6 +252,7 @@ def test_stop_rejects_input_modified_between_reconciliation_and_commit(project, 
     assert_unlocked(project, "complete")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-сценарий: mkfifo/SIGALRM; на Windows таймаут чтения держит отдельный процесс хука")
 def test_stop_disarms_deadline_before_persisting_verified_candidate(project, monkeypatch):
     task = finished(project, monkeypatch)
     actual, commits = sessions.write, []
@@ -262,6 +271,7 @@ def test_stop_disarms_deadline_before_persisting_verified_candidate(project, mon
     assert sessions.verify(project, "codex", "complete")["accepted"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-сценарий: mkfifo/SIGALRM; на Windows таймаут чтения держит отдельный процесс хука")
 @pytest.mark.parametrize("sig", [None, signal.SIGINT, signal.SIGTERM])
 def test_git_read_timeout_or_cancel_kills_owned_process_group(project, tmp_path, sig):
     pids = tmp_path / "git-pids.json"
@@ -323,6 +333,7 @@ def test_git_group_helper_preserves_raw_output_and_return_code(project):
     assert failed.returncode != 0 and failed.stderr
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-сценарий: mkfifo/SIGALRM; на Windows таймаут чтения держит отдельный процесс хука")
 def test_git_group_helper_enforces_its_own_timeout_without_hook_budget(tmp_path, monkeypatch):
     marker = tmp_path / "git-started"
     actual = gitio.subprocess.Popen

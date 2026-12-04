@@ -75,7 +75,7 @@ ALLOWLIST_PREFIXES: tuple[str, ...] = (
 ALLOWLIST_MODULES: frozenset[str] = frozenset({
     # Карантин Windows (#1641): импортирует корневой tests/conftest.py — рабочий путь
     # обязательной джобы windows-team-hook, а не тест.
-    f"{PKG_NAME}.validation.windows_quarantine",
+    f"{PKG_NAME}.devtools.windows_quarantine",
     f"{PKG_NAME}.intelligence.nightly_review",
     f"{PKG_NAME}.lifecycle.merge_memory",
     # Точка входа `ai-ops` (pyproject.toml -> [project.scripts]): console_scripts запускает

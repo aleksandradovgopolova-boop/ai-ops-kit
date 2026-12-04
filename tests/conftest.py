@@ -317,7 +317,7 @@ def pytest_runtest_setup(item):
     и сроком, а не валит обязательную джобу."""
     if sys.platform != "win32":
         return
-    from ai_ops_kit.validation import windows_quarantine as wq
+    from ai_ops_kit.devtools import windows_quarantine as wq
 
     reason = wq.skip_reason(item.nodeid, sys.platform, wq.load())
     if reason:

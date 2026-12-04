@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from ai_ops_kit.validation import windows_quarantine as wq
+from ai_ops_kit.devtools import windows_quarantine as wq
 
 KIT = Path(__file__).resolve().parents[2]
 TODAY = dt.date(2026, 12, 3)
