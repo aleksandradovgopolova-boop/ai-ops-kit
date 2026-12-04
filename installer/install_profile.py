@@ -25,7 +25,6 @@ ENV = "AI_OPS_INSTALL_PROFILE"
 ENTRYPOINTS = (
     "templates/runtime/lint_hook.py",
     "ai_ops_kit/lifecycle/child_doctor.py",
-    "ai_ops_kit/lifecycle/release_choice.py",
     "ai_ops_kit/validation/ai_managed_checksums.py",
     "ai_ops_kit/validation/validate_ai_ops_child.py",
     "ai_ops_kit/validation/validate_child_config_filled.py",

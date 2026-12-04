@@ -273,7 +273,7 @@ case "$cmd" in
   # записывается здесь. Работает силами дочки, в любом профиле установки.
   auto-release)
     shift
-    exec "$py" "$managed/ai_ops_kit/lifecycle/release_choice.py" "$here" "$@"
+    exec "$py" "$managed/ai_ops_kit/lifecycle/child_doctor.py" --auto-release "$here" "$@"
     ;;
   "" | -h | --help | help)
     exec "$py" "$managed/ai_ops_kit/cli/ai_ops_cli.py"

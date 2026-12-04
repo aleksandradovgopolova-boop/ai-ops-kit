@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 from _installer_helpers import _make_child_repo
-from ai_ops_kit.lifecycle import child_doctor, release_choice
+from ai_ops_kit.lifecycle import child_doctor
 
 pytestmark = [pytest.mark.unit]
 
@@ -37,17 +37,17 @@ def _cfg(tmp_path, text=CONFIG):
 
 def test_question_is_asked_until_the_member_decides(tmp_path):
     root = _cfg(tmp_path)
-    assert release_choice.offer(root) == release_choice.QUESTION
-    assert "./ai-ops auto-release yes" in release_choice.QUESTION and "больше не спрошу" in release_choice.QUESTION
-    release_choice.record(root, False)
-    assert release_choice.offer(root) is None
-    release_choice.record(root, True)
-    assert release_choice.offer(root) is None and release_choice.decision(root) is True
+    assert child_doctor.release_offer(root) == child_doctor.RELEASE_QUESTION
+    assert "./ai-ops auto-release yes" in child_doctor.RELEASE_QUESTION and "больше не спрошу" in child_doctor.RELEASE_QUESTION
+    child_doctor.record_release(root, False)
+    assert child_doctor.release_offer(root) is None
+    child_doctor.record_release(root, True)
+    assert child_doctor.release_offer(root) is None and child_doctor.release_decision(root) is True
 
 
 def test_answer_keeps_owner_comments_and_other_keys(tmp_path):
     root = _cfg(tmp_path)
-    release_choice.record(root, True)
+    child_doctor.record_release(root, True)
     text = (root / ".ai-ops.yaml").read_text(encoding="utf-8")
     assert text.startswith(CONFIG) and "# имя" in text
     data = yaml.safe_load(text)
@@ -61,7 +61,7 @@ def test_answer_keeps_owner_comments_and_other_keys(tmp_path):
 ])
 def test_existing_release_block_is_edited_in_place(tmp_path, block):
     root = _cfg(tmp_path, CONFIG + block)
-    release_choice.record(root, True)
+    child_doctor.record_release(root, True)
     data = yaml.safe_load((root / ".ai-ops.yaml").read_text(encoding="utf-8"))
     assert data["release"]["enabled"] is True
     assert {k: v for k, v in data["release"].items() if k != "enabled"} == {
@@ -73,7 +73,7 @@ def test_unrecognised_layout_is_refused_and_file_left_as_was(tmp_path):
     root = _cfg(tmp_path, CONFIG + "release: {checks: [make test]}\n")
     before = (root / ".ai-ops.yaml").read_bytes()
     with pytest.raises(ValueError):
-        release_choice.record(root, True)
+        child_doctor.record_release(root, True)
     assert (root / ".ai-ops.yaml").read_bytes() == before
 
 
@@ -95,6 +95,6 @@ def test_install_asks_and_the_wrapper_records_the_answer(tmp_path):
     yes = subprocess.run([sh, "./ai-ops", "auto-release", "yes"], cwd=root, env=ENV, capture_output=True,
                          text=True, encoding="utf-8", timeout=60)
     assert yes.returncode == 0 and "Автовыпуск включён" in yes.stdout, yes.stdout + yes.stderr
-    assert release_choice.decision(root) is True and release_choice.offer(root) is None
+    assert child_doctor.release_decision(root) is True and child_doctor.release_offer(root) is None
     auto = [c for c in child_doctor.assess(root)["checks"] if c["check"] == "автовыпуск"]
     assert auto[0]["detail"] == "включён", auto
