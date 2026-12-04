@@ -246,11 +246,6 @@ _STAGE_READY = "ready"
 _STAGE_NEEDS_ANSWERS = "needs_answers"
 _STAGE_BLOCKED = "blocked_understanding"
 
-# ЕДИНСТВЕННЫЕ пути, которые setup вправе зафиксировать сам: их создаёт установка. Продуктовые
-# файлы (planning/, features/, код и любые правки пользователя) сюда НЕ входят и не коммитятся.
-_KIT_PATHS = (".ai", ".ai-ops.yaml", ".claude/skills", ".claude/commands", "AI-OPS-ONBOARDING.md")
-
-
 def _parse_first_hour_json(out: str):
     """Разобрать JSON первого часа из вывода `model --flow --apply --json`. -> dict | None.
 
@@ -294,52 +289,12 @@ def _first_hour_done_lines(first_hour):
     return lines
 
 
-def _commit_kit_files(root: Path, *, run=None):
-    """Зафиксировать ТОЛЬКО служебные файлы кита (создаваемые установкой). -> (committed, detail).
-
-    Жёсткое ограничение: трогаем лишь пути из `_KIT_PATHS`, и НИКОГДА `git add -A`.
-    `git commit -m … -- <paths>` фиксирует ровно указанные пути и не затрагивает остальной индекс и
-    рабочее дерево пользователя — это и есть защита продуктовых файлов. Идемпотентно: если по этим
-    путям нет изменений -> (False, «уже зафиксированы»). Все git-вызовы обёрнуты; сбой git не роняет
-    setup — возвращаем (False, «ошибка git: …»), а вызывающий помещает это в «не получилось»."""
-    paths = [p for p in _KIT_PATHS if (root / p).exists()]
-    if not paths:
-        return False, "служебных файлов кита не найдено"
-    # Защита и для уже установленных дочек со старым блоком .gitignore.
-    paths.append(":(exclude).ai/runtime/setup")
-
-    def _git(*args):
-        command = ["git", "-C", str(root), *args]
-        if run is not None:
-            accepted = (0, 1) if args[0] == "diff" else (0,)
-            return run.command("git-" + args[0], command, accepted=accepted)
-        return subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace")
-
-    try:
-        # git add считает даже отрицательный pathspec игнорируемого каталога ошибкой.
-        # Логи защищены локальным .gitignore; commit/diff дополнительно исключают их явно.
-        add = _git("add", "--", *[path for path in paths if not path.startswith(":(exclude)")])
-        if add.returncode != 0:
-            return False, f"ошибка git add: {(add.stderr or add.stdout).strip()[:200]}"
-        # Есть ли что коммитить по ЭТИМ путям? diff --cached --quiet: код 0 — нет изменений, 1 — есть.
-        staged = _git("diff", "--cached", "--quiet", "--", *paths)
-        if staged.returncode == 0:
-            return False, "файлы кита уже зафиксированы"
-        version = _core().pkg_version()
-        commit = _git("commit", "-m", f"chore: install AI Ops Kit {version}", "--", *paths)
-        if commit.returncode != 0:
-            return False, f"ошибка git commit: {(commit.stderr or commit.stdout).strip()[:200]}"
-        return True, f"коммит «chore: install AI Ops Kit {version}»"
-    except OSError as e:
-        return False, f"ошибка git: {e}"
-
-
 def _setup_remaining(root: Path, first_hour=None):
     """Список «осталось от тебя» — ПО ФАКТУ, а не общими словами.
 
     Автоматизировать нельзя две вещи, и setup их не прячет: секреты/провайдеры в `.ai-ops.yaml` и
     ответы на продуктовые вопросы (`ai-ops model`). Финальный коммит служебных файлов кита раньше
-    тоже был здесь — теперь его делает сам setup (`_commit_kit_files`), поэтому из остатка он убран.
+    тоже был здесь — теперь его делает сам setup (`setup_commit`), поэтому из остатка он убран.
     Перечень плейсхолдеров конфига берём у валидатора `validate_child_config_filled`, а не угадываем.
 
     Пункт про ответы зависит от СТАДИИ первого часа (`first_hour`), а не от простого наличия файла
@@ -382,7 +337,7 @@ def _setup_remaining(root: Path, first_hour=None):
                    "(без этого направление собрать не из чего)")
     # stage == ready: пункт про ответы НЕ добавляем — фактов хватило, вопросов не осталось.
     # 3) CI: если workflow-ов нет, включить их (иначе гейты кита в PR не отработают). Пункт про
-    #    финальный коммит убран — служебные файлы кита фиксирует сам setup (`_commit_kit_files`).
+    #    финальный коммит убран — служебные файлы кита фиксирует сам setup (`setup_commit`).
     _wf = root / ".github" / "workflows"
     if not (_wf.is_dir() and any(_wf.glob("*.yml"))):
         out.append("включите CI (.github/workflows) — без него quality-гейты в PR не запускаются")
@@ -542,7 +497,7 @@ def _setup_steps(root, *, apply, run):
     Делает ВСЁ автоматизируемое; две вещи автоматизировать нельзя и она их честно называет, а не
     прячет: токены/провайдеры и `project.name` в `.ai-ops.yaml` и ответы на продуктовые вопросы.
     Секретов не вводит. КОММИТИТ ровно свои служебные файлы (`.ai/`, `.ai-ops.yaml`, `.claude/…`,
-    онбординг) — продуктовые файлы и правки пользователя НИКОГДА (`_commit_kit_files`). Первый час
+    онбординг и всё, что записал init) — правки пользователя НИКОГДА (`setup_commit`). Первый час
     доводит до конца: при достатке фактов называет первую работу; иначе честно останавливается на
     «нужны ответы» (гейт честности в first_hour — setup его не обходит). Идемпотентна.
 
@@ -550,6 +505,10 @@ def _setup_steps(root, *, apply, run):
     apply=False (`--dry-run`): bootstrap только показывает, что создал бы, ничего не записывая.
     """
     done, failed = [], []
+    import setup_commit                       # #1635: коммит — ровно файлы установки
+    before = setup_commit.dirty(root)
+    if setup_commit.dirty_warning(before):
+        print(setup_commit.dirty_warning(before), flush=True)
 
     # 1) init — идемпотентно: уже установлено (rc 3) не роняет setup, прерванная установка доводится.
     print("→ шаг 1/5: managed-зона (init)")
@@ -570,6 +529,7 @@ def _setup_steps(root, *, apply, run):
     done.append("managed-зона на месте" if rc == INIT_ALREADY_INSTALLED else "managed-зона создана")
     if rc == INIT_ALREADY_INSTALLED:
         print("· managed-зона уже была — обновляю состояние (setup можно перезапускать).")
+    after_init = setup_commit.dirty(root)
 
     # 2) doctor — целостность установки ИЗНУТРИ репозитория (тот же интент, что `./ai-ops doctor`).
     #    Скилл ставит проверку сразу после init: если установка неполна, всё ниже ничего не доказывает.
@@ -595,8 +555,9 @@ def _setup_steps(root, *, apply, run):
         first_hour = _engine_steps(root, apply=apply, run=run, done=done, failed=failed)
 
     # Финал автоматизируемого: setup фиксирует СВОИ служебные файлы (только пути установки).
-    print("→ фиксирую служебные файлы кита (только пути установки, продуктовые — никогда)")
-    committed, cdetail = _commit_kit_files(root, run=run)
+    print("→ фиксирую файлы установки (правки владельца — никогда)")
+    committed, cdetail = setup_commit.commit_kit_files(root, before=before, after_init=after_init,
+                                                       version=_core().pkg_version(), run=run)
     if committed:
         done.append(f"служебные файлы кита закоммичены — {cdetail}")
     elif cdetail.startswith("ошибка"):
