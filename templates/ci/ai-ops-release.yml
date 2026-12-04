@@ -1,6 +1,7 @@
 # ai-ops-release.yml — автовыпуск продукта (#1548). Ставится `ai-ops init`/`update` в .github/workflows/.
 #
-# ВЫКЛЮЧЕН, пока владелец не включил его в .ai-ops.yaml:
+# ВЫКЛЮЧЕН, пока участник команды не ответил «да» на вопрос кита (его задают setup и update,
+# ответ записывает `./ai-ops auto-release yes|no`) или не вписал в .ai-ops.yaml сам:
 #   release:
 #     enabled: true
 # Дальше на каждый push в main: есть ли новая версия (VERSION / package.json / pyproject.toml /

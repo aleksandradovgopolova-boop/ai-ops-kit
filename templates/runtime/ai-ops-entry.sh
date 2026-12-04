@@ -269,6 +269,12 @@ case "$cmd" in
     echo "Укажите, где он лежит: AI_OPS_HOME=/путь/к/ai-ops-kit ./ai-ops $cmd" >&2
     exit 2
     ;;
+  # Автовыпуск — решение участника команды: кит спрашивает после установки и обновления, ответ
+  # записывается здесь. Работает силами дочки, в любом профиле установки.
+  auto-release)
+    shift
+    exec "$py" "$managed/ai_ops_kit/lifecycle/child_doctor.py" --auto-release "$here" "$@"
+    ;;
   "" | -h | --help | help)
     exec "$py" "$managed/ai_ops_kit/cli/ai_ops_cli.py"
     ;;

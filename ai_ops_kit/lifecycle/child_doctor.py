@@ -201,6 +201,11 @@ def assess(child_root) -> dict:
             checks.append({"check": "проектное подключение Claude/Codex", "ok": not problems,
                            "detail": "; ".join(problems) or "файлы целы; доверие runtime ещё не проверено"})
 
+    auto = release_decision(root)
+    checks.append({"check": "автовыпуск", "ok": True,
+                   "detail": {True: "включён", False: "выключен"}.get(
+                       auto, "не решено — спросите участника команды: ./ai-ops auto-release yes|no")})
+
     bad = [c for c in checks if c["ok"] is False]
     blockers = [c for c in bad if c["check"] in BLOCKING]
     unknown = [c for c in checks if c["ok"] is None]
@@ -262,6 +267,104 @@ def check_update_source(root, installer) -> tuple[int, str]:
     return 0, source
 
 
+# ─── Автовыпуск — решение участника команды, а не кита (#1548) ───────────────────────────────
+# Workflow ai-ops-release.yml ставится выключенным: тег и GitHub Release выходят от имени проекта,
+# включать их молча нельзя. Кит СПРАШИВАЕТ после установки и обновления, пока в .ai-ops.yaml нет
+# release.enabled; ответ записывает `./ai-ops auto-release yes|no`. Запись правит конфиг построчно
+# (комментарии владельца целы) и отказывает, если кроме release.enabled изменилось бы что-то ещё.
+# Живёт здесь, а не отдельным модулем: работает силами дочки в любом профиле и не растит поставку.
+RELEASE_CONFIG = ".ai-ops.yaml"
+RELEASE_QUESTION = (
+    "Собирать выпуски проекта автоматически? Когда в main приходит новая версия (VERSION, package.json, "
+    "pyproject.toml или Cargo.toml) без тега, CI прогонит сборку и тесты и сам поставит тег vX.Y.Z "
+    "с описанием из CHANGELOG.md. Не прошла проверка — тега нет. "
+    "«Да» — ./ai-ops auto-release yes, «нет» — ./ai-ops auto-release no (больше не спрошу).")
+RELEASE_ANSWERS = {"yes": True, "да": True, "on": True, "no": False, "нет": False, "off": False}
+
+
+def release_decision(root) -> bool | None:
+    """True/False — решено; None — не решено (поля нет) или конфиг не читается."""
+    try:
+        cfg = yaml.safe_load((Path(root) / RELEASE_CONFIG).read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError, UnicodeError):
+        return None
+    value = (cfg.get("release") or {}).get("enabled") if isinstance(cfg, dict) else None
+    return value if isinstance(value, bool) else None
+
+
+def release_offer(root) -> str | None:
+    """Вопрос, если решения ещё нет и дочка установлена. -> текст | None."""
+    if not (Path(root) / RELEASE_CONFIG).is_file() or release_decision(root) is not None:
+        return None
+    return RELEASE_QUESTION
+
+
+def _with_enabled(text: str, value: bool) -> str:
+    flag = "true" if value else "false"
+    lines = text.splitlines(keepends=True)
+    start = next((i for i, line in enumerate(lines) if re.match(r"release:\s*(#.*)?$", line.rstrip("\r\n"))), None)
+    if start is None:
+        sep = "" if not text or text.endswith("\n") else "\n"
+        return f"{text}{sep}release:\n  enabled: {flag}\n"
+    end = start + 1
+    while end < len(lines) and (not lines[end].strip() or lines[end][:1] in " \t#"):
+        end += 1
+    for i in range(start + 1, end):
+        m = re.match(r"(\s+)enabled:\s*[^#\r\n]*?(\s*#.*)?(\r?\n)?$", lines[i])
+        if m:
+            lines[i] = f"{m.group(1)}enabled: {flag}{m.group(2) or ''}{m.group(3) or ''}"
+            return "".join(lines)
+    newline = "\r\n" if lines[start].endswith("\r\n") else "\n"
+    lines.insert(start + 1, f"  enabled: {flag}{newline}")
+    return "".join(lines)
+
+
+def _without_enabled(text):
+    data = yaml.safe_load(text) or {}
+    if isinstance(data, dict) and isinstance(data.get("release"), dict):
+        data["release"] = {k: v for k, v in data["release"].items() if k != "enabled"}
+    if isinstance(data, dict) and not data.get("release") and "release" in data:
+        data.pop("release")                     # пустой блок и отсутствие блока — одно и то же
+    return data
+
+
+def record_release(root, value: bool) -> str:
+    path = Path(root) / RELEASE_CONFIG
+    before = path.read_bytes()
+    text = before.decode("utf-8")
+    new = _with_enabled(text, value)
+    # Кроме release.enabled не меняется ничего — иначе отказ (например, `release: {…}` в одну строку:
+    # второй блок `release:` молча перекрыл бы первый вместе с настройками владельца).
+    if _without_enabled(new) != _without_enabled(text) or sum(
+            1 for line in new.splitlines() if re.match(r"release\s*:", line)) > 1:
+        raise ValueError(f"разметку release в {RELEASE_CONFIG} не удалось править безопасно — впишите "
+                         f"release.enabled: {'true' if value else 'false'} вручную")
+    path.write_bytes(new.encode("utf-8"))
+    if release_decision(root) is not value:
+        path.write_bytes(before)
+        raise ValueError(f"не удалось записать release.enabled в {RELEASE_CONFIG} — файл оставлен как был")
+    return ("Автовыпуск включён: release.enabled: true. Закоммитьте .ai-ops.yaml — с этого коммита в main "
+            "новая версия без тега будет проверена и выпущена." if value else
+            "Автовыпуск выключен: release.enabled: false. Больше не спрошу; включить — ./ai-ops auto-release yes.")
+
+
+def auto_release_cli(root, args) -> tuple[int, str, object]:
+    """`./ai-ops auto-release [yes|no]` -> (код, текст, поток). Печатает единственный print в main()."""
+    root = Path(root)
+    if not (root / RELEASE_CONFIG).is_file():
+        return 2, f"нет {RELEASE_CONFIG} в {root} — кит здесь не установлен", sys.stderr
+    if not args:
+        state = release_decision(root)
+        return 0, {True: "Автовыпуск включён.", False: "Автовыпуск выключен."}.get(state, RELEASE_QUESTION), sys.stdout
+    answer = str(args[0]).lower()
+    if answer not in RELEASE_ANSWERS:
+        return 2, "Использование: ./ai-ops auto-release [yes|no]", sys.stderr
+    try:
+        return 0, record_release(root, RELEASE_ANSWERS[answer]), sys.stdout
+    except (OSError, UnicodeError, ValueError) as exc:
+        return 1, f"ОШИБКА: {exc}", sys.stderr
+
+
 def main(argv):
     # #1642: ✓/✗ нет в cp1251 — вывод в канал на русской Windows ронял doctor UnicodeEncodeError.
     # Кодировку не меняем (консоль человека её ждёт), непредставимый символ заменяется.
@@ -271,6 +374,8 @@ def main(argv):
     if len(argv) == 4 and argv[1] == "--check-update-source":
         code, message = check_update_source(argv[2], argv[3])
         stream = sys.stderr
+    elif len(argv) >= 3 and argv[1] == "--auto-release":
+        code, message, stream = auto_release_cli(argv[2], argv[3:])
     else:
         root = next((arg for arg in argv[1:] if not arg.startswith("-")), ".")
         rep = assess(root)

@@ -223,6 +223,10 @@ def print_console_offer(root):
         offer = console_offer(root)
         if offer:
             print(offer["message"])
+    from ai_ops_kit.lifecycle.child_doctor import release_offer
+    question = release_offer(root)              # автовыпуск включает человек, а не кит
+    if question:
+        print(question)
 
 
 def _run_managed_intent(root: Path, intent: str, *extra, run):
