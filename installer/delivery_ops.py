@@ -115,6 +115,10 @@ def materialize_runtime(child_root: Path):
     ставим команды claude-code в .claude/commands/ (command_loading из runtimes.yaml),
     иначе после установки среда не видит сгенерированные точки входа. Возвращает число
     установленных команд. v3.14.0: адаптеры только для настроенных рантаймов + фильтр поверхности."""
+    import install_profile
+    if install_profile.read(child_root) == "minimal":     # #1644: без движка его команды не работают
+        return {"claude_commands": 0, "codex_prompts": 0, "codex_generated": 0,
+                "qwen_commands": 0, "qwen_generated": 0}
     generated = _generate_commands(child_root, _configured_runtimes())
     # claude-code -> .claude/commands/ (command_loading из runtimes.yaml)
     src = child_root / ".ai" / "generated" / "claude-code" / "commands"
@@ -517,7 +521,9 @@ def managed_set():
                 rel = src.relative_to(_ao().PKG).as_posix()
                 if is_runtime_asset(rel):
                     pairs.append((src, rel))
-    return filter_by_packages(pairs, selected_packages(), package_ownership())
+    import install_profile                     # #1644: минимальный профиль — правила и хуки
+    return install_profile.select(filter_by_packages(pairs, selected_packages(), package_ownership()),
+                                  _ao().PKG, _ao().REPO_ROOT)
 
 
 def delivery_breakdown(top=10):

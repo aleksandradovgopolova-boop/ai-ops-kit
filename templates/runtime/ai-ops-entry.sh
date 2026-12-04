@@ -179,6 +179,13 @@ downgrade_allowed() {
   return 1
 }
 
+# #1644: профиль установки из .ai-ops.yaml; нет поля или файла — full.
+profile() {
+  "$py" -c "import sys, yaml
+try: print(str((yaml.safe_load(open(sys.argv[1], encoding='utf-8')) or {}).get('install_profile') or 'full'), end='')
+except Exception: print('full', end='')" "$here/.ai-ops.yaml" 2>/dev/null || printf full
+}
+
 check_update_source() {
   PYTHONIOENCODING=utf-8 "$py" "$managed/ai_ops_kit/lifecycle/child_doctor.py" --check-update-source "$here" "$1"
 }
@@ -270,6 +277,16 @@ case "$cmd" in
     # набираются одной непрерывной группой, и хвостовой аргумент после флагов в неё уже не попадает.
     intent="$1"
     shift
+    # #1644: МИНИМАЛЬНЫЙ ПРОФИЛЬ — правила и хуки без движка. doctor отвечает силами дочки; интенты
+    # движка честно отказывают и называют, как включить полный профиль, а не падают ImportError.
+    if [ "$(profile)" = minimal ]; then
+      if [ "$intent" = doctor ]; then
+        exec "$py" "$managed/ai_ops_kit/lifecycle/child_doctor.py" "$here" "$@"
+      fi
+      echo "Команда '$intent' — часть движка, а установлен минимальный профиль (правила и хуки)." >&2
+      echo "Полный профиль: install_profile: full в .ai-ops.yaml, затем ./ai-ops update." >&2
+      exit 2
+    fi
     exec "$py" "$managed/ai_ops_kit/cli/ai_ops_cli.py" "$intent" "$here" "$@"
     ;;
 esac
