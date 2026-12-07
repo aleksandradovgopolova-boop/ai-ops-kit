@@ -20,14 +20,14 @@ WORKFLOW_PATH = Path(__file__).resolve().parents[2] / ".github" / "workflows" / 
 
 def test_security_scan_job_exists() -> None:
     """Джоба security-scan объявлена в package-quality.yml."""
-    doc = yaml.safe_load(WORKFLOW_PATH.read_text())
+    doc = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     jobs = doc.get("jobs", {})
     assert "security-scan" in jobs, "джоба security-scan не найдена в package-quality.yml"
 
 
 def test_security_scan_runs_only_on_pr() -> None:
     """Security-scan запускается только на PR, не на push в main."""
-    doc = yaml.safe_load(WORKFLOW_PATH.read_text())
+    doc = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     job = doc["jobs"]["security-scan"]
     condition = job.get("if", "")
     # Условие должно проверять event_name == 'pull_request'
@@ -36,7 +36,7 @@ def test_security_scan_runs_only_on_pr() -> None:
 
 def test_security_scan_calls_script_with_base() -> None:
     """Шаг вызывает security_scan.py с --base."""
-    doc = yaml.safe_load(WORKFLOW_PATH.read_text())
+    doc = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     job = doc["jobs"]["security-scan"]
     steps = job.get("steps", [])
 

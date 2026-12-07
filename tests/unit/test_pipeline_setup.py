@@ -28,7 +28,7 @@ class TestContainment:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -53,7 +53,7 @@ class TestResolveBase:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -164,7 +164,7 @@ class TestChangeContext:
 
     def test_valid_revision_returns_context(self, child_root):
         _init_git(child_root)
-        (child_root / "new.py").write_text("x = 1\n")
+        (child_root / "new.py").write_text("x = 1\n", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "add new"], cwd=child_root, capture_output=True)
         rc, sha, _ = execution_pipeline._git(child_root, "rev-parse", "HEAD")
@@ -186,10 +186,10 @@ class TestChangeContextRange:
         _init_git(child_root)
         rc, base_sha, _ = execution_pipeline._git(child_root, "rev-parse", "HEAD")
         base_sha = base_sha.strip()
-        (child_root / "a.py").write_text("a = 1\n")
+        (child_root / "a.py").write_text("a = 1\n", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "add a"], cwd=child_root, capture_output=True)
-        (child_root / "b.py").write_text("b = 2\n")
+        (child_root / "b.py").write_text("b = 2\n", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "add b"], cwd=child_root, capture_output=True)
         rc, head_sha, _ = execution_pipeline._git(child_root, "rev-parse", "HEAD")
@@ -199,7 +199,7 @@ class TestChangeContextRange:
 
     def test_without_base_degrades_to_single(self, child_root):
         _init_git(child_root)
-        (child_root / "single.py").write_text("s = 1\n")
+        (child_root / "single.py").write_text("s = 1\n", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "add single"], cwd=child_root, capture_output=True)
         rc, head_sha, _ = execution_pipeline._git(child_root, "rev-parse", "HEAD")
@@ -410,7 +410,7 @@ class TestChangeContextTruncation:
         _init_git(child_root)
         # Create a large file
         large_content = "x\n" * 5000
-        (child_root / "large.py").write_text(large_content)
+        (child_root / "large.py").write_text(large_content, encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "large"], cwd=child_root, capture_output=True)
         rc, sha, _ = execution_pipeline._git(child_root, "rev-parse", "HEAD")
@@ -421,7 +421,7 @@ class TestChangeContextTruncation:
 
     def test_change_context_range_degrades_without_base(self, child_root):
         _init_git(child_root)
-        (child_root / "only.py").write_text("only = 1\n")
+        (child_root / "only.py").write_text("only = 1\n", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "only"], cwd=child_root, capture_output=True)
         rc, head, _ = execution_pipeline._git(child_root, "rev-parse", "HEAD")
@@ -702,8 +702,8 @@ class TestProvisionKitGateTools:
     def test_ok_when_anchor_tools_present(self, tmp_path, monkeypatch):
         bin_dir = tmp_path / "venv" / "bin"
         bin_dir.mkdir(parents=True)
-        (bin_dir / "ruff").write_text("#!/bin/sh\n")
-        (bin_dir / "pytest").write_text("#!/bin/sh\n")
+        (bin_dir / "ruff").write_text("#!/bin/sh\n", encoding="utf-8")
+        (bin_dir / "pytest").write_text("#!/bin/sh\n", encoding="utf-8")
         monkeypatch.setattr(pipeline_setup, "_coordinator_bin_dir", lambda: bin_dir)
         monkeypatch.setenv("PATH", "/usr/bin")
         res = pipeline_setup._provision_kit_gate_tools(tmp_path)

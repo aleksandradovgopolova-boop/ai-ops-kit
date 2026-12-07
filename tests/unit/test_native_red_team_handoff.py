@@ -21,11 +21,11 @@ def packet(tmp_path):
         return subprocess.check_output(['git', '-C', str(tmp_path), *args], text=True).strip()
     git('init', '-q')
     source = tmp_path/'result.py'
-    source.write_text('VALUE = 0\n')
+    source.write_text('VALUE = 0\n', encoding="utf-8")
     git('add', 'result.py')
     git('-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'base')
     base = git('rev-parse', 'HEAD')
-    source.write_text('VALUE = 7\n')
+    source.write_text('VALUE = 7\n', encoding="utf-8")
     git('add', 'result.py')
     git('-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'result')
     head = git('rev-parse', 'HEAD')
@@ -35,7 +35,7 @@ def packet(tmp_path):
     handoff = tmp_path/'.ai/runtime/fixture.reviews'
     report = tmp_path/'.ai/runtime/adversarial-fixture.json'
     report.parent.mkdir(parents=True)
-    report.write_text('{"fixture_only": true, "not_live_acceptance": true}\n')
+    report.write_text('{"fixture_only": true, "not_live_acceptance": true}\n', encoding="utf-8")
     required = gate_executor.load_gates()['ai_red_team']['required_evidence']
     verdict = dict(expected, schema_version=1, kind='reviewer-result', gate='ai_red_team', status='pass',
         reviewer='independent-human-fixture', reviewer_kind='human', review_role='ai-red-teamer',
@@ -48,7 +48,7 @@ def packet(tmp_path):
     path = reviewer_handoff.verdict_path(handoff, 'ai_red_team')
     path.parent.mkdir(parents=True)
     def save():
-        path.write_text(json.dumps(verdict))
+        path.write_text(json.dumps(verdict), encoding="utf-8")
         return hashlib.sha256(path.read_bytes()).hexdigest()
     save()
     human_scope = dict(expected, review_root=str(tmp_path.resolve()), managed_sha256='4'*64, config_sha256='5'*64)
@@ -89,7 +89,7 @@ def test_specialized_ingestion_is_fail_closed(packet, damage):
     elif damage == 'foreign-config':verdict['config_sha256'] = '6'*64
     elif damage == 'foreign-policy':verdict['managed_sha256'] = '7'*64
     elif damage == 'missing-attack':verdict['attack_evidence'] = []
-    elif damage == 'changed-attack':report.write_text('changed')
+    elif damage == 'changed-attack':report.write_text('changed', encoding="utf-8")
     elif damage == 'missing-check':verdict['checks'].pop()
     save()  # even an external digest does not repair wrong binding/shape/proof bytes
     evidence, _ = consume(packet)
@@ -101,7 +101,7 @@ def test_human_request_is_exposed_separately_from_native_agent_jobs(packet, monk
     task = {'runtime': 'codex', 'session_id': 'writer-fixture', 'request_id': 'a'*32,
             'binding': {'head': expected['base_revision']}, 'execution': {'signals': {}}}
     directory = root/'features'/expected['workitem_id'];directory.mkdir(parents=True)
-    (directory/'run-plan.yaml').write_text(yaml.safe_dump({'gates': ['ai_red_team']}))
+    (directory/'run-plan.yaml').write_text(yaml.safe_dump({'gates': ['ai_red_team']}), encoding="utf-8")
     from ai_ops_kit.engine import acceptance_verify
     monkeypatch.setattr(acceptance_verify, 'criteria_from_spec', lambda *args: (None, [], None))
     monkeypatch.setattr(completion, 'scope', lambda *args, **kwargs: expected)
@@ -112,7 +112,7 @@ def test_human_request_is_exposed_separately_from_native_agent_jobs(packet, monk
     assert action['jobs'] == [] and len(action['human_jobs']) == 1
     assert action['human_jobs'][0]['gate'] == 'ai_red_team'
     assert action['human_jobs'][0]['result_contract_fragment'] == '#/definitions/human_red_team'
-    contract = json.loads(Path(action['human_jobs'][0]['result_contract']).read_text())
+    contract = json.loads(Path(action['human_jobs'][0]['result_contract']).read_text(encoding="utf-8"))
     assert 'human_red_team' in contract['definitions']
     assert 'reviewer_kind' not in contract['properties']
     assert action['status'] == 'awaiting_specialist_evidence'
@@ -132,7 +132,7 @@ def test_human_request_is_exposed_separately_from_native_agent_jobs(packet, monk
     assert accepted['ai_red_team']['attack_artifacts'] == {
         str(attack_path.relative_to(root)): hashlib.sha256(before[1]).hexdigest()}
     alternative = verdict_path.with_name('ai_red_team.model.reviewer.json')
-    alternative.write_text('{}')  # поздний неподтверждённый кандидат не вытесняет человеческий digest
+    alternative.write_text('{}', encoding="utf-8")  # поздний неподтверждённый кандидат не вытесняет человеческий digest
     _, accepted, missing, pending = completion.review_inputs(root, task, current,
         {'ai_red_team': hashlib.sha256(before[0]).hexdigest()}, pending_model_request=action['model_jobs'][0]['request_sha256'])
     assert not missing and not pending and 'model_receipt' not in accepted['ai_red_team']
@@ -157,7 +157,7 @@ def machine_packet(packet, monkeypatch, request):
             'binding': {'head': expected['base_revision']}, 'execution': {'signals': {}}}
     directory = root/'features'/expected['workitem_id']
     directory.mkdir(parents=True)
-    (directory/'run-plan.yaml').write_text(yaml.safe_dump({'gates': ['ai_red_team']}))
+    (directory/'run-plan.yaml').write_text(yaml.safe_dump({'gates': ['ai_red_team']}), encoding="utf-8")
     monkeypatch.setattr(completion, 'scope', lambda *args, **kwargs: expected)
     monkeypatch.setattr(acceptance_verify, 'criteria_from_spec', lambda *args: (None, [], None))
     handoff, _, _, pending = completion.review_inputs(root, task, current, {})
@@ -165,7 +165,7 @@ def machine_packet(packet, monkeypatch, request):
     machine_path = Path(json.loads(request.read_bytes())['model_alternative']['verdict_artifact'])
     scope = dict(completion.human_scope(root, current, expected), request_sha256=hashlib.sha256(request.read_bytes()).hexdigest())
     verdict.update(scope, reviewer_kind='model', reviewer='codex:review-fixture')
-    machine_path.write_text(json.dumps(verdict))
+    machine_path.write_text(json.dumps(verdict), encoding="utf-8")
     receipt = {'schema_version': 1, 'kind': 'observed-model-review', 'gate': 'ai_red_team', 'scope':scope,
                'verdict_sha256':hashlib.sha256(machine_path.read_bytes()).hexdigest(),
                'execution_artifacts':{str(report.relative_to(root)):hashlib.sha256(report.read_bytes()).hexdigest()},
@@ -193,7 +193,7 @@ def test_valid_negative_human_verdict_reaches_gate_even_with_model_pass(machine_
                    status=status, blockers=['independent fixture finding'])
     if status == 'warn':
         del verdict['attack_evidence']
-    human.write_text(json.dumps(verdict))
+    human.write_text(json.dumps(verdict), encoding="utf-8")
     digests = {'ai_red_team': hashlib.sha256(human.read_bytes()).hexdigest()}
     old_request = receipt['scope']['request_sha256'] if pending else None
     _, reviews, missing, _ = completion.review_inputs(root, task, current, digests,
@@ -313,7 +313,7 @@ def test_finalize_inputs_reject_unverified_model_results(machine_packet, monkeyp
     elif damage == 'changed-verdict':
         path.write_bytes(path.read_bytes()+b' ')
     elif damage == 'changed-evidence':
-        (root/next(iter(receipt['execution_artifacts']))).write_text('changed')
+        (root/next(iter(receipt['execution_artifacts']))).write_text('changed', encoding="utf-8")
     elif damage == 'unobserved-evidence':
         receipt['execution_artifacts'] = {}
     else:
@@ -342,7 +342,7 @@ def test_user_writable_directory_cannot_supply_host_attestation(tmp_path, monkey
     from ai_ops_kit.shared import review_verdict
     monkeypatch.setattr(review_verdict, 'MODEL_RECEIPT_STORE', tmp_path)
     name = '1'*64 + '.json'
-    (tmp_path/name).write_text('{}')
+    (tmp_path/name).write_text('{}', encoding="utf-8")
     with pytest.raises((ValueError, OSError)):
         review_verdict._read_host_file(name)
 
@@ -399,6 +399,6 @@ def test_execution_state_cannot_remove_or_replace_verified_machine_judgment(mach
 
 
 def test_installed_team_session_instructions_expose_passive_model_path():
-    text = (Path(__file__).resolve().parents[2]/'templates/runtime/team-session.md').read_text()
+    text = (Path(__file__).resolve().parents[2]/'templates/runtime/team-session.md').read_text(encoding="utf-8")
     assert all(key in text for key in ('host_actions.model_jobs', 'awaiting_specialist_evidence',
                                        'collect-existing-host-review', 'human_jobs', 'NO_SELF_REVIEW'))

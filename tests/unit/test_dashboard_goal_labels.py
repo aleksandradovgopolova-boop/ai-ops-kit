@@ -36,14 +36,14 @@ def test_requests_show_the_decision_even_when_a_distinct_work_title_exists(tmp_p
 
 
 def test_every_current_backlog_goal_has_a_russian_name():
-    plan = yaml.safe_load((ROOT / "planning/plan.yaml").read_text())
-    goals = dashboard.goals(plan, (ROOT / "ROADMAP.md").read_text())
+    plan = yaml.safe_load((ROOT / "planning/plan.yaml").read_text(encoding="utf-8"))
+    goals = dashboard.goals(plan, (ROOT / "ROADMAP.md").read_text(encoding="utf-8"))
     assert set(goals["titles"]) == set(goals["active_list"] + goals["paused_list"])
     assert all(dashboard._russian_text(name) for name in goals["titles"].values())
 
 
 def test_checked_in_backlog_contains_titles_and_decisions():
-    data = json.loads((ROOT / "dashboard/data.json").read_text())
+    data = json.loads((ROOT / "dashboard/data.json").read_text(encoding="utf-8"))
     sections = {s["h"]: s["list"] for s in data["modals"]["backlog"]["sections"]}
     for key, heading in (("active_list", "В работе"), ("paused_list", "На паузе")):
         assert len(sections[heading]) == len(data["goals"][key])
@@ -83,16 +83,16 @@ def projected_notes(tmp_path):
     folder = tmp_path / "newsfragments"
     folder.mkdir()
     fragment = folder / "project.fix.md"
-    fragment.write_text("Запланированное изменение\n")
+    fragment.write_text("Запланированное изменение\n", encoding="utf-8")
     other = folder / "extra.feat.md"
-    other.write_text("Другое изменение\n")
+    other.write_text("Другое изменение\n", encoding="utf-8")
     git("add", "newsfragments")
     git("commit", "-qm", "fixtures")
     plan = {"source": {"sha": git("rev-parse", "HEAD")}, "repository": "sample/kit", "cycle_state": "planned",
             "target_version": "2.1.0", "composition_available": True, "fragments": {"fix": ["project"]},
             "input_digests": {f"newsfragments/{p.name}": hashlib.sha256(p.read_bytes()).hexdigest()
                               for p in (fragment, other)}}
-    fragment.write_text("Незафиксированная правка\n")
+    fragment.write_text("Незафиксированная правка\n", encoding="utf-8")
     return tmp_path, plan, {"owner": "sample", "name": "kit"}
 
 

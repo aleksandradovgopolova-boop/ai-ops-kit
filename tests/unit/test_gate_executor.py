@@ -148,7 +148,7 @@ class TestCollectEvidence:
         run_dir = child_root / ".ai" / "runtime" / "test-run"
         run_dir.mkdir(parents=True)
         reviewer_file = run_dir / "stage-review.reviewer.json"
-        reviewer_file.write_text('{"verdict": "pass", "reasoning": "looks good"}')
+        reviewer_file.write_text('{"verdict": "pass", "reasoning": "looks good"}', encoding="utf-8")
 
         evidence = gate_executor.collect_evidence("QUICK", run_dir)
         assert isinstance(evidence, dict)

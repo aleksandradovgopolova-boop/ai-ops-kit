@@ -20,7 +20,7 @@ from ai_ops_kit.shared import lifecycle_store as vr
 def run_example(root):
     root = Path(root)
     subprocess.run(["git", "init", "-q", str(root)], check=True, timeout=15)
-    (root / "source.py").write_text("value = 42\n")
+    (root / "source.py").write_text("value = 42\n", encoding="utf-8")
     runtime = root / ".ai/runtime"
     runtime.mkdir(parents=True)
     policy = tool_broker.sandbox_policy(root)
@@ -48,7 +48,7 @@ def run_example(root):
     for _ in ("draft", "ready_for_review", "release"):
         for cmd in commands.values():
             assert execute(cmd)["status"] == "PASS"
-    baseline = sum(int((runtime / f"{name}-count").read_text()) for name in commands)
+    baseline = sum(int((runtime / f"{name}-count").read_text(encoding="utf-8")) for name in commands)
     for name in commands:
         (runtime / f"{name}-count").unlink()
     requested, reused = 0, 0
@@ -59,7 +59,7 @@ def run_example(root):
                 raise RuntimeError("fixture check не прошёл")
             requested += 1
             reused += int(receipt["reused"])
-    executions = sum(int((runtime / f"{name}-count").read_text()) for name in commands)
+    executions = sum(int((runtime / f"{name}-count").read_text(encoding="utf-8")) for name in commands)
     expected = {"version": "fixture-1.0.0", "sha": "a" * 40, "environment": "offline-fixture",
                 "artifact_digest": "sha256:" + vr.file_digest(runtime / "artifact")}
 
@@ -76,7 +76,7 @@ def run_example(root):
         "p=Path('.ai/runtime/deploy-count'); p.write_text(str(int(p.read_text())+1) if p.exists() else '1')")
 
     def observe(source):
-        actual = json.loads((runtime / "published.json").read_text())
+        actual = json.loads((runtime / "published.json").read_text(encoding="utf-8"))
         scenario = (runtime / "artifact").read_bytes() == (root / "source.py").read_bytes()
         return {**actual, "status": "PASS" if scenario else "FAIL", "source": source}
 
@@ -91,7 +91,7 @@ def run_example(root):
               "observe_public": lambda: observe("fixture:public-file")}
     first = release_delivery.deliver(root, **kwargs)
     second = release_delivery.deliver(root, **kwargs)
-    saved_record = json.loads(Path(second["path"]).read_text())
+    saved_record = json.loads(Path(second["path"]).read_text(encoding="utf-8"))
     embedded = {}
     for check in saved_record["checks"]:
         source = Path(check["source"])
@@ -100,7 +100,7 @@ def run_example(root):
     return {"scope": "offline-fixture-only", "requested_checks": requested,
             "baseline_executions": baseline, "executions_with_reuse": executions,
             "reused_results": reused, "avoided_executions": baseline - executions,
-            "deploy_executions": int((runtime / "deploy-count").read_text()),
+            "deploy_executions": int((runtime / "deploy-count").read_text(encoding="utf-8")),
             "release_status": first["status"], "repeat_action": second["action"],
             "repeat_status": second["status"], "release_record": saved_record, "check_receipts": embedded,
             "external_ci_verified": False, "external_public_verified": False}

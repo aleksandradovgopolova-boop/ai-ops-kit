@@ -309,7 +309,7 @@ def test_deferred_update_keeps_owner_driver_and_personal_prompts(child, tmp_path
     assert result.returncode == 0, result.stdout[-1000:]
     branch, = _branches(child)
     version = _git(child, "show", f"{branch}:.ai/managed/VERSION").stdout.strip()
-    assert version == (KIT / "VERSION").read_text().strip()
+    assert version == (KIT / "VERSION").read_text(encoding="utf-8").strip()
     report = _report(child)
     assert cfg.read_bytes() == config_before
     assert [(p.name, p.read_bytes()) for p in prompts.iterdir()] == [(personal.name, b"owner prompt\r\n")]

@@ -108,7 +108,7 @@ def test_kernel_does_not_import_satellites():
                 if not f.endswith(".py"):
                     continue
                 fpath = os.path.join(root, f)
-                with open(fpath) as fh:
+                with open(fpath, encoding="utf-8") as fh:
                     tree = ast.parse(fh.read())
                 for node in ast.walk(tree):
                     if isinstance(node, ast.ImportFrom) and node.module:

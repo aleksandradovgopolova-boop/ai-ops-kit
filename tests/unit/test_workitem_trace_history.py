@@ -73,7 +73,7 @@ def test_receipts_do_not_add_duplicate_invocations_or_historical_totals(history)
                                       '{"kind":"execution-pipeline","workitem_id":"other"}'])
 def test_invalid_or_unbound_history_is_diagnosed_and_excluded(history, content):
     root, package = history
-    (package/'attempts'/'attempt-2'/'report.json').write_text(content)
+    (package/'attempts'/'attempt-2'/'report.json').write_text(content, encoding="utf-8")
     report = workitem_trace.compute(root, 'wi')
     assert report['status'] == 'partial'
     assert len(report['snapshots']) == 2
@@ -93,7 +93,7 @@ def test_symlink_archive_is_not_traversed(history, tmp_path):
     root, package = history
     secret = tmp_path/'outside'
     secret.mkdir()
-    (secret/'report.json').write_text('SECRET')
+    (secret/'report.json').write_text('SECRET', encoding="utf-8")
     (package/'attempts'/'attempt-3').symlink_to(secret, target_is_directory=True)
     report = workitem_trace.compute(root, 'wi')
     assert 'package-history:unsafe-path' in report['diagnostics']
@@ -104,10 +104,10 @@ def test_symlink_archive_is_not_traversed(history, tmp_path):
 def test_duplicate_tool_steps_are_ambiguous_and_not_counted_twice(history):
     root, package = history
     path = package/'report.json'
-    record = json.loads(path.read_text())
+    record = json.loads(path.read_text(encoding="utf-8"))
     record['loop']['transcript'] = [{'step': 1, 'op': 'read', 'allowed': True},
                                    {'step': 1, 'op': 'write', 'allowed': False}]
-    path.write_text(json.dumps(record))
+    path.write_text(json.dumps(record), encoding="utf-8")
     report = workitem_trace.compute(root, 'wi')
     current = report['snapshots'][-1]
     assert not any(e['kind'] == 'tool_attempt' and e.get('snapshot_id') == current['id'] for e in report['events'])
@@ -141,10 +141,10 @@ def test_history_reads_no_write_network_process_or_transcript_prose(history, mon
 def test_missing_package_id_in_ledger_is_not_inferred_from_only_package(history):
     root, _ = history
     path = root/'features'/'wi'/'usage-ledger.jsonl'
-    records = [json.loads(line) for line in path.read_text().splitlines()]
+    records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     for row in records:
         row['package_id'] = None
-    path.write_text('\n'.join(json.dumps(row) for row in records)+'\n')
+    path.write_text('\n'.join(json.dumps(row) for row in records)+'\n', encoding="utf-8")
     report = workitem_trace.compute(root, 'wi')
     assert next(e for e in report['events'] if e['kind'] == 'invocation')['package_id'] is None
     assert all(s['package_id'] for s in report['snapshots'])
@@ -155,9 +155,9 @@ def test_missing_package_id_in_ledger_is_not_inferred_from_only_package(history)
 def test_zero_based_producer_step_is_preserved_with_unknown_invocation(history, metadata):
     root, package = history
     path = package/'report.json'
-    record = json.loads(path.read_text())
+    record = json.loads(path.read_text(encoding="utf-8"))
     record['loop']['transcript'] = metadata
-    path.write_text(json.dumps(record))
+    path.write_text(json.dumps(record), encoding="utf-8")
     report = workitem_trace.compute(root, 'wi')
     sid = report['snapshots'][-1]['id']
     event = next(e for e in report['events'] if e.get('snapshot_id') == sid and e['kind'] == 'tool_attempt')

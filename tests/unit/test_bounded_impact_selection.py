@@ -16,7 +16,7 @@ PROFILE = {"stacks": [{"language": "python", "commands": {
 def write(root, path, content):
     target = root / path
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content)
+    target.write_text(content, encoding="utf-8")
 
 
 @pytest.fixture
@@ -45,7 +45,7 @@ def test_child_selection_executes_dynamic_regression_and_omits_unrelated(project
         env.pop(key, None)
     result = subprocess.run(shlex.split(commands["test"][0][1]), cwd=project,
                             env=env, capture_output=True, text=True, timeout=20)
-    assert (project / "dynamic-ran").read_text() == "executed"
+    assert (project / "dynamic-ran").read_text(encoding="utf-8") == "executed"
     assert result.returncode == 1 and "22 == 1" in result.stdout
     assert "1 failed, 1 passed" in result.stdout
 

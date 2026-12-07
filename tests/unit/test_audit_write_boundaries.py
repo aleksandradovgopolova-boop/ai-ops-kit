@@ -49,7 +49,7 @@ def test_artifact_api_rejects_existing_symlink_escape(tmp_path, kind, link_at):
     outside.mkdir()
     name = "workitem.yaml" if kind == "workitem" else "spec.yaml"
     target = outside / name
-    target.write_text("original outside bytes\n")
+    target.write_text("original outside bytes\n", encoding="utf-8")
     features = root / "features"
     if link_at == "features":
         features.symlink_to(outside, target_is_directory=True)
@@ -66,7 +66,7 @@ def test_artifact_api_rejects_existing_symlink_escape(tmp_path, kind, link_at):
             workitem.start(features, "safe-id", "fixture")
         else:
             spec_levels.create_spec(root, "safe-id", {"task_type": "QUICK"}, overwrite=True)
-    assert target.read_text() == "original outside bytes\n"
+    assert target.read_text(encoding="utf-8") == "original outside bytes\n"
     assert sorted(p.relative_to(outside).as_posix() for p in outside.rglob("*")) == before
 
 
@@ -116,7 +116,7 @@ def test_answers_api_preserves_external_spec(tmp_path, escape):
     root.mkdir()
     outside.mkdir()
     target = outside / "spec.yaml"
-    target.write_text("sections: {}\n")
+    target.write_text("sections: {}\n", encoding="utf-8")
     if escape == "traversal":
         wid = "../../outside"
     else:
@@ -126,7 +126,7 @@ def test_answers_api_preserves_external_spec(tmp_path, escape):
         (feature / "spec.yaml").symlink_to(target)
     result = spec_answers.apply_answers(root, wid, "зачем=new")
     assert result["error"] and result["applied"] == []
-    assert target.read_text() == "sections: {}\n"
+    assert target.read_text(encoding="utf-8") == "sections: {}\n"
 
 
 def test_trace_checks_record_link_before_creating_spec(tmp_path):
@@ -137,11 +137,11 @@ def test_trace_checks_record_link_before_creating_spec(tmp_path):
     feature.mkdir(parents=True)
     outside.mkdir()
     target = outside / "record.yaml"
-    target.write_text("outside bytes\n")
+    target.write_text("outside bytes\n", encoding="utf-8")
     (feature / "short-path.yaml").symlink_to(target)
     with pytest.raises(ValueError, match="предел"):
         short_path.trace(root, "safe-id", {"task_type": "QUICK"}, {})
-    assert target.read_text() == "outside bytes\n"
+    assert target.read_text(encoding="utf-8") == "outside bytes\n"
     assert not (feature / "spec.yaml").exists()
 
 
@@ -151,7 +151,7 @@ def test_trace_checks_record_link_before_creating_spec(tmp_path):
 def test_invalid_existing_policy_refuses_before_execution(tmp_path, rel, content):
     source = tmp_path / rel
     source.parent.mkdir(parents=True, exist_ok=True)
-    source.write_text(content)
+    source.write_text(content, encoding="utf-8")
     before = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*"))
     with pytest.raises(ValueError, match="policy"):
         tool_broker.Policy(level="controlled-write", write_scope=["private/"], child_root=tmp_path)
@@ -161,7 +161,7 @@ def test_invalid_existing_policy_refuses_before_execution(tmp_path, rel, content
 def test_unreadable_policy_does_not_become_missing(tmp_path, monkeypatch):
     source = tmp_path / "config/protected-paths.yaml"
     source.parent.mkdir()
-    source.write_text("protected_paths: [private/]\n")
+    source.write_text("protected_paths: [private/]\n", encoding="utf-8")
     read = Path.read_text
 
     def refused(path, *args, **kwargs):
@@ -195,14 +195,14 @@ def test_missing_optional_policy_allows_real_scoped_write(tmp_path):
     result = tool_broker.execute({"op": "write", "path": "private/probe.txt", "content": "fixture"},
                                  tmp_path, policy)
     assert result["allowed"] and result["ok"]
-    assert (tmp_path / "private/probe.txt").read_text() == "fixture"
+    assert (tmp_path / "private/probe.txt").read_text(encoding="utf-8") == "fixture"
 
 
 @pytest.mark.parametrize("entry", ["private/", {"path": "private/", "approval": "required"}])
 def test_valid_policy_still_merges_default_and_child_protection(tmp_path, entry):
     import yaml
 
-    (tmp_path / ".ai-ops.yaml").write_text(yaml.safe_dump({"protected_paths": [entry]}))
+    (tmp_path / ".ai-ops.yaml").write_text(yaml.safe_dump({"protected_paths": [entry]}), encoding="utf-8")
     policy = tool_broker.Policy(level="controlled-write", write_scope=["private/", "security/"],
                                 child_root=tmp_path)
     for path in ["private/probe.txt", "security/probe.txt"]:

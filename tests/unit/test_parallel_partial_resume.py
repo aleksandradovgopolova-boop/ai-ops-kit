@@ -22,7 +22,7 @@ def _retry(root, signals, auto, callback):
 def _evidence(root, report):
     path = root / 'features/work/parallel-report.json'
     receipt = Path(report['package_artifacts']['receipt'])
-    return path, receipt, json.loads(receipt.read_text())
+    return path, receipt, json.loads(receipt.read_text(encoding="utf-8"))
 
 
 def test_resume_reuses_actual_deleted_clone_commit_and_only_retries_failed_package(tmp_path, monkeypatch):
@@ -49,7 +49,7 @@ def test_resume_reuses_actual_deleted_clone_commit_and_only_retries_failed_packa
     assert gitio.git(clone, 'show', 'HEAD:aa.txt')[1] == 'actual package aa'
     assert gitio.git(clone, 'show', 'HEAD:bb.txt')[1] == 'actual package bb'
     assert gitio.git(tmp_path, 'rev-parse', 'HEAD')[1] == original['base_binding']['base_sha']
-    assert result['budget']['model_calls'] == json.loads(ledger.read_text())['model_calls'] == 3
+    assert result['budget']['model_calls'] == json.loads(ledger.read_text(encoding="utf-8"))['model_calls'] == 3
     assert result['budget']['remaining_calls'] == 0 and result['budget']['cost'] is None
 
 
@@ -66,7 +66,7 @@ def test_repeated_failed_retry_retains_pass_and_accumulates_durable_budget(tmp_p
     second = _retry(tmp_path, signals, auto, callback)
     assert second['proceed'] and starts == ['bb', 'bb']
     assert second['package_results']['aa']['sha'] == original['package_results']['aa']['sha']
-    assert json.loads(ledger.read_text())['model_calls'] == 4
+    assert json.loads(ledger.read_text(encoding="utf-8"))['model_calls'] == 4
 
 
 @pytest.mark.parametrize('damage', ['receipt-missing', 'receipt-corrupt', 'receipt-duplicate', 'report-corrupt',
@@ -79,28 +79,28 @@ def test_resume_damage_never_runs_new_callbacks_or_resets_budget(tmp_path, monke
     claim = aw.load(registry)
     ref = next(p['retained_ref'] for p in data['packages'] if p['package_id'] == 'aa')
     if damage == 'receipt-missing':receipt.unlink()
-    elif damage == 'receipt-corrupt':receipt.write_text('{bad')
-    elif damage == 'receipt-list':receipt.write_text('[]')
+    elif damage == 'receipt-corrupt':receipt.write_text('{bad', encoding="utf-8")
+    elif damage == 'receipt-list':receipt.write_text('[]', encoding="utf-8")
     elif damage == 'malformed-gate':
         original['package_results']['bb']['gate_report'] = 'unknown'
-        report.write_text(json.dumps(original))
+        report.write_text(json.dumps(original), encoding="utf-8")
     elif damage == 'invalid-sha':
         original['package_results']['bb']['sha'] = 'invalid'
-        report.write_text(json.dumps(original))
+        report.write_text(json.dumps(original), encoding="utf-8")
     elif damage == 'receipt-duplicate':
-        data['packages'].append(data['packages'][0]);receipt.write_text(json.dumps(data))
-    elif damage == 'report-corrupt':report.write_text('{bad')
+        data['packages'].append(data['packages'][0]);receipt.write_text(json.dumps(data), encoding="utf-8")
+    elif damage == 'report-corrupt':report.write_text('{bad', encoding="utf-8")
     elif damage == 'ref-missing':assert gitio.git(tmp_path, 'update-ref', '-d', ref)[0] == 0
     elif damage == 'ref-changed':assert gitio.git(tmp_path, 'update-ref', ref, 'HEAD')[0] == 0
     elif damage == 'ref-symbolic':assert gitio.git(tmp_path, 'symbolic-ref', ref, 'refs/heads/main')[0] == 0
     elif damage == 'gate-mismatch':
         original['package_results']['aa']['gate_report']['tested_revision'] = '0' * 40
-        report.write_text(json.dumps(original))
+        report.write_text(json.dumps(original), encoding="utf-8")
     elif damage.startswith('unknown-'):
         status = 'error' if damage == 'unknown-error' else 'unknown'
         original['package_results']['bb']['status'] = status
         next(p for p in data['packages'] if p['package_id'] == 'bb')['status'] = status
-        receipt.write_text(json.dumps(data));report.write_text(json.dumps(original))
+        receipt.write_text(json.dumps(data), encoding="utf-8");report.write_text(json.dumps(original), encoding="utf-8")
     elif damage in ('owner', 'generation', 'active'):
         entry = claim['active'][0]
         if damage == 'owner':entry['owner_session'] = 'other-session'
@@ -108,11 +108,11 @@ def test_resume_damage_never_runs_new_callbacks_or_resets_budget(tmp_path, monke
         else:entry['status'] = 'in-progress'
         aw.save(registry, claim)
     elif damage == 'base':
-        (tmp_path / 'unrelated.txt').write_text('new base')
+        (tmp_path / 'unrelated.txt').write_text('new base', encoding="utf-8")
         assert gitio.git(tmp_path, 'add', 'unrelated.txt')[0] == 0
         assert gitio.git(tmp_path, 'commit', '-qm', 'move base')[0] == 0
     elif damage == 'input':
-        path = tmp_path / 'features/aa/run-settings.yaml';path.write_text(path.read_text() + '\n# drift\n')
+        path = tmp_path / 'features/aa/run-settings.yaml';path.write_text(path.read_text(encoding="utf-8") + '\n# drift\n', encoding="utf-8")
     elif damage == 'ledger-missing':ledger.unlink()
     elif damage == 'conflicting-work':
         assert aw.register(registry, 'other', 'ai-ops/other', ['aa.txt'], 'other', child_root=tmp_path,
@@ -120,7 +120,7 @@ def test_resume_damage_never_runs_new_callbacks_or_resets_budget(tmp_path, monke
         assert {w['id'] for w in aw.load(registry)['active']} == {'work', 'other'}
     else:
         outbox = tmp_path / 'features/work/delivery-outbox';outbox.mkdir()
-        (outbox / 'unresolved.intent.yaml').write_text('kind: DeliveryIntent\n')
+        (outbox / 'unresolved.intent.yaml').write_text('kind: DeliveryIntent\n', encoding="utf-8")
     before = ledger.read_bytes() if ledger.exists() else None
     starts = []
     result = _retry(tmp_path, signals, auto, lambda *a, **k: starts.append(k['feature']))
@@ -142,7 +142,7 @@ def test_claim_barrier_rechecks_report_bytes_before_new_generation(tmp_path, mon
     starts = []
     result = _retry(tmp_path, signals, auto, lambda *a, **k: starts.append('provider'))
     assert not result['proceed'] and starts == [] and 'changed' in result['reason']
-    assert registry.read_bytes() == before and json.loads(ledger.read_text())['model_calls'] == 2
+    assert registry.read_bytes() == before and json.loads(ledger.read_text(encoding="utf-8"))['model_calls'] == 2
 
 
 def test_takeover_before_new_callback_never_spends_remaining_slot(tmp_path, monkeypatch):
@@ -160,7 +160,7 @@ def test_takeover_before_new_callback_never_spends_remaining_slot(tmp_path, monk
     result = _retry(tmp_path, signals, auto, lambda *a, **k: called.append('provider'))
     assert not result['proceed'] and called == []
     assert aw.shared_registry_path(tmp_path).read_bytes() == expected['claim']
-    assert json.loads(ledger.read_text())['model_calls'] == 2
+    assert json.loads(ledger.read_text(encoding="utf-8"))['model_calls'] == 2
     assert live._restore_package_checkpoint is restore
 
 

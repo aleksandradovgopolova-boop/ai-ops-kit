@@ -65,7 +65,7 @@ def test_ready_dependency_uses_free_slot_before_unrelated_root_finishes(tmp_path
         if pid == "b":
             b_started.set()
             assert c_wrote.wait(2), "готовый C ждёт посторонний B"
-        (tmp_path / pid).write_text(pid)
+        (tmp_path / pid).write_text(pid, encoding="utf-8")
         if pid == "c":
             assert not (tmp_path / "b").exists()
             c_wrote.set()
@@ -73,7 +73,7 @@ def test_ready_dependency_uses_free_slot_before_unrelated_root_finishes(tmp_path
 
     def integrate(results):
         assert list(results) == ["a", "b", "c"]
-        assert {p.name: p.read_text() for p in tmp_path.iterdir()} == {"a": "a", "b": "b", "c": "c"}
+        assert {p.name: p.read_text(encoding="utf-8") for p in tmp_path.iterdir()} == {"a": "a", "b": "b", "c": "c"}
         return _good_integration(results)
 
     result = execute_parallel(graph, runner, integrate)
@@ -92,14 +92,14 @@ def test_unproven_dependency_never_launches_child(tmp_path, bad):
                            {"id": "c", "write_scope": ["c/"], "depends_on": ["a"]}]}
 
     def runner(pkg):
-        (tmp_path / pkg["id"]).write_text("actually ran")
+        (tmp_path / pkg["id"]).write_text("actually ran", encoding="utf-8")
         return bad if pkg["id"] == "a" else _proof("c")
 
     def integrate(_):
         pytest.fail("fan-in запущен после недоказанной зависимости")
 
     result = execute_parallel(graph, runner, integrate)
-    assert (tmp_path / "a").read_text() == "actually ran"
+    assert (tmp_path / "a").read_text(encoding="utf-8") == "actually ran"
     assert not (tmp_path / "c").exists()
     assert result["package_results"]["c"]["status"] == "blocked-dependency"
     assert result["delivery"]["intents"] == 0
@@ -123,7 +123,7 @@ def test_cancelled_future_cannot_start_dependents_or_fan_in(monkeypatch, tmp_pat
                            {"id": "c", "write_scope": ["c/"], "depends_on": ["a"]}]}
 
     def runner(pkg):
-        (tmp_path / pkg["id"]).write_text("ran")
+        (tmp_path / pkg["id"]).write_text("ran", encoding="utf-8")
         return _proof(pkg["id"])
 
     result = execute_parallel(graph, runner, lambda _: pytest.fail("cancelled fan-in"))
@@ -154,7 +154,7 @@ def test_ready_scheduler_never_exceeds_two_or_requested_lower_limit(tmp_path, li
             if len(active) == expected:
                 started.set()
         assert release.wait(2), "контроллер не освободил исполнителей"
-        (tmp_path / pid).write_text(pid)
+        (tmp_path / pid).write_text(pid, encoding="utf-8")
         with lock:
             active.remove(pid)
         return _proof(pid)
@@ -188,15 +188,15 @@ def test_ready_dependent_waits_for_conflicting_active_writer(tmp_path, scope):
         elif pid == "b":
             b_started.set()
             assert a_finished.wait(2)
-            (tmp_path / "shared").write_text("b")
+            (tmp_path / "shared").write_text("b", encoding="utf-8")
         else:
-            assert (tmp_path / "shared").read_text() == "b"
-            (tmp_path / "shared").write_text("bc")
+            assert (tmp_path / "shared").read_text(encoding="utf-8") == "b"
+            (tmp_path / "shared").write_text("bc", encoding="utf-8")
         return _proof(pid)
 
     result = execute_parallel(graph, runner, _good_integration)
     assert result["proceed"] is True
-    assert (tmp_path / "shared").read_text() == "bc"
+    assert (tmp_path / "shared").read_text(encoding="utf-8") == "bc"
 
 
 @pytest.mark.unit
@@ -336,11 +336,11 @@ def test_trace_measures_actual_runner_and_queue_separately(tmp_path, monkeypatch
     clock = iter([10.0, 12.0, 15.0])
     monkeypatch.setattr(executor, "monotonic", lambda: next(clock), raising=False)
     def runner(pkg):
-        (tmp_path / pkg["id"]).write_text("actually executed")
+        (tmp_path / pkg["id"]).write_text("actually executed", encoding="utf-8")
         return _proof(pkg["id"])
     results, trace = executor._run_packages(
         {"integration_order": ["a"]}, {"a": {"id": "a", "write_scope": ["a/"]}}, runner, 1)
-    assert (tmp_path / "a").read_text() == "actually executed"
+    assert (tmp_path / "a").read_text(encoding="utf-8") == "actually executed"
     assert results["a"]["status"] == "pass"
     row = trace[0]
     assert row["queue_seconds"] == 2.0
@@ -353,10 +353,10 @@ def test_trace_preserves_actual_failed_run_and_no_dependent_start(tmp_path):
     graph = {"packages": [{"id": "a", "write_scope": ["a/"]},
                            {"id": "c", "write_scope": ["c/"], "depends_on": ["a"]}]}
     def runner(pkg):
-        (tmp_path / pkg["id"]).write_text("started before error")
+        (tmp_path / pkg["id"]).write_text("started before error", encoding="utf-8")
         raise RuntimeError("controlled package failure")
     result = execute_parallel(graph, runner, lambda _: pytest.fail("failed package fan-in"))
-    assert (tmp_path / "a").read_text() == "started before error"
+    assert (tmp_path / "a").read_text(encoding="utf-8") == "started before error"
     assert not (tmp_path / "c").exists()
     rows = {row["pkg"]: row for row in result["trace"]}
     assert result["package_results"]["a"]["status"] == "error"

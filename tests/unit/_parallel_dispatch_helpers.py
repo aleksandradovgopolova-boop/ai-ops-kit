@@ -9,8 +9,8 @@ def _real_repo(tmp_path, monkeypatch):
     live._git(root, "init", "-q", "-b", "main")
     live._git(root, "config", "user.email", "test@example.test")
     live._git(root, "config", "user.name", "Test")
-    (root / ".gitignore").write_text("features/\n.ai/\n")
-    (root / "seed.txt").write_text("base\n")
+    (root / ".gitignore").write_text("features/\n.ai/\n", encoding="utf-8")
+    (root / "seed.txt").write_text("base\n", encoding="utf-8")
     live._git(root, "add", ".")
     live._git(root, "commit", "-qm", "seed")
     live._git(root, "remote", "add", "origin", "https://github.com/example/child.git")
@@ -30,7 +30,7 @@ def _real_commit(task, signals, root, **options):
     from ai_ops_kit.engine import parallel_live as live
     pid = options["feature"]
     live._git(root, "checkout", "-q", "-B", f"ai-ops/{pid}")
-    (root / f"{pid}.py").write_text(f"VALUE = '{pid}'\n")
+    (root / f"{pid}.py").write_text(f"VALUE = '{pid}'\n", encoding="utf-8")
     live._git(root, "add", f"{pid}.py")
     live._git(root, "commit", "-qm", pid)
     return {"ready_for_pr": True,

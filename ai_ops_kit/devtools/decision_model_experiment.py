@@ -227,8 +227,8 @@ def main(argv=None):
     parser.add_argument('--out', required=True)
     args = parser.parse_args(argv)
     try:
-        report = run(ev.load_dataset(args.dataset), json.loads(Path(args.responses).read_text()), json.loads(Path(args.config).read_text()))
-        Path(args.out).write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + '\n')
+        report = run(ev.load_dataset(args.dataset), json.loads(Path(args.responses).read_text(encoding="utf-8")), json.loads(Path(args.config).read_text(encoding="utf-8")))
+        Path(args.out).write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + '\n', encoding="utf-8")
     except (ValueError, KeyError, TypeError, OSError) as exc:
         parser.exit(2, f'Эксперимент не выполнен: {exc}\n')
     print(report['verdict'])

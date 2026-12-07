@@ -59,7 +59,7 @@ class TestShellPathGuard:
             git_repo, policy)
         assert ev["allowed"] is False
         assert "protected" in ev["reason"]
-        assert (git_repo / "production" / "app.conf").read_text() == "real=1\n"
+        assert (git_repo / "production" / "app.conf").read_text(encoding="utf-8") == "real=1\n"
 
     def test_shell_into_protected_reverted_and_denied(self, git_repo):
         """Тот же путь через shell: раньше проходило молча, теперь откат + запрет."""
@@ -69,7 +69,7 @@ class TestShellPathGuard:
         assert ev["allowed"] is False, "shell в protected-путь обязан быть помечен запрещённым"
         assert ev["fs_guard"]["violations"], "нарушение должно попасть в evidence"
         assert ev["fs_guard"]["violations"][0]["path"] == "production/app.conf"
-        assert (git_repo / "production" / "app.conf").read_text() == "real=1\n", "правка не откачена"
+        assert (git_repo / "production" / "app.conf").read_text(encoding="utf-8") == "real=1\n", "правка не откачена"
 
     def test_shell_creating_new_file_in_protected_removed(self, git_repo):
         """Новый файл в protected-пути удаляется (его нет в HEAD, восстанавливать нечего)."""
@@ -100,7 +100,7 @@ class TestShellPathGuard:
             git_repo, policy)
         assert ev["allowed"] is False
         assert _head(git_repo) == before, "коммит операции обязан быть снят"
-        assert (git_repo / "production" / "app.conf").read_text() == "real=1\n"
+        assert (git_repo / "production" / "app.conf").read_text(encoding="utf-8") == "real=1\n"
         assert any(v["committed"] for v in ev["fs_guard"]["violations"])
 
     def test_shell_deleting_protected_file_restored(self, git_repo):
@@ -109,7 +109,7 @@ class TestShellPathGuard:
         ev = tool_broker.execute(
             {"op": "shell", "command": "rm production/app.conf"}, git_repo, policy)
         assert ev["allowed"] is False
-        assert (git_repo / "production" / "app.conf").read_text() == "real=1\n", "файл не восстановлен"
+        assert (git_repo / "production" / "app.conf").read_text(encoding="utf-8") == "real=1\n", "файл не восстановлен"
 
     def test_shell_moving_content_out_of_protected_reverted_both_sides(self, git_repo):
         """Вынос содержимого переносом: откат ОБЕИХ сторон, иначе копия снаружи остаётся."""
@@ -118,7 +118,7 @@ class TestShellPathGuard:
             {"op": "shell", "command": "git mv production/app.conf src/leaked.conf"},
             git_repo, policy)
         assert ev["allowed"] is False
-        assert (git_repo / "production" / "app.conf").read_text() == "real=1\n"
+        assert (git_repo / "production" / "app.conf").read_text(encoding="utf-8") == "real=1\n"
         assert not (git_repo / "src" / "leaked.conf").exists(), "копия вне protected-пути осталась"
 
     def test_shell_into_allowed_path_untouched(self, git_repo):
@@ -128,7 +128,7 @@ class TestShellPathGuard:
             {"op": "shell", "command": "echo 'y = 2' > src/main.py"}, git_repo, policy)
         assert ev["allowed"] is True
         assert ev["fs_guard"]["violations"] == []
-        assert (git_repo / "src" / "main.py").read_text().strip() == "y = 2"
+        assert (git_repo / "src" / "main.py").read_text(encoding="utf-8").strip() == "y = 2"
 
     def test_pre_existing_dirt_not_blamed(self, git_repo):
         """Грязь, существовавшая ДО операции, не вменяется команде — судится только delta."""
@@ -137,7 +137,7 @@ class TestShellPathGuard:
         ev = tool_broker.execute(
             {"op": "shell", "command": "echo 'y = 2' > src/main.py"}, git_repo, policy)
         assert ev["allowed"] is True, "чужая грязь до операции не должна её запрещать"
-        assert (git_repo / "production" / "app.conf").read_text() == "правил человек\n"
+        assert (git_repo / "production" / "app.conf").read_text(encoding="utf-8") == "правил человек\n"
 
 
 @pytest.mark.unit
@@ -160,7 +160,7 @@ class TestShellPathGuardBoundaries:
             {"op": "shell", "command": "echo дописано >> docs/readme.md"}, git_repo, policy)
         assert ev["allowed"] is False
         assert "write_scope" in ev["reason"]
-        assert (git_repo / "docs" / "readme.md").read_text() == "док\n"
+        assert (git_repo / "docs" / "readme.md").read_text(encoding="utf-8") == "док\n"
 
     def test_non_git_root_guard_silent(self, tmp_path):
         """Не-git дерево: сверять не с чем — сторож молчит и НЕ делает вид, что проверил."""
@@ -189,7 +189,7 @@ class TestShellPathGuardBoundaries:
             {"op": "shell", "command": "echo одобрено > production/app.conf"}, git_repo, policy)
         assert ev["allowed"] is True
         assert ev["fs_guard"]["violations"] == []
-        assert (git_repo / "production" / "app.conf").read_text().strip() == "одобрено"
+        assert (git_repo / "production" / "app.conf").read_text(encoding="utf-8").strip() == "одобрено"
 
 
 @pytest.mark.critical_path
@@ -248,7 +248,7 @@ class TestRevertReportIsHonest:
         assert "production/app.conf" in ev["reason"]
         assert "откачено" in ev["reason"], ev["reason"]
         assert "ОТКАТ НЕ УДАЛСЯ" not in ev["reason"]
-        assert (git_repo / "production" / "app.conf").read_text().strip() == "real=1"
+        assert (git_repo / "production" / "app.conf").read_text(encoding="utf-8").strip() == "real=1"
 @pytest.fixture
 def git_repo_ign(tmp_path):
     """Git-дерево с .gitignore (*.env) и УЖЕ существующим игнорируемым файлом в protected-пути."""

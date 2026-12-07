@@ -164,7 +164,7 @@ class TestCommandSuites:
             monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
         report = bench_performance.run_suite(command_suite, bench_performance.PKG, tmp_path / "logs", 2, 1)
         # Сначала реальный эффект всех трёх команд, затем проверка receipt.
-        assert (tmp_path / "executed.txt").read_text() == "xxx"
+        assert (tmp_path / "executed.txt").read_text(encoding="utf-8") == "xxx"
         result = report["results"]["tiny-runtime"]
         assert result["status"] == "measured"
         assert result["iterations"] == 2
@@ -210,14 +210,14 @@ class TestCommandSuites:
     def test_controlled_slow_command_runs_before_regression_is_detected(self, tmp_path):
         delay = tmp_path / "delay"
         marker = tmp_path / "marker"
-        delay.write_text("0")
+        delay.write_text("0", encoding="utf-8")
         case = {"command": ["{python}", "-c",
                             f"from pathlib import Path; import time; time.sleep(float(Path({str(delay)!r}).read_text())); "
                             f"Path({str(marker)!r}).write_text('executed')"], "timeout_seconds": 5}
         quick = bench_performance.measure_command(case, tmp_path, tmp_path / "quick")
-        delay.write_text("0.25")
+        delay.write_text("0.25", encoding="utf-8")
         slow = bench_performance.measure_command(case, tmp_path, tmp_path / "slow")
-        assert marker.read_text() == "executed"
+        assert marker.read_text(encoding="utf-8") == "executed"
         assert slow["returncode"] == quick["returncode"] == 0
         assert slow["elapsed_ms"] - quick["elapsed_ms"] > 150
         baseline, current = measured_receipt(), measured_receipt()
@@ -256,7 +256,7 @@ class TestCommandSuites:
     ])
     def test_bad_suite_rejected_before_commands(self, tmp_path, bad_case):
         path = tmp_path / "suite.json"
-        path.write_text(json.dumps({"schema_version": 1, "cases": [bad_case]}))
+        path.write_text(json.dumps({"schema_version": 1, "cases": [bad_case]}), encoding="utf-8")
         with pytest.raises(ValueError):
             bench_performance.load_suite(path)
 
@@ -264,7 +264,7 @@ class TestCommandSuites:
         from ai_ops_kit.devtools import host_resource_cli
         monkeypatch.setattr(host_resource_cli, "inherited_slot", lambda: None)
         suite = tmp_path / "suite.json"
-        suite.write_text(json.dumps(command_suite))
+        suite.write_text(json.dumps(command_suite), encoding="utf-8")
         output = tmp_path / "receipt.json"
         assert bench_performance.main(["--suite", str(suite), "--output", str(output)]) == 2
         assert not (tmp_path / "executed.txt").exists()
@@ -278,25 +278,25 @@ class TestCommandSuites:
         set_receipt_metric(current, "median_ms", "elapsed_ms", 200)
         monkeypatch.setattr(bench_performance, "run_suite", lambda *args: current)
         suite, baseline, output = (tmp_path / name for name in ("suite.json", "base.json", "new.json"))
-        suite.write_text(json.dumps(command_suite))
-        baseline.write_text(json.dumps(measured_receipt()))
+        suite.write_text(json.dumps(command_suite), encoding="utf-8")
+        baseline.write_text(json.dumps(measured_receipt()), encoding="utf-8")
         before = baseline.read_bytes()
         assert bench_performance.main(["--suite", str(suite), "--baseline", str(baseline), "--output", str(output)]) == 1
         assert baseline.read_bytes() == before
-        assert json.loads(output.read_text())["status"] == "REGRESSION"
+        assert json.loads(output.read_text(encoding="utf-8"))["status"] == "REGRESSION"
 
     @pytest.mark.parametrize("payload", [None, {}, []])
     def test_explicit_invalid_baseline_stops_before_commands(
             self, monkeypatch, tmp_path, command_suite, capsys, payload):
         suite, baseline, output = (tmp_path / name for name in ("suite.json", "base.json", "new.json"))
-        suite.write_text(json.dumps(command_suite))
-        baseline.write_text(json.dumps(payload))
+        suite.write_text(json.dumps(command_suite), encoding="utf-8")
+        baseline.write_text(json.dumps(payload), encoding="utf-8")
         before = baseline.read_bytes()
         # Без проверки baseline эти команды действительно оставляют marker.
         report = bench_performance.run_suite(command_suite, bench_performance.PKG, tmp_path / "proof", 1, 0)
         marker = tmp_path / "executed.txt"
         assert report["results"]["tiny-runtime"]["status"] == "measured"
-        assert marker.read_text() == "x"
+        assert marker.read_text(encoding="utf-8") == "x"
         marker.unlink()
         assert bench_performance.main(["--suite", str(suite), "--baseline", str(baseline),
                                        "--output", str(output), "--iterations", "1", "--warmup", "0"]) == 2
@@ -308,11 +308,11 @@ class TestCommandSuites:
 
     def test_cli_never_overwrites_existing_receipt(self, tmp_path):
         output = tmp_path / "existing.json"
-        output.write_text("keep")
+        output.write_text("keep", encoding="utf-8")
         with pytest.raises(SystemExit) as exc:
             bench_performance.main(["--suite", "unused", "--output", str(output)])
         assert exc.value.code == 2
-        assert output.read_text() == "keep"
+        assert output.read_text(encoding="utf-8") == "keep"
 
     def test_measurement_preserves_real_lease_through_both_subprocesses(self, monkeypatch, tmp_path):
         from ai_ops_kit.devtools import host_resource_cli
@@ -325,7 +325,7 @@ class TestCommandSuites:
             monkeypatch.setenv("AI_OPS_HOST_SLOT_FD", str(fd))
             monkeypatch.setenv("AI_OPS_HOST_SLOT_PATH", str(lock))
             sample = bench_performance.measure_command(case, bench_performance.PKG, tmp_path / "lease")
-            assert marker.read_text() == "lease-held"
+            assert marker.read_text(encoding="utf-8") == "lease-held"
             assert sample["returncode"] == 0
             assert host_resource_cli.inherited_slot() == fd
         # Только тестовый резерв: общий production host-slot тест не занимает.
@@ -335,7 +335,7 @@ class TestCommandSuites:
     @pytest.mark.parametrize("suite", [[], None, {"schema_version": 1, "cases": [None]}])
     def test_nonobject_suite_or_case_is_rejected(self, tmp_path, suite):
         path = tmp_path / "bad.json"
-        path.write_text(json.dumps(suite))
+        path.write_text(json.dumps(suite), encoding="utf-8")
         with pytest.raises(ValueError):
             bench_performance.load_suite(path)
 
@@ -375,7 +375,7 @@ class TestCommandSuites:
         assert host_resource_cli.inherited_slot() == command_lease
         lock = Path(os.environ["AI_OPS_HOST_SLOT_PATH"])
         lock.unlink()
-        lock.write_text("different test inode")
+        lock.write_text("different test inode", encoding="utf-8")
         assert host_resource_cli.inherited_slot() is None
         marker = tmp_path / "must-not-execute"
         case = {"command": ["{python}", "-c", f"from pathlib import Path; Path({str(marker)!r}).touch()"],
@@ -397,7 +397,7 @@ class TestCommandSuites:
             return result
         monkeypatch.setattr(bench_performance, "measure_command", first_then_lose)
         report = bench_performance.run_suite(command_suite, bench_performance.PKG, tmp_path / "lost-logs", 3, 0)
-        assert (tmp_path / "executed.txt").read_text() == "x"
+        assert (tmp_path / "executed.txt").read_text(encoding="utf-8") == "x"
         assert report["results"]["tiny-runtime"]["status"] == "error"
         assert len(report["results"]["tiny-runtime"]["samples"]) == 2
         assert bench_performance.compare_suites(report, report)["status"] == "ERROR"
@@ -447,7 +447,7 @@ class TestCommandSuites:
                 with pytest.raises((RuntimeError, subprocess.TimeoutExpired)):
                     bench_performance.measure_command(case, tmp_path, tmp_path / event)
             assert started.exists()
-            pid = int(started.read_text())
+            pid = int(started.read_text(encoding="utf-8"))
             time.sleep(.75)
             assert not late.exists(), "owned child cannot create a late effect after measurement returns"
             status = subprocess.run(["ps", "-p", str(pid), "-o", "stat="], capture_output=True, text=True, check=False).stdout.strip()
@@ -455,6 +455,6 @@ class TestCommandSuites:
         finally:
             if started.exists():
                 try:
-                    os.kill(int(started.read_text()), signal.SIGKILL)
+                    os.kill(int(started.read_text(encoding="utf-8")), signal.SIGKILL)
                 except ProcessLookupError:
                     pass

@@ -53,7 +53,7 @@ def receipt(tmp_path):
                 author='writer', reviewer='independent-session', scope='entire-delta',
                 status='pass', findings=[], blockers=[], evidence='review session receipt')
     path = tmp_path / 'review.json'
-    path.write_text(json.dumps(data))
+    path.write_text(json.dumps(data), encoding="utf-8")
     return path
 
 
@@ -101,8 +101,8 @@ def test_missing_and_duplicate_required_job_rejected(receipt):
     ('scope', 'partial'), ('status', 'fail'), ('findings', ['bug']), ('blockers', ['unknown']),
     ('author', 'other'), ('evidence', '')])
 def test_unusable_review_rejected(receipt, field, value):
-    data = json.loads(receipt.read_text()); data[field] = value
-    receipt.write_text(json.dumps(data))
+    data = json.loads(receipt.read_text(encoding="utf-8")); data[field] = value
+    receipt.write_text(json.dumps(data), encoding="utf-8")
     forge = Forge()
     with pytest.raises(premerge.AdmissionError):
         invoke(forge, receipt, merge=True)
@@ -206,10 +206,10 @@ def test_policy_matches_every_current_pr_workflow_job():
     import yaml
 
     root = Path(__file__).resolve().parents[2]
-    policy = json.loads((root / 'quality/premerge-checks.json').read_text())
+    policy = json.loads((root / 'quality/premerge-checks.json').read_text(encoding="utf-8"))
     assert sum(map(len, policy.values())) == 18
     for filename, names in policy.items():
-        workflow = yaml.safe_load((root / '.github/workflows' / filename).read_text())
+        workflow = yaml.safe_load((root / '.github/workflows' / filename).read_text(encoding="utf-8"))
         expanded = []
         for name, job in workflow['jobs'].items():
             matrix = job.get('strategy', {}).get('matrix')
@@ -232,7 +232,7 @@ def test_real_subprocess_cli_uses_fake_gh_and_defaults_to_reads(receipt, tmp_pat
 
     forge = Forge()
     responses = {}
-    policy = json.loads((Path(premerge.__file__).resolve().parents[2] / 'quality/premerge-checks.json').read_text())
+    policy = json.loads((Path(premerge.__file__).resolve().parents[2] / 'quality/premerge-checks.json').read_text(encoding="utf-8"))
     responses[f'repos/{REPO}/pulls/7'] = forge.pr
     responses[f'repos/{REPO}/git/ref/heads/main'] = forge.main_ref
     for i, (workflow, names) in enumerate(policy.items(), 1):
@@ -240,7 +240,7 @@ def test_real_subprocess_cli_uses_fake_gh_and_defaults_to_reads(receipt, tmp_pat
             'total_count': 1, 'workflow_runs': [dict(forge.run, id=i, path='.github/workflows/' + workflow)]}
         responses[f'repos/{REPO}/actions/runs/{i}/attempts/2/jobs?per_page=100&page=1'] = {
             'total_count': len(names), 'jobs': [dict(name=n, status='completed', conclusion='success') for n in names]}
-    fixture = tmp_path / 'responses.json'; fixture.write_text(json.dumps(responses))
+    fixture = tmp_path / 'responses.json'; fixture.write_text(json.dumps(responses), encoding="utf-8")
     log = tmp_path / 'calls.jsonl'
     binary = tmp_path / 'gh'
     binary.write_text('#!' + sys.executable + '\n' +
@@ -248,7 +248,7 @@ def test_real_subprocess_cli_uses_fake_gh_and_defaults_to_reads(receipt, tmp_pat
                       f'log=Path({str(log)!r})\n' +
                       'with log.open("a") as f: f.write(json.dumps(sys.argv[1:])+"\\n")\n' +
                       'assert sys.argv[1]=="api", "real merge prohibited in smoke"\n' +
-                      f'print(json.dumps(json.loads(Path({str(fixture)!r}).read_text())[sys.argv[2]]))\n')
+                      f'print(json.dumps(json.loads(Path({str(fixture)!r}).read_text())[sys.argv[2]]))\n', encoding="utf-8")
     binary.chmod(0o755)
     monkeypatch.setenv('PATH', str(tmp_path) + os.pathsep + os.environ['PATH'])
     result = subprocess.run([sys.executable, '-m', 'ai_ops_kit.devtools.premerge', '--repo', REPO,
@@ -257,7 +257,7 @@ def test_real_subprocess_cli_uses_fake_gh_and_defaults_to_reads(receipt, tmp_pat
                             text=True, capture_output=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(result.stdout)['status'] == 'admitted'
-    recorded = [json.loads(line) for line in log.read_text().splitlines()]
+    recorded = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     assert len(recorded) == 8 and all(c[0] == 'api' for c in recorded)
 
 

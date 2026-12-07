@@ -27,8 +27,8 @@ def git_repo(tmp_path):
     repo = tmp_path / "child"
     repo.mkdir()
     (repo / ".ai" / "managed").mkdir(parents=True)
-    (repo / ".ai-ops.yaml").write_text("parent:\n  installed_version: 3.36.12\n")
-    (repo / ".ai" / "managed" / "VERSION").write_text("3.36.12\n")
+    (repo / ".ai-ops.yaml").write_text("parent:\n  installed_version: 3.36.12\n", encoding="utf-8")
+    (repo / ".ai" / "managed" / "VERSION").write_text("3.36.12\n", encoding="utf-8")
     _git(repo, "init", "-q")
     _git(repo, "config", "user.email", "t@t")
     _git(repo, "config", "user.name", "t")
@@ -46,7 +46,7 @@ class TestManagedDriftPreflight:
 
     def test_uncommitted_managed_file_warns(self, git_repo):
         """Modified .ai/managed/ file -> warning with file count."""
-        (git_repo / ".ai" / "managed" / "VERSION").write_text("3.36.13\n")
+        (git_repo / ".ai" / "managed" / "VERSION").write_text("3.36.13\n", encoding="utf-8")
         result = managed_drift_preflight(git_repo)
         assert result is not None
         assert "warning" in result
@@ -56,7 +56,7 @@ class TestManagedDriftPreflight:
 
     def test_uncommitted_ai_ops_yaml_warns(self, git_repo):
         """Modified .ai-ops.yaml -> warning (installed_version drift)."""
-        (git_repo / ".ai-ops.yaml").write_text("parent:\n  installed_version: 3.36.13\n")
+        (git_repo / ".ai-ops.yaml").write_text("parent:\n  installed_version: 3.36.13\n", encoding="utf-8")
         result = managed_drift_preflight(git_repo)
         assert result is not None
         assert "ai-ops.yaml" in result["warning"]  # f[3:] strips " M " prefix
@@ -64,7 +64,7 @@ class TestManagedDriftPreflight:
     def test_multiple_files_sample(self, git_repo):
         """Many modified files -> sample shown, count correct."""
         for i in range(7):
-            (git_repo / ".ai" / "managed" / f"file{i}.py").write_text(f"v{i}\n")
+            (git_repo / ".ai" / "managed" / f"file{i}.py").write_text(f"v{i}\n", encoding="utf-8")
         result = managed_drift_preflight(git_repo)
         assert result is not None
         assert "7 файл(ов)" in result["warning"]
@@ -73,6 +73,6 @@ class TestManagedDriftPreflight:
     def test_unrelated_changes_no_warning(self, git_repo):
         """Changes outside .ai/managed/ and .ai-ops.yaml -> no warning."""
         (git_repo / "src").mkdir()
-        (git_repo / "src" / "main.py").write_text("print('hello')\n")
+        (git_repo / "src" / "main.py").write_text("print('hello')\n", encoding="utf-8")
         result = managed_drift_preflight(git_repo)
         assert result is None

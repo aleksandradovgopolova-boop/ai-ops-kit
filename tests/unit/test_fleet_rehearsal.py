@@ -15,7 +15,7 @@ pytestmark = pytest.mark.unit
 
 
 def test_release_waits_for_rehearsal_at_exact_sha():
-    jobs = yaml.safe_load((KIT / ".github/workflows/release.yml").read_text())["jobs"]
+    jobs = yaml.safe_load((KIT / ".github/workflows/release.yml").read_text(encoding="utf-8"))["jobs"]
     field = jobs["field-rehearsal"]
     assert field["permissions"] == {"contents": "read"}
     assert field["steps"][0]["with"] == {"ref": "${{ github.sha }}", "persist-credentials": False}
@@ -29,7 +29,7 @@ def test_duplicate_project_does_not_count_as_second_reference(tmp_path):
     cases = rehearsal.load_cases(KIT / "qualification/fleet-rehearsal.yaml")
     case = dict(cases[0], repository=cases[0]["repository"].upper())
     path = tmp_path / "fleet.yaml"
-    path.write_text(yaml.safe_dump({"schema_version": 1, "cases": [cases[0], case]}))
+    path.write_text(yaml.safe_dump({"schema_version": 1, "cases": [cases[0], case]}), encoding="utf-8")
     with pytest.raises(rehearsal.RehearsalError, match="invalid_reference_repository"):
         rehearsal.load_cases(path)
 
@@ -44,27 +44,27 @@ def test_witness_requires_installed_new_version_then_rejects_smoke(tmp_path):
     managed = tmp_path / ".ai/managed"
     managed.mkdir(parents=True)
     version = managed / "VERSION"
-    version.write_text("4.11.4\n")
+    version.write_text("4.11.4\n", encoding="utf-8")
     witness = tmp_path / "witness"
     payload = tmp_path / "expected.json"
     payload.write_text(json.dumps({"files": {".ai/managed/engine.py": hashlib.sha256(b"new").hexdigest()},
-                                   "removed": [".ai/managed/old.py"]}))
+                                   "removed": [".ai/managed/old.py"]}), encoding="utf-8")
     cmd = [sys.executable, "-c", rehearsal._WITNESS, "4.13.1", str(witness), str(payload)]
     assert subprocess.run(cmd, cwd=tmp_path, check=False).returncode == 7
     assert not witness.exists()
-    version.write_text("4.13.1\n")
+    version.write_text("4.13.1\n", encoding="utf-8")
     assert subprocess.run(cmd, cwd=tmp_path, check=False).returncode == 7
     (managed / "engine.py").write_bytes(b"new")
     (managed / "old.py").touch()
     assert subprocess.run(cmd, cwd=tmp_path, check=False).returncode == 7
     (managed / "old.py").unlink()
     config = tmp_path / ".ai-ops.yaml"
-    config.write_text("parent:\n  installed_version: 4.11.4\n")
+    config.write_text("parent:\n  installed_version: 4.11.4\n", encoding="utf-8")
     assert subprocess.run(cmd, cwd=tmp_path, check=False).returncode == 7
     assert not witness.exists()
-    config.write_text("parent:\n  installed_version: 4.13.1\n")
+    config.write_text("parent:\n  installed_version: 4.13.1\n", encoding="utf-8")
     assert subprocess.run(cmd, cwd=tmp_path, check=False).returncode == 9
-    assert witness.read_text() == "4.13.1"
+    assert witness.read_text(encoding="utf-8") == "4.13.1"
 
 
 def test_rehearsal_requires_both_apply_and_rollback(monkeypatch):
@@ -116,21 +116,21 @@ def test_real_worker_separates_migration_output_from_receipt(installed):
         managed = root / ".ai/managed"
         old = "4.0.0"
         version = managed / "VERSION"
-        version.write_text(f"{old}\n")
+        version.write_text(f"{old}\n", encoding="utf-8")
         checksums = managed / ".checksums.json"
         hashes = json.loads(checksums.read_bytes())
         hashes["files"]["VERSION"] = hashlib.sha256(version.read_bytes()).hexdigest()
-        checksums.write_text(json.dumps(hashes))
+        checksums.write_text(json.dumps(hashes), encoding="utf-8")
         provenance = managed / ".provenance.json"
         prov = json.loads(provenance.read_bytes())
         prov["installed_version"] = old
-        provenance.write_text(json.dumps(prov))
+        provenance.write_text(json.dumps(prov), encoding="utf-8")
         cfg = root / ".ai-ops.yaml"
         config = yaml.safe_load(cfg.read_bytes())
         config["parent"]["installed_version"] = old
-        cfg.write_text(yaml.safe_dump(config))
+        cfg.write_text(yaml.safe_dump(config), encoding="utf-8")
         receipt = rehearsal._worker(KIT, root, {"installed_version": old}, "apply", case_dir / "unused")
-        assert receipt["smoke_checks"] >= 1 and receipt["to"] == (KIT / "VERSION").read_text().strip()
+        assert receipt["smoke_checks"] >= 1 and receipt["to"] == (KIT / "VERSION").read_text(encoding="utf-8").strip()
         assert (case_dir / "result-apply.json").is_file()
 
 

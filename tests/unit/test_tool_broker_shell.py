@@ -510,7 +510,7 @@ class TestP0ShellWriteScope:
         assert ev["allowed"] is False, "shell мимо write_scope обязан быть помечен запрещённым"
         assert ev["fs_guard"]["violations"], "нарушение scope должно попасть в evidence"
         assert "write_scope" in ev["reason"]
-        assert (p0_repo / "out_of_scope" / "x.py").read_text() == "orig = 1\n", "правка не откачена"
+        assert (p0_repo / "out_of_scope" / "x.py").read_text(encoding="utf-8") == "orig = 1\n", "правка не откачена"
 
     def test_model_shell_in_scope_passes(self, p0_repo):
         """In-scope shell-запись по-прежнему проходит: сторож судит только вне scope."""
@@ -519,7 +519,7 @@ class TestP0ShellWriteScope:
             {"op": "shell", "command": "echo 'y = 2' > src/main.py"}, p0_repo, policy)
         assert ev["allowed"] is True, ev.get("reason")
         assert ev["fs_guard"]["violations"] == []
-        assert (p0_repo / "src" / "main.py").read_text().strip() == "y = 2"
+        assert (p0_repo / "src" / "main.py").read_text(encoding="utf-8").strip() == "y = 2"
 
     def test_install_policy_keeps_out_of_scope_writes(self, p0_repo):
         """Разведение политик: фаза install пишет lock/артефакты вне scope и НЕ откатывается.

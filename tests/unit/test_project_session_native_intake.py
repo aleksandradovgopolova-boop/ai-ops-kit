@@ -65,7 +65,7 @@ def test_intake_then_real_controller_preserves_existing_handoff(project, monkeyp
     assert prepared["execution"]["prepared"] is True
     feature = project / "features" / ("session-" + task["request_id"])
     assert (feature / "workitem.yaml").is_file() and (feature / "run-plan.yaml").is_file()
-    assert json.loads((feature / "run-report.json").read_text())["status"] == "planned"
+    assert json.loads((feature / "run-report.json").read_text(encoding="utf-8"))["status"] == "planned"
     before = state(project)
     assert cli.initial_intake(project, "codex", "native", task["prompt"]) == prepared
     assert state(project) == before and prepared["status"] != "accepted"
@@ -132,9 +132,9 @@ def test_other_runtime_does_not_gain_unqualified_intake(project):
 def test_stock_installed_intake_uses_delivered_code_without_model(installed_copy):
     from installer import team_setup
     config_path = installed_copy / ".ai-ops.yaml"
-    config = yaml.safe_load(config_path.read_text())
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     config.setdefault("standard", {})["team_session"] = "required"
-    config_path.write_text(yaml.safe_dump(config))
+    config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
     team_setup.ensure_team_session(installed_copy)  # synthetic project only, no native trust
     process = subprocess.run([sys.executable, "-P", "-m", "ai_ops_kit.cli.project_session",
                               "intake", "--runtime", "codex", "--session", "installed"],
@@ -145,7 +145,7 @@ def test_stock_installed_intake_uses_delivered_code_without_model(installed_copy
     assert task["status"] == "pending" and task["input_origin"]["identity_scope"] == "declared"
     assert task["binding"]["root"] == str(installed_copy.resolve())
     directory = sessions.session_dir(installed_copy, "codex", "installed")
-    assert json.loads((directory / (task["request_id"] + ".json")).read_text())["prompt"] == "Исследуй отмену задачи"
+    assert json.loads((directory / (task["request_id"] + ".json")).read_text(encoding="utf-8"))["prompt"] == "Исследуй отмену задачи"
     assert not list(directory.glob("*.execution-claim")) and not (installed_copy / "features").exists()
 
 
@@ -224,9 +224,9 @@ raise SystemExit(cli.main(['intake','--runtime','codex','--session','native']))
         process.stdin = None
         deadline = time.monotonic() + 30  # потолок только от зависания: ждём событие
         # Ждём содержимое, а не появление файла: write_text создаёт его пустым до записи.
-        while not (marker.exists() and marker.read_text() == "entered") and time.monotonic() < deadline:
+        while not (marker.exists() and marker.read_text(encoding="utf-8") == "entered") and time.monotonic() < deadline:
             time.sleep(0.01)
-        assert marker.read_text() == "entered" and process.poll() is None
+        assert marker.read_text(encoding="utf-8") == "entered" and process.poll() is None
         started = time.monotonic()
         if cancel:
             process.send_signal(signal.SIGINT)
@@ -333,12 +333,12 @@ def test_controller_failure_survives_reconcile(project, monkeypatch, capsys, wri
     assert saved["status"] == "blocked" and saved["execution"]["controller_exit_code"] == 73
     assert not saved["execution"].get("prepared")
     log = sessions.session_dir(project, "codex", "native") / "process.stderr.log"
-    assert "local diagnostic marker" in log.read_text()
+    assert "local diagnostic marker" in log.read_text(encoding="utf-8")
     assert str(log.relative_to(project)) in saved["blocker"] and "73" in saved["blocker"]
     assert "local diagnostic marker" not in saved["blocker"]
     report = project / "features" / ("session-" + task["request_id"]) / "run-report.json"
     if write_report:
-        assert json.loads(report.read_text())["status"] == "planned"
+        assert json.loads(report.read_text(encoding="utf-8"))["status"] == "planned"
     else:
         assert not report.exists()
     before = state(project)

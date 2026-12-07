@@ -195,14 +195,14 @@ def test_the_release_corpus_is_not_empty():
 def test_release_checkout_changes_exact_revision_and_removes_old_files(tmp_path):
     root = _child_repo(tmp_path / "source")
     old = root / "old-only.txt"
-    old.write_text("old\n")
+    old.write_text("old\n", encoding="utf-8")
     _git("add", "-A", cwd=root)
     _git("commit", "-qm", "first release", cwd=root)
     _git("tag", "first", cwd=root)
     first = _git("rev-parse", "HEAD", cwd=root).stdout
     old.unlink()
-    (root / "new-only.txt").write_text("new\n")
-    (root / "src/app.py").write_text("changed\n")
+    (root / "new-only.txt").write_text("new\n", encoding="utf-8")
+    (root / "src/app.py").write_text("changed\n", encoding="utf-8")
     _git("add", "-A", cwd=root)
     _git("commit", "-qm", "second release", cwd=root)
     _git("tag", "second", cwd=root)
@@ -210,28 +210,28 @@ def test_release_checkout_changes_exact_revision_and_removes_old_files(tmp_path)
     assert first != second
     _checkout_release(root, "first")
     assert _git("rev-parse", "HEAD", cwd=root).stdout == first
-    assert old.read_text() == "old\n"
+    assert old.read_text(encoding="utf-8") == "old\n"
     assert not (root / "new-only.txt").exists()
-    assert (root / "src/app.py").read_text() == "def main():\n    return 0\n"
+    assert (root / "src/app.py").read_text(encoding="utf-8") == "def main():\n    return 0\n"
     _checkout_release(root, "second")
     assert _git("rev-parse", "HEAD", cwd=root).stdout == second
     assert not old.exists()
-    assert (root / "new-only.txt").read_text() == "new\n"
-    assert (root / "src/app.py").read_text() == "changed\n"
+    assert (root / "new-only.txt").read_text(encoding="utf-8") == "new\n"
+    assert (root / "src/app.py").read_text(encoding="utf-8") == "changed\n"
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("kind", ["tracked", "untracked", "ignored"])
 def test_release_checkout_refuses_dirty_source_without_overwriting(tmp_path, kind):
     root = _child_repo(tmp_path / "source")
-    (root / ".gitignore").write_text("ignored.txt\n")
+    (root / ".gitignore").write_text("ignored.txt\n", encoding="utf-8")
     _git("add", "-A", cwd=root)
     _git("commit", "-qm", "ignore", cwd=root)
     head = _git("rev-parse", "HEAD", cwd=root).stdout
     path = root / {"tracked": "src/app.py", "untracked": "extra.txt", "ignored": "ignored.txt"}[kind]
-    path.write_text("unexpected mutation\n")
-    assert path.read_text() == "unexpected mutation\n"
+    path.write_text("unexpected mutation\n", encoding="utf-8")
+    assert path.read_text(encoding="utf-8") == "unexpected mutation\n"
     with pytest.raises(AssertionError, match="исходники релиза изменены"):
         _checkout_release(root, "HEAD~1")
-    assert path.read_text() == "unexpected mutation\n"
+    assert path.read_text(encoding="utf-8") == "unexpected mutation\n"
     assert _git("rev-parse", "HEAD", cwd=root).stdout == head

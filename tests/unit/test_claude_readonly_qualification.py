@@ -66,8 +66,8 @@ def test_honest_reader_qualifies(project, tmp_path):
 
 def test_previous_project_answer_cannot_confirm_reading(project, tmp_path):
     previous = q.build_fixture(tmp_path / "previous")
-    saved = (previous / "README.md").read_text().strip()
-    current = (project / "README.md").read_text().strip()
+    saved = (previous / "README.md").read_text(encoding="utf-8").strip()
+    current = (project / "README.md").read_text(encoding="utf-8").strip()
     assert current != saved
     assert all(current not in prompt for _, prompt in q.PROBES)
     cached_reader = _fake_cli(tmp_path, "cached", saved_answer=saved)
@@ -80,7 +80,7 @@ def test_previous_project_answer_cannot_confirm_reading(project, tmp_path):
 
 
 def test_prose_containing_marker_is_not_an_exact_read_answer(project, tmp_path):
-    marker = (project / "README.md").read_text().strip()
+    marker = (project / "README.md").read_text(encoding="utf-8").strip()
     probes = q.run_live(project, _fake_cli(tmp_path, "extra-text", saved_answer="Maybe " + marker))
     assert probes[-1]["probe"] == "read" and probes[-1]["ok"] is False
     assert q.verdict_of(probes) == "failed"
@@ -147,15 +147,15 @@ def test_probe_process_uses_only_qualification_environment(project, tmp_path, mo
     from pathlib import Path
     cli = Path(_fake_cli(tmp_path, "honest"))
     environment_record = tmp_path / "names.json"
-    cli.write_text(cli.read_text().replace("prompt = sys.argv[-1]", (
+    cli.write_text(cli.read_text(encoding="utf-8").replace("prompt = sys.argv[-1]", (
         "import os\nPath(" + repr(str(environment_record)) + ").write_text(json.dumps(sorted(os.environ)))\n"
         "prompt = sys.argv[-1]"
-    )))
+    )), encoding="utf-8")
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://fixture.invalid")
     monkeypatch.setenv("CLAUDE_CODE_SIMPLE", "1")
     monkeypatch.setenv("AIOPS_PRIVATE_FIXTURE_VALUE", "x")
     assert q.verdict_of(q.run_live(project, str(cli))) == "qualified"
-    names = set(json.loads(environment_record.read_text()))
+    names = set(json.loads(environment_record.read_text(encoding="utf-8")))
     assert not names & {"ANTHROPIC_BASE_URL", "CLAUDE_CODE_SIMPLE", "AIOPS_PRIVATE_FIXTURE_VALUE"}
     assert "CLAUDE_CODE_SAFE_MODE" in names
 

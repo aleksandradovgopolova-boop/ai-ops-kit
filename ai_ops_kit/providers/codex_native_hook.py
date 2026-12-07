@@ -51,7 +51,7 @@ def prepare(root: str | os.PathLike[str]) -> tuple[Path, str]:
         raise NativeError("native config directory не может быть symlink")
     for relative, content in files.items():
         path = directory / relative
-        if path.is_symlink() or (path.exists() and path.read_text() != content):
+        if path.is_symlink() or (path.exists() and path.read_text(encoding="utf-8") != content):
             raise NativeError("native workspace изменён; требуется проверка владельцем, перезаписи нет")
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         if not path.exists():
@@ -76,7 +76,7 @@ def handle(directory: Path, payload: dict[str, Any]) -> dict[str, Any]:
     """Нет копии auth, автоматического trust и разрешения инструментов."""
     event = payload.get("hook_event_name")
     if event == "SessionStart":
-        context = json.loads((directory / "context.json").read_text())
+        context = json.loads((directory / "context.json").read_text(encoding="utf-8"))
         if context.get("policy") != policy_digest():
             return {"continue": False, "stopReason": "AI Ops native policy changed"}
         ack = dict(context, session_id=payload.get("session_id"))

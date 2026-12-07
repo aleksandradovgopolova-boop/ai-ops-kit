@@ -53,7 +53,7 @@ def _detect(tmp_path, files, override=''):
 def test_codeql_runs_delivered_detection_without_scanning_kit(tmp_path, files, languages):
     result, output = _detect(tmp_path, files)
     assert result.returncode == 0, result.stderr
-    assert json.loads(output.read_text().removeprefix('languages=')) == languages
+    assert json.loads(output.read_text(encoding="utf-8").removeprefix('languages=')) == languages
     if not languages:
         assert 'SAST не подтверждён' in result.stdout
 
@@ -68,7 +68,7 @@ def test_codeql_invalid_override_is_not_a_green_skip(tmp_path, override):
 def test_codeql_explicit_language_is_used(tmp_path):
     result, output = _detect(tmp_path, ['service.go'], '["go"]')
     assert result.returncode == 0, result.stderr
-    assert json.loads(output.read_text().removeprefix('languages=')) == ['go']
+    assert json.loads(output.read_text(encoding="utf-8").removeprefix('languages=')) == ['go']
 
 
 def test_codeql_matrix_uses_detected_product_languages():
@@ -114,9 +114,9 @@ def test_pr_baseline_guard_executes_against_real_git_base(tmp_path, accepted, pr
         if n is None:
             p.unlink(missing_ok=True)
         else:
-            p.write_text('broken: [\n' if n == 'broken' else f'verified_orphans: {n}\n')
+            p.write_text('broken: [\n' if n == 'broken' else f'verified_orphans: {n}\n', encoding="utf-8")
     put(accepted)
-    (root / 'README.md').write_text('fixture\n')
+    (root / 'README.md').write_text('fixture\n', encoding="utf-8")
     subprocess.run(['git', '-C', str(root), 'add', '-A'], check=True)
     subprocess.run(['git', '-C', str(root), 'commit', '-qm', 'baseline'], check=True)
     base = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD']).decode().strip()

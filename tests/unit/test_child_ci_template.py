@@ -351,7 +351,7 @@ def test_recorder_still_commits_and_pushes():
 
 def _record_steps():
     import yaml
-    return yaml.safe_load((TEMPLATES / "ai-ops-record.yml").read_text())["jobs"]["record"]["steps"]
+    return yaml.safe_load((TEMPLATES / "ai-ops-record.yml").read_text(encoding="utf-8"))["jobs"]["record"]["steps"]
 
 
 def _record_repo(root):
@@ -362,7 +362,7 @@ def _record_repo(root):
                 "features/b/blueprint.yaml", "src/code.py"):
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("original\n")
+        path.write_text("original\n", encoding="utf-8")
     _git(root, "add", ".")
     _git(root, "commit", "-qm", "initial")
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
@@ -385,7 +385,7 @@ def test_recorder_early_applicability_keeps_old_git_selection(tmp_path, scenario
     root.mkdir(); runtime.mkdir()
     before = _record_repo(root)
     if scenario == "source":
-        (root / "src/code.py").write_text("changed\n")
+        (root / "src/code.py").write_text("changed\n", encoding="utf-8")
     elif scenario == "rename":
         _git(root, "mv", "features/a/spec.md", "features/b/spec.md")
     elif scenario == "delete-file":
@@ -394,11 +394,11 @@ def test_recorder_early_applicability_keeps_old_git_selection(tmp_path, scenario
         shutil.rmtree(root / "features/a")
     elif scenario == "missing-blueprint":
         (root / "features/a/blueprint.yaml").unlink()
-        (root / "features/a/spec.md").write_text("changed\n")
+        (root / "features/a/spec.md").write_text("changed\n", encoding="utf-8")
     else:
-        (root / "features/a/spec.md").write_text("changed\n")
+        (root / "features/a/spec.md").write_text("changed\n", encoding="utf-8")
         if scenario == "multiple":
-            (root / "features/b/spec.md").write_text("changed\n")
+            (root / "features/b/spec.md").write_text("changed\n", encoding="utf-8")
     _git(root, "add", "-A"); _git(root, "commit", "-qm", "event")
     before = {"manual": "", "unknown-before": "unavailable", "zero-before": "0" * 40}.get(scenario, before)
     legacy = '''BEFORE="$EVENT_BEFORE"
@@ -417,9 +417,9 @@ true
     detection = next(s for s in _record_steps() if s.get("id") == "changed")
     new = _record_shell(detection, root, before, runtime)
     assert new.returncode == 0, new.stderr
-    selected = (runtime / "ai-ops-record-features.txt").read_text().splitlines()
+    selected = (runtime / "ai-ops-record-features.txt").read_text(encoding="utf-8").splitlines()
     assert selected == old.stdout.splitlines()
-    assert ("applicable=true" in (runtime / "output").read_text()) == bool(selected)
+    assert ("applicable=true" in (runtime / "output").read_text(encoding="utf-8")) == bool(selected)
     assert bool(selected) == (scenario not in ("source", "delete-feature", "missing-blueprint"))
     if scenario == "multiple":
         assert selected == ["a", "b"]
@@ -448,14 +448,14 @@ if [ "$1" = rev-parse ]; then
   exit "$status"
 fi
 exec {real_git} "$@"
-''')
+''', encoding="utf-8")
         spy.chmod(0o755)
         env_extra["PATH"] = str(binaries) + os.pathsep + os.environ["PATH"]
     detection = next(s for s in _record_steps() if s.get("id") == "changed")
     first = _record_shell(detection, root, "", runtime, env_extra)
     assert first.returncode != 0, first.stdout
     if (runtime / "output").exists():
-        assert "applicable=false" not in (runtime / "output").read_text()
+        assert "applicable=false" not in (runtime / "output").read_text(encoding="utf-8")
     shutil.rmtree(root / ".git")
     broken = _record_shell(detection, root, "unavailable", runtime, env_extra)
     assert broken.returncode != 0
@@ -477,13 +477,13 @@ def test_recorder_no_work_does_not_start_setup_install_clone_or_record(tmp_path,
     root, runtime = tmp_path / "repo", tmp_path / "runtime"
     root.mkdir(); runtime.mkdir()
     _record_repo(root)
-    (root / "src/code.py").write_text("source-only change\n")
+    (root / "src/code.py").write_text("source-only change\n", encoding="utf-8")
     _git(root, "add", "."); _git(root, "commit", "-qm", "source-only")
     steps = _record_steps()
     assert steps[1].get("id") == "changed", "определение scope должно идти сразу после checkout"
     result = _record_shell(steps[1], root, "", runtime)
     assert result.returncode == 0, result.stderr
-    assert "applicable=false" in (runtime / "output").read_text()
+    assert "applicable=false" in (runtime / "output").read_text(encoding="utf-8")
     for step in steps[2:]:
         assert not _record_condition(step.get("if", ""), False, self_hosted), step
     assert not (runtime / "ai-ops-kit").exists()
@@ -495,17 +495,17 @@ def test_recorder_applicable_feature_reaches_real_record_step(tmp_path):
     root, runtime, binaries = tmp_path / "repo", tmp_path / "runtime", tmp_path / "bin"
     root.mkdir(); runtime.mkdir(); binaries.mkdir()
     _record_repo(root)
-    (root / "features/a/spec.md").write_text("changed\n")
+    (root / "features/a/spec.md").write_text("changed\n", encoding="utf-8")
     _git(root, "add", "."); _git(root, "commit", "-qm", "feature")
     steps = _record_steps()
     assert _record_shell(next(s for s in steps if s.get("id") == "changed"), root, "", runtime).returncode == 0
     recorder = next(s for s in steps if "run_report" in s.get("run", ""))
     spy, receipt = binaries / "python3", runtime / "recorded"
-    spy.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {shlex.quote(str(receipt))}\n")
+    spy.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {shlex.quote(str(receipt))}\n", encoding="utf-8")
     spy.chmod(0o755)
     result = subprocess.run(["bash", "-eo", "pipefail", "-c", recorder["run"]], cwd=root,
                             env={**os.environ, "RUNNER_TEMP": str(runtime),
                                  "PATH": str(binaries) + os.pathsep + os.environ["PATH"]},
                             text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
-    assert receipt.read_text().splitlines() == ["-m ai_ops_kit.lifecycle.run_report features/a --record"]
+    assert receipt.read_text(encoding="utf-8").splitlines() == ["-m ai_ops_kit.lifecycle.run_report features/a --record"]

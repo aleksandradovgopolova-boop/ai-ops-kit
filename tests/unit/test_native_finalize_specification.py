@@ -14,18 +14,18 @@ SIGNALS = {'task_type': 'ENGINEERING', 'size': 'M', 'risk': 'medium'}
 
 
 def native_project(root):
-    (root/'.ai-ops.yaml').write_text('openspec:\n  enabled: false\n')
+    (root/'.ai-ops.yaml').write_text('openspec:\n  enabled: false\n', encoding="utf-8")
     path, _, _ = spec_levels.create_spec(root, WID, SIGNALS)
-    doc = yaml.safe_load(path.read_text())
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     for name in doc['sections']:
         doc['sections'][name] = {'status': 'complete', 'content': f'Конкретное описание {name} для этой задачи.'}
-    path.write_text(yaml.safe_dump(doc, allow_unicode=True))
+    path.write_text(yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
     directory = root/'.ai/runplan'/WID
     directory.mkdir(parents=True)
     (directory/'requirements.yaml').write_text(yaml.safe_dump({
         'schema_version': 1, 'kind': 'requirements-artifact',
         'requirements': [{'id': 'R1', 'statement': 'Сохранять результат задачи',
-                          'acceptance': ['После проверки сохранённый результат доступен']}]}))
+                          'acceptance': ['После проверки сохранённый результат доступен']}]}), encoding="utf-8")
     return path
 
 
@@ -58,7 +58,7 @@ def test_native_specification_uses_real_artifacts_without_cli_or_writes(tmp_path
                                        'foreign-workitem', 'foreign-requirements', 'needs-human', 'broken-yaml'])
 def test_native_specification_rejects_incomplete_or_foreign_artifacts(tmp_path, mutation):
     path = native_project(tmp_path)
-    doc = yaml.safe_load(path.read_text())
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     if mutation == 'empty-content':
         doc['sections']['requirements']['content'] = ''
     elif mutation == 'foreign-workitem':
@@ -68,15 +68,15 @@ def test_native_specification_rejects_incomplete_or_foreign_artifacts(tmp_path, 
     if mutation == 'missing-requirements':
         (tmp_path/'.ai/runplan'/WID/'requirements.yaml').unlink()
     elif mutation == 'invalid-requirements':
-        (tmp_path/'.ai/runplan'/WID/'requirements.yaml').write_text('requirements: []\n')
+        (tmp_path/'.ai/runplan'/WID/'requirements.yaml').write_text('requirements: []\n', encoding="utf-8")
     elif mutation == 'foreign-requirements':
         requirement_path = tmp_path/'.ai/runplan'/WID/'requirements.yaml'
-        data = yaml.safe_load(requirement_path.read_text());data['workitem_id'] = 'foreign-task'
-        requirement_path.write_text(yaml.safe_dump(data))
+        data = yaml.safe_load(requirement_path.read_text(encoding="utf-8"));data['workitem_id'] = 'foreign-task'
+        requirement_path.write_text(yaml.safe_dump(data), encoding="utf-8")
     elif mutation == 'broken-yaml':
-        path.write_text('sections: [unterminated')
+        path.write_text('sections: [unterminated', encoding="utf-8")
     else:
-        path.write_text(yaml.safe_dump(doc, allow_unicode=True))
+        path.write_text(yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
     before = snapshot(tmp_path)
     evidence = pipeline_evidence._reevaluate_artifact_evidence(tmp_path, WID, ['specification'])
     assert snapshot(tmp_path) == before
@@ -100,7 +100,7 @@ def test_native_gate_still_requires_every_declared_evidence_key(provided):
 def test_actual_pipeline_uses_config_instead_of_authored_profile_signal(tmp_path, monkeypatch, enabled):
     from ai_ops_kit.engine import execution_pipeline, run_plan
     native_project(tmp_path)
-    (tmp_path/'.ai-ops.yaml').write_text(yaml.safe_dump({'openspec': {'enabled': enabled}}))
+    (tmp_path/'.ai-ops.yaml').write_text(yaml.safe_dump({'openspec': {'enabled': enabled}}), encoding="utf-8")
     calls = []
     def cli(*args):
         calls.append(args)
@@ -118,21 +118,21 @@ def test_actual_pipeline_uses_config_instead_of_authored_profile_signal(tmp_path
 
 @pytest.mark.parametrize('value', ['"false"', '0', '[]'])
 def test_invalid_openspec_setting_does_not_select_native_mode(tmp_path, value):
-    (tmp_path/'.ai-ops.yaml').write_text(f'openspec:\n  enabled: {value}\n')
+    (tmp_path/'.ai-ops.yaml').write_text(f'openspec:\n  enabled: {value}\n', encoding="utf-8")
     assert pipeline_helpers._specification_mode(tmp_path) == 'openspec'
 
 
 def test_default_mode_executes_actual_cli_and_disabled_mode_never_does(tmp_path, monkeypatch):
     binary = tmp_path/'openspec'
     marker = tmp_path/'cli-invoked'
-    binary.write_text(f'#!/bin/sh\nprintf invoked > "{marker}"\nexit 0\n')
+    binary.write_text(f'#!/bin/sh\nprintf invoked > "{marker}"\nexit 0\n', encoding="utf-8")
     binary.chmod(0o700)
     monkeypatch.setenv('PATH', str(tmp_path))
     assert pipeline_helpers._specification_mode(tmp_path) == 'openspec'
     available, ok, _ = pipeline_helpers._openspec_validate(tmp_path, WID)
-    assert available and ok and marker.read_text() == 'invoked'
+    assert available and ok and marker.read_text(encoding="utf-8") == 'invoked'
     marker.unlink()
-    (tmp_path/'.ai-ops.yaml').write_text('openspec:\n  enabled: false\n')
+    (tmp_path/'.ai-ops.yaml').write_text('openspec:\n  enabled: false\n', encoding="utf-8")
     available, ok, reason = pipeline_helpers._openspec_validate(tmp_path, WID)
     assert not available and not ok and 'отключ' in reason
     assert not marker.exists()

@@ -71,10 +71,10 @@ def _git(root, *args):
 def repo(tmp_path):
     root = tmp_path / "kit"
     (root / "containers").mkdir(parents=True)
-    (root / "containers/Dockerfile").write_text("FROM scratch\n")
+    (root / "containers/Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
     target = root / vca.LAUNCH_TARGET
     target.parent.mkdir(parents=True)
-    target.write_text("print('committed controller')\n")
+    target.write_text("print('committed controller')\n", encoding="utf-8")
     _git(root, "init", "-q")
     _git(root, "add", "-A")
     _git(root, "commit", "-qm", "init")
@@ -87,7 +87,7 @@ def docker(tmp_path, monkeypatch):
     bindir = tmp_path / "bin"
     bindir.mkdir()
     exe = bindir / "docker"
-    exe.write_text(f"#!{sys.executable}\n{FAKE_DOCKER}")
+    exe.write_text(f"#!{sys.executable}\n{FAKE_DOCKER}", encoding="utf-8")
     exe.chmod(0o755)
     log, state = tmp_path / "docker.log", tmp_path / "docker.state"
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
@@ -101,11 +101,11 @@ def docker(tmp_path, monkeypatch):
 
         @staticmethod
         def calls():
-            return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+            return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
 
         @staticmethod
         def image():
-            return json.loads(state.read_text()) if state.exists() else {}
+            return json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
     return Fake
 
 
@@ -132,7 +132,7 @@ def test_uncommitted_edit_does_not_reach_the_image(repo, docker):
     """Сборка идёт из коммита: правка в рабочем дереве в образ не попадает, проверка видит коммит."""
     committed = vca.hashlib.sha256((repo / vca.LAUNCH_TARGET).read_bytes()).hexdigest()
     dirty = repo / vca.LAUNCH_TARGET
-    dirty.write_text("print('dirty, never committed')\n")
+    dirty.write_text("print('dirty, never committed')\n", encoding="utf-8")
     assert vca.hashlib.sha256(dirty.read_bytes()).hexdigest() != committed  # правка реальна
     docker.mode("rm_fails")  # оставить «образ», чтобы увидеть, что в него попало
     assert vca.image_smoke(repo)[0] == 0

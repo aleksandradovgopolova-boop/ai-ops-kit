@@ -19,13 +19,13 @@ def _journal(root: Path, work: str, task_type: str, results: list, at: str = "20
         rows.append({"kind": "run_end", "attempt_id": att, "ready_for_pr": ok, "at": at})
     path = root / "features" / work / "lifecycle-journal.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
 
 
 def _policy(root: Path, doc: dict):
     path = root / ".ai-ops/POLICY.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(doc, allow_unicode=True))
+    path.write_text(yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
 
 
 @pytest.mark.parametrize(("kwargs", "level", "limited"), [
@@ -101,6 +101,6 @@ def test_delivery_gate_waits_for_approval_after_demotion(tmp_path):
 
 
 def test_engine_stamps_time_on_run_end():
-    src = (Path(db.PKG) / "ai_ops_kit/engine/ai_ops_run_lifecycle_stages.py").read_text()
+    src = (Path(db.PKG) / "ai_ops_kit/engine/ai_ops_run_lifecycle_stages.py").read_text(encoding="utf-8")
     end = src[src.index('{"kind": "run_end"'):]
     assert '"at": datetime.now(timezone.utc).isoformat()' in end[:600]

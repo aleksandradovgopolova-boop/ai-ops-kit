@@ -99,9 +99,9 @@ def test_write_failure_never_enters_callback_and_never_refunds_unknown_commit(tm
 def test_corrupt_or_different_ledger_never_resets_to_fresh(tmp_path, damage):
     path = tmp_path / 'budget.json'
     _bound(path, create=True).charge_call()
-    value = json.loads(path.read_text())
+    value = json.loads(path.read_text(encoding="utf-8"))
     if damage in ('empty', 'broken'):
-        path.write_text('' if damage == 'empty' else '{broken')
+        path.write_text('' if damage == 'empty' else '{broken', encoding="utf-8")
     else:
         if damage == 'negative':value['model_calls'] = -1
         elif damage == 'bool':value['model_calls'] = True
@@ -109,7 +109,7 @@ def test_corrupt_or_different_ledger_never_resets_to_fresh(tmp_path, damage):
         elif damage == 'binding':value['binding']['base_sha'] = 'c' * 40
         elif damage == 'limit':value['limits']['max_model_calls'] = 4
         else:value['known_cost_lower_bound'] = float('nan')
-        path.write_text(json.dumps(value))
+        path.write_text(json.dumps(value), encoding="utf-8")
     before = path.read_bytes()
     with pytest.raises(BudgetExceeded):
         _bound(path, create=True)
@@ -160,10 +160,10 @@ def _runtime(root, monkeypatch, *, cap=3, partial=False):
         for pid in ('work', 'aa', 'bb'):
             for name in ('workitem.yaml', 'run-settings.yaml', 'run-plan.yaml'):
                 path = root / 'features' / pid / name
-                data = yaml.safe_load(path.read_text())
+                data = yaml.safe_load(path.read_text(encoding="utf-8"))
                 if 'signals' in data:data['signals']['execution_budget'] = {'max_model_calls': cap}
                 if name == 'run-plan.yaml':data['execution_budget'] = {'max_model_calls': cap}
-                path.write_text(yaml.safe_dump(data))
+                path.write_text(yaml.safe_dump(data), encoding="utf-8")
         signals['execution_budget'] = {'max_model_calls': cap}
         assert gitio.git(root, 'add', '.')[0] == 0
         assert gitio.git(root, 'commit', '-qm', 'bounded shared budget')[0] == 0
@@ -182,7 +182,7 @@ def _runtime(root, monkeypatch, *, cap=3, partial=False):
     report = dsp.run_parallel_live('write work', signals, root, feature='work', provider='mock', run_fn=callback, **auto)
     assert report['proceed'] is not partial and sorted(calls) == ['aa', 'bb']
     path = aw.shared_registry_path(root).parent / 'budgets' / (hashlib.sha256(b'work').hexdigest() + '.json')
-    assert json.loads(path.read_text())['model_calls'] == 2
+    assert json.loads(path.read_text(encoding="utf-8"))['model_calls'] == 2
     return signals, auto, report, path
 
 
@@ -210,7 +210,7 @@ print(json.dumps({'calls':calls,'proceed':report['proceed'],'budget':report['bud
     assert recovered['calls'] == ['bb'] and recovered['proceed']
     assert recovered['budget']['model_calls'] == 3 and recovered['budget']['remaining_calls'] == 0
     assert recovered['budget']['cost'] is None and not recovered['budget']['cost_complete']
-    assert json.loads(path.read_text())['model_calls'] == 3
+    assert json.loads(path.read_text(encoding="utf-8"))['model_calls'] == 3
     assert gitio.git(tmp_path, 'rev-parse', 'HEAD')[1] == original['base_binding']['base_sha']
 
 
@@ -246,7 +246,7 @@ def test_takeover_between_callback_admission_and_charge_refuses_reservation(tmp_
     assert dsp.exit_code(report) == 2 and calls == []
     assert all(p.read_bytes() == value for p, value in expected.items())
     path = aw.shared_registry_path(tmp_path).parent / 'budgets' / (hashlib.sha256(b'work').hexdigest() + '.json')
-    assert json.loads(path.read_text())['model_calls'] == 0
+    assert json.loads(path.read_text(encoding="utf-8"))['model_calls'] == 0
 
 
 @pytest.mark.parametrize('cap', [2, 4])
@@ -261,7 +261,7 @@ def test_changed_limit_cannot_rebind_existing_job_or_refund_spend(tmp_path, cap)
 
 def test_new_base_binding_does_not_silently_start_fresh_budget(tmp_path, monkeypatch):
     signals, auto, original, path = _runtime(tmp_path, monkeypatch, partial=True)
-    (tmp_path / 'new-base.txt').write_text('new base\n')
+    (tmp_path / 'new-base.txt').write_text('new base\n', encoding="utf-8")
     assert gitio.git(tmp_path, 'add', 'new-base.txt')[0] == 0
     assert gitio.git(tmp_path, 'commit', '-qm', 'new base')[0] == 0
     from ai_ops_kit.cli import ai_ops_cli_commands as cmd

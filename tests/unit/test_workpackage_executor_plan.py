@@ -132,6 +132,6 @@ class TestSandboxInheritance:
             with contextlib.redirect_stderr(buf):
                 execute_sequence("рефактор в sandbox", sig, root, pkgs, _prop_for, feature="seqs",
                                  base=cur, sandbox=True, baseline_diff=False)
-            rep0 = json.loads((root / "features" / "seqs" / "work-packages" / pkgs[0]["id"] / "report.json").read_text())
+            rep0 = json.loads((root / "features" / "seqs" / "work-packages" / pkgs[0]["id"] / "report.json").read_text(encoding="utf-8"))
             assert (rep0.get("containment") or {}).get("sandbox") is True
             assert (rep0.get("containment") or {}).get("shell_mode") == "allowlist"

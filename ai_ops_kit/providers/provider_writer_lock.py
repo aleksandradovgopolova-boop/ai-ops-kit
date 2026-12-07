@@ -56,7 +56,7 @@ def writer_lock_busy() -> bool:
     except ImportError:
         return False
     try:
-        f = open(writer_lock_path(), "w")
+        f = open(writer_lock_path(), "w", encoding="utf-8")
     except OSError:
         return False
     try:
@@ -102,7 +102,7 @@ def _writer_serialization_lock(notify: Callable[[str], object] | None = None,
         return
     import time
     interval = poll_seconds if poll_seconds is not None else _writer_lock_poll_seconds()
-    f = open(writer_lock_path(), "w")
+    f = open(writer_lock_path(), "w", encoding="utf-8")
     try:
         try:
             fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)   # свободен — берём сразу

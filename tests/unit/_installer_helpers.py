@@ -43,10 +43,13 @@ def _make_child_repo(root: Path):
 
 def _run_cli(root: Path, *args, timeout=180, env=None):
     """Запустить инсталлятор ОТДЕЛЬНЫМ процессом из каталога root (как это делает пользователь).
-    Отдельный процесс важен: только так видно трейсбек, который не поймал бы in-process вызов."""
+    Отдельный процесс важен: только так видно трейсбек, который не поймал бы in-process вызов.
+
+    encoding: установщик ВСЕГДА пишет UTF-8 (`_force_utf8_stdio`), а `text=True` на русской
+    Windows читал бы cp1251 — поток чтения падал UnicodeDecodeError, и stdout приходил None."""
     return subprocess.run([sys.executable, str(INSTALLER), *args],
-                          cwd=str(root), capture_output=True, text=True, timeout=timeout,
-                          env=env)
+                          cwd=str(root), capture_output=True, timeout=timeout,
+                          encoding="utf-8", errors="replace", env=env)
 
 
 def _isolated_env(tmp: Path):

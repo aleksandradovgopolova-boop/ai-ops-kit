@@ -137,21 +137,30 @@ def _find_bin(tool: str, root: Path, start: Path | None = None):
     """Где лежит исполняемый линтер -> (путь, каталог-cwd) | (None, None).
 
     Node: ближайший `node_modules/.bin/<tool>` вверх от файла до корня (монорепо — у пакета свой).
-    Python: `.venv/bin`, `venv/bin` дочки, затем PATH. Прочее — PATH."""
+    Python: `.venv/bin`, `venv/bin` дочки, затем PATH. Прочее — PATH.
+
+    Windows (#1641): extensionless-файл в `node_modules/.bin` и `.venv/bin` — sh-скрипт, который
+    CreateProcess не исполняет (WinError 193), поэтому берутся только `<tool>.exe/.cmd/.bat`;
+    venv на Windows кладёт исполняемые в `Scripts`, а не в `bin`."""
+    names = [tool + ext for ext in ((".exe", ".cmd", ".bat") if os.name == "nt" else ("",))]
     if start is not None:
         d = start
         while True:
-            cand = d / "node_modules" / ".bin" / tool
-            if cand.is_file():
-                return str(cand), d
+            for name in names:
+                cand = d / "node_modules" / ".bin" / name
+                if cand.is_file():
+                    return str(cand), d
             if d == root or root not in d.parents:
                 break
             d = d.parent
         return None, None
+    bin_dirs = ("Scripts", "bin") if os.name == "nt" else ("bin",)
     for venv in (".venv", "venv"):
-        cand = root / venv / "bin" / tool
-        if cand.is_file():
-            return str(cand), root
+        for sub in bin_dirs:
+            for name in names:
+                cand = root / venv / sub / name
+                if cand.is_file():
+                    return str(cand), root
     found = shutil.which(tool)
     return (found, root) if found else (None, None)
 
@@ -204,7 +213,8 @@ def per_file_command(root: Path, rel: str, lang: str, lint_cmd: str):
         exe, cwd = _find_bin(tool, root, start=file_abs.parent)
         if exe is None:
             return None, None, f"линтер {tool} не установлен (нет node_modules/.bin/{tool})"
-        target = _as_path_arg(os.path.relpath(file_abs, cwd))
+        # as_posix: на Windows relpath даёт `src\\App.tsx`; все четыре линтера понимают `/`.
+        target = _as_path_arg(Path(os.path.relpath(file_abs, cwd)).as_posix())
         return ([exe, "lint", target] if tool == "biome" else [exe, target]), cwd, None
     if lang == "go":
         if "golangci-lint" not in lint_cmd:
@@ -262,16 +272,21 @@ def _project_lint(root: Path, rel: str, lang: str, timeout: float) -> tuple:
 
 
 def _execute_lint(argv, cwd: Path, rel: str, timeout: float) -> tuple:
-    """Один запуск совместимого линтера; rel называет все проверяемые файлы."""
+    """Один запуск совместимого линтера; rel называет все проверяемые файлы.
+
+    Вывод читается как UTF-8, а не кодировкой локали: ruff/eslint/biome/golangci пишут UTF-8
+    независимо от консоли, и на русской Windows (cp1251) русский текст нарушений доходил до
+    агента битым (#1642, тот же класс, что чтение вывода git установщиком)."""
     try:
-        r = subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(argv, cwd=str(cwd), capture_output=True, timeout=timeout,
+                           encoding="utf-8", errors="replace")
     except subprocess.TimeoutExpired:
         return "note", f"линтер не уложился в {TIMEOUT_S} с на {rel}"
     except OSError as exc:
         return "note", f"линтер не запустился ({exc.__class__.__name__})"
     if r.returncode == 0:
         return "ok", ""
-    tool = Path(argv[0]).name
+    tool = Path(argv[0]).stem                     # stem: на Windows argv[0] — `ruff.exe`/`ruff.cmd`
     if r.returncode != 1:                         # 1 = нарушения у ruff/flake8/eslint/biome/golangci
         first = (r.stderr or r.stdout).strip().splitlines()[:1]
         return "note", f"линтер {tool} не отработал (код {r.returncode}: {first[0] if first else '—'})"
@@ -454,9 +469,16 @@ def _run_batch_hook(event: dict, root, paths: list, deadline: float) -> tuple:
 # ── вход `ci` ────────────────────────────────────────────────────────────────────────────────────
 
 def _run(argv, cwd: Path) -> tuple:
-    """-> (код, вывод). Команды не нашлось -> 127, как у оболочки."""
+    """-> (код, вывод). Команды не нашлось -> 127, как у оболочки.
+
+    Голое имя разрешается через PATH заранее: CreateProcess на Windows не ищет `<tool>.cmd`/`.bat`
+    по PATHEXT, и объявленный линтер «не находился» при живом файле рядом (#1641)."""
+    head = argv[0]
+    if "/" not in head and os.sep not in head:
+        head = shutil.which(head) or head
     try:
-        r = subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True)
+        r = subprocess.run([head, *argv[1:]], cwd=str(cwd), capture_output=True,
+                           encoding="utf-8", errors="replace")
     except OSError as exc:
         return 127, f"{argv[0]}: команда не нашлась ({exc.__class__.__name__})"
     return r.returncode, (r.stdout or "") + (r.stderr or "")

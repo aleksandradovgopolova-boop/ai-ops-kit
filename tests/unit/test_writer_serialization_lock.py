@@ -95,7 +95,7 @@ def test_lock_is_released_after_context(monkeypatch, tmp_path):
     with op._writer_serialization_lock():
         pass
     # После выхода замок свободен: неблокирующий LOCK_NB обязан взять его сразу.
-    f = open(op.writer_lock_path(), "w")
+    f = open(op.writer_lock_path(), "w", encoding="utf-8")
     try:
         fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)   # не бросил -> свободен
         fcntl.flock(f.fileno(), fcntl.LOCK_UN)
@@ -121,7 +121,7 @@ def test_busy_lock_notifies_repeatedly_with_growing_wait(monkeypatch, tmp_path):
     messages = []
     guard = threading.Lock()
 
-    held = open(op.writer_lock_path(), "w")
+    held = open(op.writer_lock_path(), "w", encoding="utf-8")
     fcntl.flock(held.fileno(), fcntl.LOCK_EX)   # замок занят «другим прогоном»
 
     got_lock = threading.Event()
@@ -178,7 +178,7 @@ def test_wait_sleeps_between_attempts_not_busy_loop(monkeypatch, tmp_path):
     messages = []
     guard = threading.Lock()
 
-    held = open(op.writer_lock_path(), "w")
+    held = open(op.writer_lock_path(), "w", encoding="utf-8")
     fcntl.flock(held.fileno(), fcntl.LOCK_EX)
 
     def waiter():
@@ -220,7 +220,7 @@ def test_runner_injection_bypasses_the_lock(monkeypatch, tmp_path):
     # даже когда замок держит кто-то ещё, вызов возвращается сразу, не вставая в очередь.
     fcntl = pytest.importorskip("fcntl")
     _use_temp_lock(monkeypatch, tmp_path, enabled=True)
-    held = open(op.writer_lock_path(), "w")
+    held = open(op.writer_lock_path(), "w", encoding="utf-8")
     fcntl.flock(held.fileno(), fcntl.LOCK_EX)   # замок занят «другим прогоном»
     try:
         runner = lambda cmd: _FakeProc(0, stdout=json.dumps({"result": "ok", "usage": {}}))

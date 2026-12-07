@@ -70,7 +70,7 @@ def test_unverified_publisher_fails(report):
 
 def test_release_uses_receipt_before_reporting_ready():
     path = Path(__file__).resolve().parents[2] / ".github/workflows/release.yml"
-    step = next(s for s in yaml.safe_load(path.read_text())["jobs"]["release"]["steps"] if s.get("id") == "ready_window")
+    step = next(s for s in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]["release"]["steps"] if s.get("id") == "ready_window")
     assert step["continue-on-error"] is True
     assert step["env"]["VERSION"] == "${{ needs.check.outputs.version }}"
     assert step["run"].index("ai_ops_kit.devtools.release_ready_window") < step["run"].index('echo "Пульт опубликован')
@@ -81,7 +81,7 @@ def test_release_uses_receipt_before_reporting_ready():
 @pytest.mark.parametrize("observed", [True, False], ids=["authenticated", "refused"])
 def test_only_confirmed_ready_page_exports_receipt(tmp_path, observed):
     path = Path(__file__).resolve().parents[2] / ".github/workflows/release.yml"
-    steps = yaml.safe_load(path.read_text())["jobs"]["release"]["steps"]
+    steps = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]["release"]["steps"]
     window = next(step for step in steps if step.get("id") == "ready_window")
     output = tmp_path / "step-output"
     output.touch()
@@ -101,15 +101,15 @@ timeout() { printf '%s\\n' "$SAMPLE"; return "$VERIFY_RC"; }
     archived = tmp_path / "release-ready.json"
     if observed:
         assert archived.read_bytes() == (receipt + "\n").encode()
-        assert output.read_text() == "observed=true\n" and receipt in result.stdout
+        assert output.read_text(encoding="utf-8") == "observed=true\n" and receipt in result.stdout
     else:
-        assert not archived.exists() and output.read_text() == ""
+        assert not archived.exists() and output.read_text(encoding="utf-8") == ""
         assert receipt not in result.stdout
 
 
 def test_ready_receipt_upload_is_scoped_to_observed_attempt_after_tag():
     path = Path(__file__).resolve().parents[2] / ".github/workflows/release.yml"
-    steps = yaml.safe_load(path.read_text())["jobs"]["release"]["steps"]
+    steps = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]["release"]["steps"]
     upload = next(s for s in steps if s.get("with", {}).get("path") == "${{ runner.temp }}/release-ready.json")
     tag = next(s for s in steps if "gh release create" in s.get("run", ""))
     assert steps.index(tag) < steps.index(upload)

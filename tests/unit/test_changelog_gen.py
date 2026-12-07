@@ -52,9 +52,9 @@ class TestValidate:
     def test_validate_missing_version(self, tmp_path):
         """Fake CHANGELOG without version → ok=False."""
         fake_changelog = tmp_path / "CHANGELOG.md"
-        fake_changelog.write_text("# CHANGELOG\n\n## [1.0.0] — 2025-01-01\n\nOld.\n")
+        fake_changelog.write_text("# CHANGELOG\n\n## [1.0.0] — 2025-01-01\n\nOld.\n", encoding="utf-8")
         fake_version = tmp_path / "VERSION"
-        fake_version.write_text("2.0.0\n")
+        fake_version.write_text("2.0.0\n", encoding="utf-8")
 
         orig_cl = changelog_gen.CHANGELOG_PATH
         orig_v = changelog_gen.VERSION_PATH
@@ -71,9 +71,9 @@ class TestValidate:
     def test_validate_present_version(self, tmp_path):
         """Fake CHANGELOG with version → ok=True."""
         fake_changelog = tmp_path / "CHANGELOG.md"
-        fake_changelog.write_text("# CHANGELOG\n\n## [2.0.0] — 2026-01-01\n\nCurrent.\n")
+        fake_changelog.write_text("# CHANGELOG\n\n## [2.0.0] — 2026-01-01\n\nCurrent.\n", encoding="utf-8")
         fake_version = tmp_path / "VERSION"
-        fake_version.write_text("2.0.0\n")
+        fake_version.write_text("2.0.0\n", encoding="utf-8")
 
         orig_cl = changelog_gen.CHANGELOG_PATH
         orig_v = changelog_gen.VERSION_PATH

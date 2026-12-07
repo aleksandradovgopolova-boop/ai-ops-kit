@@ -31,7 +31,7 @@ def test_detector_catches_the_real_regression(tmp_path):
         "jobs:\n  pair:\n    runs-on: ${{ vars.R || 'ubuntu-latest' }}\n"
         "    if: github.event_name == 'push' && steps.a.outputs.ok\n"
         "    env:\n      OUT: ${{ runner.temp }}/x\n      SHA: ${{ inputs.sha }}\n"
-        "    steps: [{run: 'true'}]\n")
+        "    steps: [{run: 'true'}]\n", encoding="utf-8")
     assert wc.check_files([broken]) == {str(broken): ["jobs.pair.env: runner", "jobs.pair.if: steps"]}
     result = subprocess.run([sys.executable, "-m", "ai_ops_kit.devtools.workflow_contexts", str(broken)],
                             cwd=ROOT, capture_output=True, text=True, timeout=60)
@@ -44,13 +44,13 @@ def test_step_level_runner_and_quoted_literals_are_not_findings(tmp_path):
         "env: {A: '${{ github.sha }}'}\n"
         "jobs:\n  j:\n    runs-on: ${{ vars.R || 'runner.temp' }}\n"
         "    if: ${{ needs.full-gate.result == 'success' }}\n"
-        "    steps: [{env: {OUT: '${{ runner.temp }}'}, run: 'true'}]\n")
+        "    steps: [{env: {OUT: '${{ runner.temp }}'}, run: 'true'}]\n", encoding="utf-8")
     assert wc.check_files([ok]) == {}
 
 
 def test_unreadable_yaml_is_a_finding_not_silence(tmp_path):
     bad = tmp_path / "bad.yml"
-    bad.write_text("jobs: [unclosed\n")
+    bad.write_text("jobs: [unclosed\n", encoding="utf-8")
     found = wc.check_files([bad])
     assert list(found) == [str(bad)] and found[str(bad)][0].startswith("не читается:")
 

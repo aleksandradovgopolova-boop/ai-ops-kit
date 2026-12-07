@@ -47,7 +47,7 @@ def main(argv=None):
         (logs / f"{label}.stdout.txt").write_text(result.stdout, encoding="utf-8")
         (logs / f"{label}.stderr.txt").write_text(result.stderr, encoding="utf-8")
         commands.append({"step": label, "argv": list(map(str, argv)), "returncode": result.returncode})
-        (logs / "commands.json").write_text(json.dumps(commands, indent=2) + "\n")
+        (logs / "commands.json").write_text(json.dumps(commands, indent=2) + "\n", encoding="utf-8")
         if result.returncode:
             raise RuntimeError(f"{label}: exit {result.returncode}\n{result.stdout}\n{result.stderr}")
         return result.stdout
@@ -57,11 +57,11 @@ def main(argv=None):
                           "https://github.com/aleksandradovgopolova-boop/ai-ops-kit.git"], checkout)
     shutil.copytree(source / "examples/first-session/sample", project,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    (project / "AGENTS.md").write_text("Preserve owner instructions.\n")
+    (project / "AGENTS.md").write_text("Preserve owner instructions.\n", encoding="utf-8")
     (project / ".ai/custom").mkdir(parents=True)
-    (project / ".ai/custom/owner.txt").write_text("Preserve owner policy.\n")
+    (project / ".ai/custom/owner.txt").write_text("Preserve owner policy.\n", encoding="utf-8")
     (project / ".claude").mkdir()
-    (project / ".claude/settings.json").write_text(json.dumps({"owner_key": "preserve"}))
+    (project / ".claude/settings.json").write_text(json.dumps({"owner_key": "preserve"}), encoding="utf-8")
     run("git-init", ["git", "init", "-q", "-b", "main"], project)
     for key, value in (("user.name", "AI Ops Sample"), ("user.email", "sample@example.invalid"),
                        ("commit.gpgsign", "false")):
@@ -70,7 +70,7 @@ def main(argv=None):
                  "AGENTS.md", ".ai/custom/owner.txt")
     run("git-add", ["git", "add", *originals, ".claude/settings.json"], project)
     run("seed", ["git", "commit", "-qm", "chore: seed bootstrap sample"], project)
-    (project / "private-notes.txt").write_text("Untracked local notes.\n")
+    (project / "private-notes.txt").write_text("Untracked local notes.\n", encoding="utf-8")
     saved = {p: (project / p).read_bytes() for p in (*originals, "private-notes.txt")}
     before = run("head-before", ["git", "rev-parse", "HEAD"], project).strip()
     venv.EnvBuilder(with_pip=False).create(scratch / "starter")
@@ -81,7 +81,7 @@ def main(argv=None):
         run("setup-" + language, [str(starter), str(checkout / "installer/bootstrap.py"),
                                   str(project), "--language", language, *extra])
         assert all((project / p).read_bytes() == data for p, data in saved.items())
-        assert json.loads((project / ".claude/settings.json").read_text())["owner_key"] == "preserve"
+        assert json.loads((project / ".claude/settings.json").read_text(encoding="utf-8"))["owner_key"] == "preserve"
         assert not run("notes-tracked-" + language, ["git", "ls-files", "private-notes.txt"], project).strip()
     assert run("head-after", ["git", "rev-parse", "HEAD"], project).strip() != before
     activate = checkout / ".ai/runtime/bootstrap/venv/bin/activate"
@@ -96,7 +96,7 @@ def main(argv=None):
               "source_sha256": {p: hashlib.sha256(b).hexdigest() for p, b in saved.items()},
               "owner_settings_preserved": True, "untracked_notes_not_committed": True,
               "activation_doctor": "passed", "demo": "passed", "model_calls": 0}
-    (logs / "result.json").write_text(json.dumps(report, indent=2) + "\n")
+    (logs / "result.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2), flush=True)
     return 0
 

@@ -9,11 +9,11 @@ from ai_ops_kit.shared import lifecycle_store as store
 
 
 def test_preflight_conflict_prevents_even_earlier_missing_document_creation(tmp_path):
-    (tmp_path / 'foreign.yaml').write_text('foreign')
+    (tmp_path / 'foreign.yaml').write_text('foreign', encoding="utf-8")
     result = store.durable_create_batch(tmp_path, {'missing/a.yaml': 'new', 'foreign.yaml': 'ours'})
     assert not result['ok'] and result['created'] == []
     assert not (tmp_path / 'missing').exists()
-    assert (tmp_path / 'foreign.yaml').read_text() == 'foreign'
+    assert (tmp_path / 'foreign.yaml').read_text(encoding="utf-8") == 'foreign'
 
 
 def test_exact_existing_bytes_reused_and_new_document_durable_readback(tmp_path):
@@ -30,7 +30,7 @@ def test_exact_existing_bytes_reused_and_new_document_durable_readback(tmp_path)
 def test_unsafe_existing_paths_never_follow_or_replace(tmp_path, damage):
     outside = tmp_path / 'outside'
     outside.mkdir()
-    (outside / 'value.yaml').write_text('sentinel')
+    (outside / 'value.yaml').write_text('sentinel', encoding="utf-8")
     if 'ancestor' in damage:
         (tmp_path / 'target').symlink_to(outside if damage == 'ancestor' else tmp_path / 'absent')
     else:
@@ -40,7 +40,7 @@ def test_unsafe_existing_paths_never_follow_or_replace(tmp_path, damage):
         elif damage == 'hardlink':os.link(outside / 'value.yaml', p)
         else:p.mkdir()
     assert not store.durable_create_batch(tmp_path, {'target/value.yaml': 'sentinel'})['ok']
-    assert (outside / 'value.yaml').read_text() == 'sentinel'
+    assert (outside / 'value.yaml').read_text(encoding="utf-8") == 'sentinel'
     assert not (tmp_path / 'absent').exists()
 
 
@@ -62,7 +62,7 @@ def test_partial_failed_sync_can_complete_only_matching_already_written_bytes(tm
     assert not refused['ok'] and refused['created'] == ['one.yaml']
     assert not (tmp_path / 'graph.yaml').exists()
     assert store.durable_create_batch(tmp_path, docs)['ok']
-    assert (tmp_path / 'graph.yaml').read_text() == 'last'
+    assert (tmp_path / 'graph.yaml').read_text(encoding="utf-8") == 'last'
 
 
 @pytest.mark.critical_path
@@ -122,4 +122,4 @@ def test_concurrent_mkdir_collision_is_reconciled_only_as_real_directory(tmp_pat
     result = store.durable_create_batch(tmp_path, {'features/value.yaml': 'confirmed'})
     assert result['ok'] is (not unsafe)
     if unsafe:assert not (tmp_path / 'absent').exists()
-    else:assert (tmp_path / 'features/value.yaml').read_text() == 'confirmed'
+    else:assert (tmp_path / 'features/value.yaml').read_text(encoding="utf-8") == 'confirmed'

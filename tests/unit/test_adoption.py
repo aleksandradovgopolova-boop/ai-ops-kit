@@ -31,7 +31,7 @@ def repo(tmp_path):
     a.identity(root, create=True)
     managed = root / ".ai/managed"
     managed.mkdir(parents=True)
-    (managed / "VERSION").write_text("4.12.0\n")
+    (managed / "VERSION").write_text("4.12.0\n", encoding="utf-8")
     git(root, "add", ".")
     git(root, "commit", "-m", "test: identity")
     return root
@@ -82,7 +82,7 @@ def test_default_preview_and_export_show_same_window(repo, monkeypatch, tmp_path
     exported = json.loads(capsys.readouterr().out)
     assert preview["window"] == exported["window"] == {
         "start": "2025-12-03", "end": "2026-01-01"}
-    assert a.validate_receipt(json.loads(path.read_text())) == exported
+    assert a.validate_receipt(json.loads(path.read_text(encoding="utf-8"))) == exported
 
 
 @pytest.mark.parametrize("flag", ["--start", "--end"])
@@ -127,7 +127,7 @@ def test_owner_choice_required(repo):
 
 
 def test_uncommitted_id_is_not_accepted(repo):
-    (repo / a.IDENTITY).write_text('{"schema_version":1,"project_id":"11111111-1111-4111-8111-111111111111"}')
+    (repo / a.IDENTITY).write_text('{"schema_version":1,"project_id":"11111111-1111-4111-8111-111111111111"}', encoding="utf-8")
     with pytest.raises(ValueError, match="HEAD"):
         a.consent(repo, owner=True)
 
@@ -142,7 +142,7 @@ def test_event_records_real_local_side_effect_once_per_day(repo, monkeypatch):
     monkeypatch.setattr(a, "_write", counted_write)
     observe(repo)
     observe(repo)
-    state = json.loads((a._store(repo) / "consent.json").read_text())
+    state = json.loads((a._store(repo) / "consent.json").read_text(encoding="utf-8"))
     assert state["days"] == [a._today()]
     assert len(writes) == 1
     snap = a.snapshot(repo, *window())
@@ -308,8 +308,8 @@ def test_export_has_no_names_paths_personal_data_or_code(repo, tmp_path):
     observe(repo)
     path = tmp_path / "export.json"
     doc = exported(repo, path)
-    assert path.is_file() and a.validate_receipt(json.loads(path.read_text())) == doc
-    content = path.read_text()
+    assert path.is_file() and a.validate_receipt(json.loads(path.read_text(encoding="utf-8"))) == doc
+    content = path.read_text(encoding="utf-8")
     for private in (repo.name, str(repo), "example", "Private", "provider", "test-live", "calls", "task"):
         assert private not in content
 
@@ -341,7 +341,7 @@ def test_forged_valid_receipt_cannot_raise_confirmed_count(repo, tmp_path):
     doc = exported(repo, path)
     doc["activity"] = "observed"
     doc["checksum"] = a._checksum({k: v for k, v in doc.items() if k != "checksum"})
-    path.write_text(json.dumps(doc))
+    path.write_text(json.dumps(doc), encoding="utf-8")
     a.import_receipt(repo, path)
     result = a.report(repo, *window())
     assert result["local_observed"]["unknown"]["active"] == 0
@@ -356,7 +356,7 @@ def test_tampered_import_fails_before_write(repo, tmp_path, change):
     path = tmp_path / "tampered.json"
     doc = exported(repo, path)
     doc.update(change)
-    path.write_text(json.dumps(doc))
+    path.write_text(json.dumps(doc), encoding="utf-8")
     with pytest.raises((ValueError, TypeError)):
         a.import_receipt(repo, path)
     assert not (a._store(repo) / "imports").exists()
@@ -411,7 +411,7 @@ def test_incomplete_and_corrupt_data_do_not_become_world_zero(repo):
     assert result["world_total"] is None
     assert result["observation_completeness"] == "partial"
     a.consent(repo, owner=True)
-    (a._store(repo) / "consent.json").write_text("{")
+    (a._store(repo) / "consent.json").write_text("{", encoding="utf-8")
     assert a.report(repo, *window(), [(repo, "owned")])["errors"]
 
 

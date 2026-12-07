@@ -25,12 +25,12 @@ class TestBaselineDiff:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
         def mock_proposer(ctx):
-            (child_root / "file.txt").write_text("change")
+            (child_root / "file.txt").write_text("change", encoding="utf-8")
             return "done"
 
         report = execution_pipeline.run_pipeline(
@@ -221,7 +221,7 @@ class TestTreeCleanHelpers:
 
     def test_tree_clean_on_dirty_repo(self, child_root):
         _init_git(child_root)
-        (child_root / "new_file.txt").write_text("dirty")
+        (child_root / "new_file.txt").write_text("dirty", encoding="utf-8")
         assert execution_pipeline._tree_clean(child_root) is False
 
     def test_has_changes_false_on_clean(self, child_root):
@@ -230,7 +230,7 @@ class TestTreeCleanHelpers:
 
     def test_has_changes_true_on_dirty(self, child_root):
         _init_git(child_root)
-        (child_root / "new.txt").write_text("change")
+        (child_root / "new.txt").write_text("change", encoding="utf-8")
         assert execution_pipeline._has_changes(child_root) is True
 
     def test_untracked_empty_on_clean(self, child_root):
@@ -239,30 +239,30 @@ class TestTreeCleanHelpers:
 
     def test_untracked_finds_new_file(self, child_root):
         _init_git(child_root)
-        (child_root / "untracked.txt").write_text("new")
+        (child_root / "untracked.txt").write_text("new", encoding="utf-8")
         result = execution_pipeline._untracked(child_root)
         assert "untracked.txt" in result
 
     def test_tree_clean_after_checks_ignores_pycache(self, child_root):
         _init_git(child_root)
         (child_root / "__pycache__").mkdir()
-        (child_root / "__pycache__" / "mod.cpython-39.pyc").write_text("x")
+        (child_root / "__pycache__" / "mod.cpython-39.pyc").write_text("x", encoding="utf-8")
         assert execution_pipeline._tree_clean_after_checks(child_root) is True
 
     def test_tree_clean_after_checks_ignores_pytest_cache(self, child_root):
         _init_git(child_root)
         (child_root / ".pytest_cache").mkdir()
-        (child_root / ".pytest_cache" / "v").write_text("x")
+        (child_root / ".pytest_cache" / "v").write_text("x", encoding="utf-8")
         assert execution_pipeline._tree_clean_after_checks(child_root) is True
 
     def test_tree_clean_after_checks_fails_on_real_untracked(self, child_root):
         _init_git(child_root)
-        (child_root / "leftover.txt").write_text("real")
+        (child_root / "leftover.txt").write_text("real", encoding="utf-8")
         assert execution_pipeline._tree_clean_after_checks(child_root) is False
 
     def test_tree_clean_after_checks_fails_on_tracked_modification(self, child_root):
         _init_git(child_root)
-        (child_root / "dummy.txt").write_text("modified")
+        (child_root / "dummy.txt").write_text("modified", encoding="utf-8")
         assert execution_pipeline._tree_clean_after_checks(child_root) is False
 
 
@@ -272,7 +272,7 @@ class TestCommittedChangedFiles:
 
     def test_returns_changed_files(self, child_root):
         _init_git(child_root)
-        (child_root / "added.py").write_text("x = 1\n")
+        (child_root / "added.py").write_text("x = 1\n", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "add"], cwd=child_root, capture_output=True)
         rc, sha, _ = execution_pipeline._git(child_root, "rev-parse", "HEAD")
@@ -296,7 +296,7 @@ class TestCommitOnBranch:
 
     def test_commit_creates_sha(self, child_root):
         _init_git(child_root)
-        (child_root / "change.py").write_text("x = 1\n")
+        (child_root / "change.py").write_text("x = 1\n", encoding="utf-8")
         sha = execution_pipeline._commit_on_branch(child_root, "test-branch", "test commit")
         assert sha is not None
         assert len(sha) == 40
@@ -495,12 +495,12 @@ class TestHasChanges:
 
     def test_changes_with_new_file(self, child_root):
         _init_git(child_root)
-        (child_root / "new.txt").write_text("new")
+        (child_root / "new.txt").write_text("new", encoding="utf-8")
         assert execution_pipeline._has_changes(child_root) is True
 
     def test_changes_with_modified_file(self, child_root):
         _init_git(child_root)
-        (child_root / "dummy.txt").write_text("modified content")
+        (child_root / "dummy.txt").write_text("modified content", encoding="utf-8")
         assert execution_pipeline._has_changes(child_root) is True
 
 

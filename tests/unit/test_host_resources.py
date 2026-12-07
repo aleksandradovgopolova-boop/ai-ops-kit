@@ -42,7 +42,7 @@ def test_local_holder_blocks_ci_from_another_checkout(tmp_path):
         assert result.returncode != 0 and "host-slot занят" in result.stderr
         assert not (other / "ran").exists() and path.stat().st_ino == inode
     subprocess.run([sys.executable, "-c", code, source, str(path)], cwd=other, check=True)
-    assert (other / "ran").read_text() == "yes"  # action truly happened after unlock
+    assert (other / "ran").read_text(encoding="utf-8") == "yes"  # action truly happened after unlock
 
 
 def test_owned_holder_crash_releases_without_unlink(tmp_path):
@@ -77,7 +77,7 @@ def test_real_inherited_fd_is_checked_and_child_action_runs(tmp_path):
                "assert inherited_slot(Path(sys.argv[1])) is not None; Path(sys.argv[2]).write_text('ran')",
                str(path), str(target)]
     assert cli.execute(command, "local", "local", path=path, probe=lambda: []) == 0
-    assert target.read_text() == "ran"
+    assert target.read_text(encoding="utf-8") == "ran"
 
 
 def test_observed_unmeasurable_heavy_process_blocks_action(tmp_path):
@@ -118,7 +118,7 @@ def test_matched_but_idle_heavy_process_admits_action(tmp_path):
     rc = cli.execute(command, "local", "local", path=path,
                      probe=lambda: [{"pid": 900002, "class": "observed_heavy_command"}],
                      load_filter=lambda m: hr.busy_heavy_processes(m, sampler=lambda pid: 0.0))
-    assert rc == 0 and target.read_text() == "ran"
+    assert rc == 0 and target.read_text(encoding="utf-8") == "ran"
 
 
 def test_matched_and_busy_heavy_process_still_blocks_action(tmp_path):
@@ -158,12 +158,12 @@ def test_cpu_sampler_returns_none_when_process_gone(monkeypatch):
 
 def test_symlink_lock_is_blocked_without_changing_target(tmp_path):
     target, path = tmp_path / "foreign", tmp_path / "shared.lock"
-    target.write_text("foreign lock data")
+    target.write_text("foreign lock data", encoding="utf-8")
     path.symlink_to(target)
     with pytest.raises(hr.ResourceBlocked, match="недоступен"):
         with hr.host_slot("local", "local", path=path):
             pytest.fail("symlink must not be followed")
-    assert target.read_text() == "foreign lock data"
+    assert target.read_text(encoding="utf-8") == "foreign lock data"
 
 
 def test_native_observer_does_not_treat_waiting_wrapper_as_running_suite(monkeypatch):
@@ -202,5 +202,5 @@ def test_nested_cli_forwards_real_fd_and_keeps_parent_lease(tmp_path):
                    f"open({str(target)!r},'w').write('ran')"]
         result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=5,
                                 **hr.subprocess_kwargs(env))
-        assert target.read_text() == "ran", result.stdout + result.stderr
+        assert target.read_text(encoding="utf-8") == "ran", result.stdout + result.stderr
         assert result.returncode == 0 and path.read_bytes() == before

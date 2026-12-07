@@ -33,12 +33,12 @@ def traced(tmp_path):
         {'run_id': 'r1', 'workitem_id': 'wi-1', 'trigger': 'retry', 'usage_status': 'unavailable',
          'input_tokens': None, 'output_tokens': None, 'cost': None, 'cost_status': 'unavailable'},
     ]
-    (feature / 'usage-ledger.jsonl').write_text('\n'.join(json.dumps(c) for c in calls)+'\n')
+    (feature / 'usage-ledger.jsonl').write_text('\n'.join(json.dumps(c) for c in calls)+'\n', encoding="utf-8")
     (feature / 'run-report.json').write_text(json.dumps({
         'workitem_id': 'wi-1', 'gates': {'evaluated': ['lint', 'code_review'], 'unmet': ['code_review']},
         'reviews': [{'gate': 'code_review', 'status': 'fail', 'blockers': ['SECRET']}],
         'task': 'SECRET', 'loop': {'transcript': 'SECRET'},
-    }))
+    }), encoding="utf-8")
     return tmp_path, feature
 
 
@@ -67,9 +67,9 @@ def test_absent_data_is_unknown_and_does_not_create_root(tmp_path):
 
 def test_corrupt_journal_and_ledger_are_reported_without_partial_total(traced):
     root, feature = traced
-    with (feature / 'lifecycle-journal.jsonl').open('a') as out:
+    with (feature / 'lifecycle-journal.jsonl').open('a', encoding="utf-8") as out:
         out.write('SECRET malformed\n')
-    with (feature / 'usage-ledger.jsonl').open('a') as out:
+    with (feature / 'usage-ledger.jsonl').open('a', encoding="utf-8") as out:
         out.write('SECRET malformed\n')
     report = workitem_trace.compute(root, 'wi-1')
     assert report['status'] == 'partial'
@@ -82,11 +82,11 @@ def test_corrupt_journal_and_ledger_are_reported_without_partial_total(traced):
 def test_identical_ledger_rows_are_distinct_calls_and_product_copy_not_counted(traced):
     root, feature = traced
     path = feature / 'usage-ledger.jsonl'
-    row = path.read_text().splitlines()[0]
-    path.write_text(row+'\n'+row+'\n')
+    row = path.read_text(encoding="utf-8").splitlines()[0]
+    path.write_text(row+'\n'+row+'\n', encoding="utf-8")
     product = root / '.ai' / 'usage'
     product.mkdir(parents=True)
-    (product / 'product-ledger.jsonl').write_text(row+'\n')
+    (product / 'product-ledger.jsonl').write_text(row+'\n', encoding="utf-8")
     report = workitem_trace.compute(root, 'wi-1')
     assert report['metrics']['invocations']['total'] == 2
     assert report['metrics']['cost_usd']['total'] == 0.2
@@ -114,7 +114,7 @@ def test_rejects_unsafe_workitem_path(tmp_path, wid):
 def test_symlink_source_rejected(traced, tmp_path):
     root, feature = traced
     secret = tmp_path / 'secret.json'
-    secret.write_text('{"task":"SECRET"}')
+    secret.write_text('{"task":"SECRET"}', encoding="utf-8")
     (feature / 'run-report.json').unlink()
     (feature / 'run-report.json').symlink_to(secret)
     report = workitem_trace.compute(root, 'wi-1')
@@ -163,7 +163,7 @@ def test_failed_gates_are_lower_bound_from_latest_snapshot(traced):
 def test_invalid_tokens_never_become_measured_zero(traced, value):
     root, feature = traced
     row = {'run_id': 'r', 'input_tokens': value, 'usage_status': 'measured', 'trigger': 'initial'}
-    (feature / 'usage-ledger.jsonl').write_text(json.dumps(row)+'\n')
+    (feature / 'usage-ledger.jsonl').write_text(json.dumps(row)+'\n', encoding="utf-8")
     metric = workitem_trace.compute(root, 'wi-1')['metrics']['input_tokens']
     assert metric == {'known': None, 'total': None, 'status': 'unknown'}
 
@@ -190,7 +190,7 @@ def test_invalid_or_absent_timestamps_never_use_latency_or_file_mtime(tmp_path, 
 def test_truncated_journal_tail_is_not_returned_as_complete(traced):
     root, feature = traced
     path = feature / 'lifecycle-journal.jsonl'
-    path.write_text('\n'.join(path.read_text().splitlines()[:-1])+'\n')
+    path.write_text('\n'.join(path.read_text(encoding="utf-8").splitlines()[:-1])+'\n', encoding="utf-8")
     report = workitem_trace.compute(root, 'wi-1')
     assert 'journal:corrupt' in report['diagnostics']
     assert not any(e['source'] == 'journal' for e in report['events'])
@@ -198,8 +198,8 @@ def test_truncated_journal_tail_is_not_returned_as_complete(traced):
 
 def test_mismatched_workitem_records_and_unbound_report_are_excluded(traced):
     root, feature = traced
-    (feature / 'usage-ledger.jsonl').write_text(json.dumps({'workitem_id': 'other', 'cost': 1})+'\n')
-    (feature / 'run-report.json').write_text(json.dumps({'workitem_id': 'other', 'reviews': [{'status': 'pass'}]}))
+    (feature / 'usage-ledger.jsonl').write_text(json.dumps({'workitem_id': 'other', 'cost': 1})+'\n', encoding="utf-8")
+    (feature / 'run-report.json').write_text(json.dumps({'workitem_id': 'other', 'reviews': [{'status': 'pass'}]}), encoding="utf-8")
     report = workitem_trace.compute(root, 'wi-1')
     assert {'usage:workitem-mismatch', 'report:corrupt-or-unbound'} <= set(report['diagnostics'])
     assert not any(e['kind'] in ('invocation', 'review') for e in report['events'])
@@ -211,9 +211,9 @@ def test_free_text_in_identity_status_and_nested_fields_is_redacted(traced):
     (feature / 'run-report.json').write_text(json.dumps({'workitem_id': 'wi-1', 'reviews': [
         {'gate': 'SECRET', 'run_id': 'SECRET', 'status': 'SECRET', 'evidence': ['SECRET']},
         {'gate': {'secret': 'SECRET'}, 'status': {'secret': 'SECRET'}},
-    ]}))
+    ]}), encoding="utf-8")
     (feature / 'usage-ledger.jsonl').write_text(json.dumps({'run_id': 'SECRET', 'role': 'SECRET',
-        'model': 'SECRET', 'provider': 'SECRET', 'prompt': 'SECRET', 'status': ['SECRET']})+'\n')
+        'model': 'SECRET', 'provider': 'SECRET', 'prompt': 'SECRET', 'status': ['SECRET']})+'\n', encoding="utf-8")
     report = workitem_trace.compute(root, 'wi-1')
     assert 'SECRET' not in json.dumps(report)
     assert 'SECRET' not in workitem_trace.format_text(report)
@@ -244,7 +244,7 @@ def test_deleted_journal_with_durable_head_is_visible_loss(traced):
 @pytest.mark.parametrize('marker', ['SECRET', '{}', '{"kind":"journal-head","seq":true,"checksum":"x"}'])
 def test_invalid_head_marker_is_not_a_complete_journal(traced, marker):
     root, feature = traced
-    (feature / 'lifecycle-journal.jsonl.head').write_text(marker)
+    (feature / 'lifecycle-journal.jsonl.head').write_text(marker, encoding="utf-8")
     report = workitem_trace.compute(root, 'wi-1')
     assert 'journal:corrupt' in report['diagnostics']
     assert not any(e['source'] == 'journal' for e in report['events'])
@@ -254,7 +254,7 @@ def test_invalid_head_marker_is_not_a_complete_journal(traced, marker):
 @pytest.mark.parametrize('gates,reviews', [([], {}), ('SECRET', 1), ({'evaluated': [], 'unmet': None}, 'SECRET')])
 def test_invalid_snapshot_sections_are_diagnosed(traced, gates, reviews):
     root, feature = traced
-    (feature / 'run-report.json').write_text(json.dumps({'workitem_id': 'wi-1', 'gates': gates, 'reviews': reviews}))
+    (feature / 'run-report.json').write_text(json.dumps({'workitem_id': 'wi-1', 'gates': gates, 'reviews': reviews}), encoding="utf-8")
     report = workitem_trace.compute(root, 'wi-1')
     assert {'report:invalid-gates', 'report:invalid-reviews'} <= set(report['diagnostics'])
     assert report['status'] == 'partial'
@@ -267,7 +267,7 @@ def test_cost_precision_loss_and_overflow_never_produce_complete_total(traced, v
     root, feature = traced
     (feature / 'usage-ledger.jsonl').write_text('\n'.join(json.dumps({
         'run_id': 'r1', 'cost': cost, 'cost_status': 'measured', 'usage_status': 'unavailable',
-    }) for cost in values)+'\n')
+    }) for cost in values)+'\n', encoding="utf-8")
     report = workitem_trace.compute(root, 'wi-1')
     assert report['metrics']['cost_usd']['total'] is None
     assert report['metrics']['cost_usd']['status'] == 'unknown'
@@ -290,7 +290,7 @@ def test_conflicting_event_id_cannot_prove_any_attempt_duration(tmp_path):
 
 def test_null_snapshot_sections_are_valid_absence_not_corruption(traced):
     root, feature = traced
-    (feature / 'run-report.json').write_text(json.dumps({'workitem_id': 'wi-1', 'gates': None, 'reviews': None}))
+    (feature / 'run-report.json').write_text(json.dumps({'workitem_id': 'wi-1', 'gates': None, 'reviews': None}), encoding="utf-8")
     report = workitem_trace.compute(root, 'wi-1')
     assert not any(d.startswith('report:invalid-') for d in report['diagnostics'])
     assert report['metrics']['failed_gates'] == {'known': None, 'total': None, 'status': 'unknown'}
@@ -300,10 +300,10 @@ def test_null_snapshot_sections_are_valid_absence_not_corruption(traced):
 def test_head_checksum_must_match_actual_journal_tail(traced):
     root, feature = traced
     path = feature / 'lifecycle-journal.jsonl.head'
-    marker = json.loads(path.read_text())
+    marker = json.loads(path.read_text(encoding="utf-8"))
     assert len(marker['checksum']) == 16  # реальный producer, а не авторская форма receipt
     marker['checksum'] = '0' * 16
-    path.write_text(json.dumps(marker))
+    path.write_text(json.dumps(marker), encoding="utf-8")
     report = workitem_trace.compute(root, 'wi-1')
     assert 'journal:corrupt' in report['diagnostics']
     assert not any(e['source'] == 'journal' for e in report['events'])

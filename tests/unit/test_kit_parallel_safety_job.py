@@ -28,20 +28,20 @@ from ai_ops_kit.validation import validate_agents_checklist as checklist  # noqa
 
 def test_parallel_safety_job_exists() -> None:
     """Джоба parallel-safety объявлена в pr-smoke.yml."""
-    doc = yaml.safe_load(WORKFLOW_PATH.read_text())
+    doc = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     assert "parallel-safety" in doc.get("jobs", {}), "джоба parallel-safety не найдена в pr-smoke.yml"
 
 
 def test_parallel_safety_runs_only_on_pr() -> None:
     """Только на PR: джобе нужен PR-дифф против origin/main, которого на других событиях нет."""
-    doc = yaml.safe_load(WORKFLOW_PATH.read_text())
+    doc = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     condition = doc["jobs"]["parallel-safety"].get("if", "")
     assert "pull_request" in condition, f"parallel-safety должна идти только на PR, условие: {condition}"
 
 
 def test_parallel_safety_calls_script_with_base_and_strict() -> None:
     """Шаг вызывает validate_parallel_safety.py с --base и --strict (краснеет на смешанном PR)."""
-    doc = yaml.safe_load(WORKFLOW_PATH.read_text())
+    doc = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     steps = doc["jobs"]["parallel-safety"].get("steps", [])
     found = any("validate_parallel_safety.py" in s.get("run", "")
                 and "--base" in s.get("run", "")

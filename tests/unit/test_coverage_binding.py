@@ -17,7 +17,7 @@ def tree(tmp_path):
     (tmp_path / "ai_ops_kit" / "m.py").write_text("def f():\n    return 1\n", encoding="utf-8")
     report = tmp_path / "coverage.json"
     report.write_text(json.dumps({"meta": {"format": 3, "version": "7.10.0"}, "files": {
-        "ai_ops_kit/m.py": {"executed_lines": [1, 2], "missing_lines": [], "excluded_lines": []}}}))
+        "ai_ops_kit/m.py": {"executed_lines": [1, 2], "missing_lines": [], "excluded_lines": []}}}), encoding="utf-8")
     return tmp_path, report
 
 
@@ -37,7 +37,7 @@ def test_binding_is_accepted_by_crap_score(tree):
     root, report = tree
     code, out = snapshot_and_bind(root, report)
     assert code == 0
-    assert json.loads(out.read_text())["command"] == ["python3", "-m", "pytest"]
+    assert json.loads(out.read_text(encoding="utf-8"))["command"] == ["python3", "-m", "pytest"]
     evidence = cs.load_coverage(root, report, out)
     assert not evidence.stale
     assert cs.analyze(root, evidence, {})["unknown_functions"] == 0
@@ -46,14 +46,14 @@ def test_binding_is_accepted_by_crap_score(tree):
 def test_failed_tests_give_a_binding_crap_score_refuses(tree):
     root, report = tree
     code, out = snapshot_and_bind(root, report, tests_exit=1)
-    assert code == 0 and json.loads(out.read_text())["outcome"] == "failed"
+    assert code == 0 and json.loads(out.read_text(encoding="utf-8"))["outcome"] == "failed"
     with pytest.raises(ValueError):
         cs.load_coverage(root, report, out)
 
 
 @pytest.mark.parametrize("change", [
-    lambda r: (r / "ai_ops_kit" / "m.py").write_text("def f():\n    return 2\n"),
-    lambda r: (r / "ai_ops_kit" / "new.py").write_text("X = 1\n"),
+    lambda r: (r / "ai_ops_kit" / "m.py").write_text("def f():\n    return 2\n", encoding="utf-8"),
+    lambda r: (r / "ai_ops_kit" / "new.py").write_text("X = 1\n", encoding="utf-8"),
 ])
 def test_inputs_changed_during_the_run_write_no_binding(tree, change):
     root, report = tree

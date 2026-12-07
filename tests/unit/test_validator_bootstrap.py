@@ -116,7 +116,7 @@ def test_probe_imports_selected_copy_without_calling_main(isolated_validator, tm
     assert not marker.exists(), "импортная проба исполнила main"
     _assert_imported(isolated_validator, result)
     direct = ambient.run([isolated_validator], cwd=tmp_path, base=tmp_path, timeout=180)
-    assert direct.returncode == 0 and marker.read_text() == "actual main"
+    assert direct.returncode == 0 and marker.read_text(encoding="utf-8") == "actual main"
 
 
 def test_probe_rejects_missing_bootstrap_from_selected_copy(isolated_validator, tmp_path):
@@ -132,7 +132,7 @@ def test_probe_rejects_missing_bootstrap_from_selected_copy(isolated_validator, 
 def test_probe_rejects_other_missing_import(isolated_validator, tmp_path):
     isolated_validator.write_text(
         "import _bootstrap\nimport absent_bootstrap_probe_dependency\n", encoding="utf-8")
-    assert "import absent_bootstrap_probe_dependency" in isolated_validator.read_text()
+    assert "import absent_bootstrap_probe_dependency" in isolated_validator.read_text(encoding="utf-8")
     result = _run(isolated_validator, tmp_path)
     assert result.returncode != 0 and "absent_bootstrap_probe_dependency" in result.stderr
     with pytest.raises(AssertionError, match="импорт не подтверждён"):
@@ -141,8 +141,8 @@ def test_probe_rejects_other_missing_import(isolated_validator, tmp_path):
 
 def test_probe_rejects_bootstrap_runtime_error(isolated_validator, tmp_path):
     bootstrap = isolated_validator.with_name("_bootstrap.py")
-    bootstrap.write_text(bootstrap.read_text() + "\nraise RuntimeError('bootstrap broken')\n")
-    assert "raise RuntimeError('bootstrap broken')" in bootstrap.read_text()
+    bootstrap.write_text(bootstrap.read_text(encoding="utf-8") + "\nraise RuntimeError('bootstrap broken')\n", encoding="utf-8")
+    assert "raise RuntimeError('bootstrap broken')" in bootstrap.read_text(encoding="utf-8")
     result = _run(isolated_validator, tmp_path)
     assert result.returncode != 0 and "bootstrap broken" in result.stderr
     with pytest.raises(AssertionError, match="импорт не подтверждён"):
@@ -152,7 +152,7 @@ def test_probe_rejects_bootstrap_runtime_error(isolated_validator, tmp_path):
 def test_probe_rejects_bootstrap_without_path_effect(isolated_validator, tmp_path):
     bootstrap = isolated_validator.with_name("_bootstrap.py")
     bootstrap.write_text("# bootstrap импортируется, но путь не меняет\n", encoding="utf-8")
-    assert "sys.path" not in bootstrap.read_text()
+    assert "sys.path" not in bootstrap.read_text(encoding="utf-8")
     result = _run(isolated_validator, tmp_path)
     assert result.returncode != 0 and "bootstrap did not add selected root" in result.stderr
     with pytest.raises(AssertionError, match="импорт не подтверждён"):
@@ -162,7 +162,7 @@ def test_probe_rejects_bootstrap_without_path_effect(isolated_validator, tmp_pat
 def test_probe_rejects_package_from_another_copy(isolated_validator, tmp_path):
     foreign = tmp_path / "foreign"
     (foreign / "ai_ops_kit").mkdir(parents=True)
-    (foreign / "ai_ops_kit/__init__.py").write_text("FOREIGN = True\n")
+    (foreign / "ai_ops_kit/__init__.py").write_text("FOREIGN = True\n", encoding="utf-8")
     isolated_validator.write_text(
         "import sys\n"
         f"sys.path.insert(0, {str(foreign)!r})\n"

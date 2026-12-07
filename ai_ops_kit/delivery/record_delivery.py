@@ -203,7 +203,7 @@ def required_ci_contexts(root):
     if not path.exists():
         return []  # fixture/репозиторий без декларации; не заявление о внешней защите ветки
     try:
-        data = yaml.safe_load(path.read_text())
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
         contexts = data["contexts"]
         if not contexts or not all(isinstance(c, str) and c for c in contexts):
             raise ValueError("invalid contexts")
@@ -221,7 +221,7 @@ def environment_lock(root, environment):
         raise ReleaseBlocked("нет безопасного POSIX lock; нужен внешний coordinator") from exc
     path = coordinator_root(root) / ".ai/runtime/deploy-locks" / (receipts.digest(environment) + ".lock")
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+") as stream:
+    with path.open("a+", encoding="utf-8") as stream:
         try:
             fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as exc:

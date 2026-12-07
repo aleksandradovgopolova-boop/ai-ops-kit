@@ -120,7 +120,7 @@ def test_mixed_known_and_unknown_call_prices_do_not_become_complete_outcome(tmp_
         report, _FakeOrchestrator(stats), model="test-model", jname=journal,
         fid="wi-mixed", attempt_id="a1", signals={"task_type": "feature"},
         plan={"base_workflow": "standard"}, model_resolution={}, child_root=tmp_path)
-    records = [json.loads(line) for line in journal.read_text().splitlines()]
+    records = [json.loads(line) for line in journal.read_text(encoding="utf-8").splitlines()]
     cost_record = next(record for record in records if record["kind"] == "run_cost")
     assert cost_record["calls"] == 2
     assert cost_record["cost_usd_est"] is None
@@ -156,7 +156,7 @@ def test_lifecycle_invalid_cost_is_unknown_in_report_and_journal(tmp_path, costs
     assert rep["roid"]["total_cost"] is None
     assert rep["roid_outcome"]["cost_per_successful_outcome"] is None
     json.dumps(rep, allow_nan=False)
-    records = [json.loads(line) for line in journal.read_text().splitlines()]
+    records = [json.loads(line) for line in journal.read_text(encoding="utf-8").splitlines()]
     record = next(row for row in records if row["kind"] == "run_cost")
     assert record["cost_usd_est"] is None
     json.dumps(record, allow_nan=False)

@@ -33,7 +33,7 @@ def test_all_workflows_declare_least_privilege() -> None:
     missing: list[str] = []
 
     for path in files:
-        doc = yaml.safe_load(path.read_text())
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
         if not isinstance(doc, dict):
             continue
         perms = doc.get("permissions")
@@ -53,7 +53,7 @@ def test_pr_workflows_have_contents_read() -> None:
     too_broad: list[str] = []
     for name in _PR_WORKFLOWS:
         path = WORKFLOW_DIR / name
-        doc = yaml.safe_load(path.read_text())
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
         perms = doc.get("permissions", {})
         if isinstance(perms, dict):
             contents = perms.get("contents")
@@ -65,12 +65,12 @@ def test_pr_workflows_have_contents_read() -> None:
 def test_package_quality_has_contents_read() -> None:
     """package-quality.yml явно объявляет contents: read."""
     path = WORKFLOW_DIR / "package-quality.yml"
-    doc = yaml.safe_load(path.read_text())
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert doc.get("permissions", {}).get("contents") == "read"
 
 
 def test_pr_smoke_has_contents_read() -> None:
     """pr-smoke.yml явно объявляет contents: read."""
     path = WORKFLOW_DIR / "pr-smoke.yml"
-    doc = yaml.safe_load(path.read_text())
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert doc.get("permissions", {}).get("contents") == "read"

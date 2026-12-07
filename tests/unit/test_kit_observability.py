@@ -46,16 +46,16 @@ def populated_child(tmp_path):
     # Workitems
     (root / "features" / "wid-1" / "workitem.yaml").write_text(
         yaml.dump({"id": "wid-1", "status": "done", "lifecycle_intent": "delivery",
-                   "workflow": "ENGINEERING"}))
+                   "workflow": "ENGINEERING"}), encoding="utf-8")
     (root / "features" / "wid-2" / "workitem.yaml").write_text(
         yaml.dump({"id": "wid-2", "status": "draft", "lifecycle_intent": "discovery",
-                   "workflow": "QUICK"}))
+                   "workflow": "QUICK"}), encoding="utf-8")
 
     # Delivery receipt
     (root / "features" / "wid-1" / "delivery-outbox").mkdir(parents=True, exist_ok=True)
     (root / "features" / "wid-1" / "delivery-outbox" / "d1.receipt.yaml").write_text(
         yaml.dump({"kind": "DeliveryReceipt", "delivery_id": "d1", "status": "reconciled",
-                   "sha_verified": True, "merged": True}))
+                   "sha_verified": True, "merged": True}), encoding="utf-8")
 
     return str(root)
 

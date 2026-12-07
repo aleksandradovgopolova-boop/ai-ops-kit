@@ -21,9 +21,9 @@ def _repo(root):
     assert gitio.run(['init', '-q', '-b', 'main', str(root)])[0] == 0
     gitio.git(root, 'config', 'user.email', 'test@example.test')
     gitio.git(root, 'config', 'user.name', 'Test')
-    (root / '.gitignore').write_text('features/\n.ai/\n')
-    (root / '.ai-ops.yaml').write_text(yaml.safe_dump({'session_economy': {'auto_parallel_independent_roots': True}}))
-    for file in ['aa.txt', 'bb.txt']:(root / file).write_text(f'teh value {file}\n')
+    (root / '.gitignore').write_text('features/\n.ai/\n', encoding="utf-8")
+    (root / '.ai-ops.yaml').write_text(yaml.safe_dump({'session_economy': {'auto_parallel_independent_roots': True}}), encoding="utf-8")
+    for file in ['aa.txt', 'bb.txt']:(root / file).write_text(f'teh value {file}\n', encoding="utf-8")
     gitio.git(root, 'add', '.')
     assert gitio.git(root, 'commit', '-qm', 'base')[0] == 0
     gitio.git(root, 'remote', 'add', 'origin', 'https://github.com/example/child.git')
@@ -40,7 +40,7 @@ def test_pure_workitem_factory_preserves_existing_start_contract(tmp_path):
     expected = workitem.build('work', TASK, signals=sig)
     assert not (tmp_path / 'work').exists()
     assert workitem.start(tmp_path, 'work', TASK, signals=sig) == expected
-    assert yaml.safe_load((tmp_path / 'work/workitem.yaml').read_text()) == expected
+    assert yaml.safe_load((tmp_path / 'work/workitem.yaml').read_text(encoding="utf-8")) == expected
 
 
 @pytest.mark.parametrize('task', [TASK, 'Заменить `teh` на `the` в `aa.txt`, `bb.txt`.'])
@@ -54,7 +54,7 @@ def test_goal_compiler_builds_actual_admissible_plan_without_model_or_manual_gra
         execution_policy={'author': True, 'review': True, 'max_steps': 40})
     assert [p['write_scope'] for p in auto['work_graph']['packages']] == [['aa.txt'], ['bb.txt']]
     assert all(p['depends_on'] == [] for p in auto['work_graph']['packages'])
-    assert yaml.safe_load((tmp_path / 'features/work/workitem.yaml').read_text())['task'] == task
+    assert yaml.safe_load((tmp_path / 'features/work/workitem.yaml').read_text(encoding="utf-8"))['task'] == task
     assert auto['budget'].model_calls == 0 and len(auto['task_map']) == 2
     assert gitio.git(tmp_path, 'rev-parse', 'HEAD')[1] == original
     frozen = {p: p.read_bytes() for p in tmp_path.glob('features/*/*.yaml')}
@@ -73,7 +73,7 @@ def test_recognized_unsafe_goal_has_no_plan_or_model_effects(tmp_path, damage):
     elif damage == 'duplicate':sig['task_text'] = TASK.replace('`bb.txt`', '`aa.txt`')
     elif damage == 'traversal':sig['task_text'] = TASK.replace('`bb.txt`', '`../bb.txt`')
     elif damage == 'code-file':sig['task_text'] = TASK.replace('`bb.txt`', '`bb.py`')
-    elif damage == 'source-drift':(tmp_path / 'aa.txt').write_text('teh uncommitted\n')
+    elif damage == 'source-drift':(tmp_path / 'aa.txt').write_text('teh uncommitted\n', encoding="utf-8")
     elif damage == 'missing':(tmp_path / 'aa.txt').unlink()
     elif damage == 'untracked':
         gitio.git(tmp_path, 'rm', '--cached', 'aa.txt');gitio.git(tmp_path, 'commit', '-qm', 'untracked')
@@ -85,7 +85,7 @@ def test_recognized_unsafe_goal_has_no_plan_or_model_effects(tmp_path, damage):
         assert aw.register(aw.shared_registry_path(tmp_path), 'foreign', 'ai-ops/foreign', ['aa.txt'],
             'other-session', child_root=tmp_path) == 0
     else:
-        p = tmp_path / 'features/work/run-settings.yaml';p.parent.mkdir(parents=True);p.write_text('foreign')
+        p = tmp_path / 'features/work/run-settings.yaml';p.parent.mkdir(parents=True);p.write_text('foreign', encoding="utf-8")
     before = {p: p.read_bytes() for p in tmp_path.glob('features/*/*.yaml')}
     with pytest.raises(ValueError):_prepare(tmp_path, sig)
     assert {p: p.read_bytes() for p in tmp_path.glob('features/*/*.yaml')} == before
@@ -96,7 +96,7 @@ def test_recognized_unsafe_goal_has_no_plan_or_model_effects(tmp_path, damage):
 def test_unknown_goal_and_default_disabled_leave_ordinary_route_and_artifacts_untouched(tmp_path):
     sig = _repo(tmp_path)
     assert not _prepare(tmp_path, dict(sig, task_text='Implement a new product feature'))
-    p = tmp_path / '.ai-ops.yaml';p.write_text(yaml.safe_dump({'session_economy': {}}))
+    p = tmp_path / '.ai-ops.yaml';p.write_text(yaml.safe_dump({'session_economy': {}}), encoding="utf-8")
     assert not _prepare(tmp_path, sig)
     assert not (tmp_path / 'features').exists()
 
@@ -128,7 +128,7 @@ def test_last_graph_sync_failure_cannot_be_admitted_by_exists_shortcut(tmp_path,
     with monkeypatch.context() as patch:
         patch.setattr(lifecycle_store.os, 'fsync', fail_after_graph)
         with pytest.raises(ValueError, match='plan barrier'):_prepare(tmp_path, sig)
-        assert graph.exists() and yaml.safe_load(graph.read_text())['goal_plan_intent']
+        assert graph.exists() and yaml.safe_load(graph.read_text(encoding="utf-8"))['goal_plan_intent']
         # Real CLI admission wrapper must retry the barrier and refuse, not accept exists().
         with pytest.raises(ValueError, match='plan barrier'):
             cmd._automatic_roots(tmp_path, 'work', sig, None,
@@ -147,10 +147,10 @@ def test_compiler_intent_is_required_frozen_source_not_optional_success_hint(tmp
     assert _prepare(tmp_path, sig)
     p = tmp_path / 'features/work/goal-plan-intent.yaml'
     if damage == 'missing':p.unlink()
-    elif damage == 'corrupt':p.write_text('not an object')
+    elif damage == 'corrupt':p.write_text('not an object', encoding="utf-8")
     else:
-        value = yaml.safe_load(p.read_text());value['files']['features/work/workitem.yaml'] = '0' * 64
-        p.write_text(yaml.safe_dump(value))
+        value = yaml.safe_load(p.read_text(encoding="utf-8"));value['files']['features/work/workitem.yaml'] = '0' * 64
+        p.write_text(yaml.safe_dump(value), encoding="utf-8")
     with pytest.raises(ValueError):_automatic_roots(tmp_path, 'work', sig, None)
 
 
@@ -160,15 +160,15 @@ def test_ordinary_cli_goal_builds_and_executes_isolated_plan_with_exact_fan_in(t
     from ai_ops_kit.engine import execution_pipeline
     from ai_ops_kit.delivery import pr_open
     sig = _repo(tmp_path)
-    (tmp_path / 'pyproject.toml').write_text("[project]\nname='fixture'\nversion='0.0.1'\n")
+    (tmp_path / 'pyproject.toml').write_text("[project]\nname='fixture'\nversion='0.0.1'\n", encoding="utf-8")
     (tmp_path / 'check.py').write_text("from pathlib import Path\nimport subprocess\n"
         "texts=[Path(p).read_text() for p in ('aa.txt','bb.txt')]\n"
         "assert all(t.startswith(('teh value ','the value ')) for t in texts)\n"
         "branch=subprocess.check_output(['git','branch','--show-current'],text=True).strip()\n"
-        "assert (all if branch=='ai-ops/work' else any)(t.startswith('the value ') for t in texts)\n")
-    cfg = yaml.safe_load((tmp_path / '.ai-ops.yaml').read_text())
+        "assert (all if branch=='ai-ops/work' else any)(t.startswith('the value ') for t in texts)\n", encoding="utf-8")
+    cfg = yaml.safe_load((tmp_path / '.ai-ops.yaml').read_text(encoding="utf-8"))
     cfg['verification'] = {'commands': {'test': 'python3 check.py'}}
-    (tmp_path / '.ai-ops.yaml').write_text(yaml.safe_dump(cfg))
+    (tmp_path / '.ai-ops.yaml').write_text(yaml.safe_dump(cfg), encoding="utf-8")
     gitio.git(tmp_path, 'add', '.');assert gitio.git(tmp_path, 'commit', '-qm', 'fixture verification')[0] == 0
     base = gitio.git(tmp_path, 'rev-parse', 'HEAD')[1]
     source = {p: (tmp_path / p).read_bytes() for p in ['aa.txt', 'bb.txt', '.ai-ops.yaml']}
@@ -191,7 +191,7 @@ def test_ordinary_cli_goal_builds_and_executes_isolated_plan_with_exact_fan_in(t
         'head_sha': gitio.git(root, 'rev-parse', 'HEAD')[1], 'number': 7, 'url': 'https://github.com/example/child/pull/7'})
     assert not (tmp_path / 'features').exists()
     rc = ai_ops_cli.main(['do', TASK, str(tmp_path), '--feature', 'work', '--provider', 'mock', '--signals', json.dumps(sig)])
-    rep = json.loads((tmp_path / 'features/work/parallel-report.json').read_text())
+    rep = json.loads((tmp_path / 'features/work/parallel-report.json').read_text(encoding="utf-8"))
     assert rc == 0, rep
     assert sorted(starts) == ['aa.txt', 'bb.txt'] and counts == {'aa.txt': 2, 'bb.txt': 2}
     assert rep['budget']['model_calls'] == 4
@@ -209,6 +209,6 @@ def test_ordinary_cli_goal_builds_and_executes_isolated_plan_with_exact_fan_in(t
     # including when a later retry asks for a stronger execution policy.
     def forbidden_batch(*a, **k):raise AssertionError('canonical plan must remain immutable')
     monkeypatch.setattr(lifecycle_store, 'durable_create_batch', forbidden_batch)
-    saved_policy = yaml.safe_load((tmp_path / 'features/work/run-settings.yaml').read_text())['policy']
+    saved_policy = yaml.safe_load((tmp_path / 'features/work/run-settings.yaml').read_text(encoding="utf-8"))['policy']
     assert cmd._automatic_roots(tmp_path, 'work', sig, None, session_identity=entry['owner_session'],
         execution_policy=dict(saved_policy, require_fix=True))

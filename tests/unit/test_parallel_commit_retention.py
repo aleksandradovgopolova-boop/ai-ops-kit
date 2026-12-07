@@ -38,7 +38,7 @@ def test_reported_package_commit_is_readable_after_partial_failure_and_cleanup(t
     assert gitio.git(root, 'gc', '--prune=now')[0] == 0, 'checkpoint ref must protect commit beyond dangling-object grace period'
     rc, content, _ = gitio.git(root, 'show', f'{sha}:aa.py')
     assert rc == 0 and content == "VALUE = 'aa'", 'SHA metadata alone is not retained Git source'
-    receipt = json.loads(Path(result['package_artifacts']['receipt']).read_text())
+    receipt = json.loads(Path(result['package_artifacts']['receipt']).read_text(encoding="utf-8"))
     items = {p['package_id']: p for p in receipt['packages']}
     assert items['aa']['retained_ref'].startswith('refs/ai-ops/parallel/')
     assert gitio.git(root, 'rev-parse', '--verify', items['aa']['retained_ref'])[1] == sha

@@ -18,11 +18,11 @@ TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "templates" / "ci" / "ai-o
 
 
 def test_template_is_valid_yaml() -> None:
-    yaml.safe_load(TEMPLATE_PATH.read_text())
+    yaml.safe_load(TEMPLATE_PATH.read_text(encoding="utf-8"))
 
 
 def test_automerge_is_opt_in_default_off() -> None:
-    c = TEMPLATE_PATH.read_text()
+    c = TEMPLATE_PATH.read_text(encoding="utf-8")
     assert "auto_merge_patch" in c, "шаблон не читает флаг parent.auto_merge_patch"
     # дефолт OFF: чтение через .get(..., False)
     assert "get('auto_merge_patch', False)" in c or 'get("auto_merge_patch", False)' in c, \
@@ -30,7 +30,7 @@ def test_automerge_is_opt_in_default_off() -> None:
 
 
 def test_automerge_only_patch() -> None:
-    c = TEMPLATE_PATH.read_text()
+    c = TEMPLATE_PATH.read_text(encoding="utf-8")
     # гейт «только патч»: сравнение major.minor и рост patch, и отказ для не-патча
     assert "f[0]==t[0] and f[1]==t[1] and int(t[2])>int(f[2])" in c, \
         "нет проверки патч-версии (major.minor равны, patch растёт)"
@@ -39,7 +39,7 @@ def test_automerge_only_patch() -> None:
 
 
 def test_automerge_waits_for_checks_not_admin_bypass() -> None:
-    c = TEMPLATE_PATH.read_text()
+    c = TEMPLATE_PATH.read_text(encoding="utf-8")
     assert "gh pr merge" in c and "--auto" in c, "авто-мерж должен идти через gh pr merge --auto"
     assert "--admin" not in c, "мгновенный обход проверок (--admin) недопустим для авто-мержа"
 
@@ -61,7 +61,7 @@ def test_update_decision_executes_in_bash(
     tmp_path: Path, installed: str, available: str, auto: str, event: str, expected: str,
 ) -> None:
     """Исполнить реальную строку workflow: YAML/string assertions не ловили лишние кавычки."""
-    workflow = yaml.safe_load(TEMPLATE_PATH.read_text())
+    workflow = yaml.safe_load(TEMPLATE_PATH.read_text(encoding="utf-8"))
     ver_step = next(s for s in workflow["jobs"]["update"]["steps"] if s.get("id") == "ver")
     decision = [line for line in ver_step["run"].splitlines() if 'echo "proceed=$(' in line]
     assert len(decision) == 1
@@ -75,4 +75,4 @@ def test_update_decision_executes_in_bash(
     )
     assert result.returncode == 0, result.stderr
     assert output.is_file(), "workflow обязан действительно записать downstream output"
-    assert output.read_text().splitlines() == [f"proceed={expected}"]
+    assert output.read_text(encoding="utf-8").splitlines() == [f"proceed={expected}"]

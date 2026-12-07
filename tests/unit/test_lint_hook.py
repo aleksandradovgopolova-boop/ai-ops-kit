@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -56,8 +57,42 @@ exit $failed
 """
 
 
+# Тот же фальшивый линтер для Windows (#1641): sh-скрипт с shebang CreateProcess не исполняет
+# (WinError 193), поэтому логика живёт в python-файле, а исполняемым становится `.cmd`-шим —
+# ровно так npm кладёт `<tool>.cmd` рядом с sh-скриптом в `node_modules/.bin`.
+_FAKE_PY = """import sys
+from pathlib import Path
+for stream in (sys.stdout, sys.stderr):   # как настоящие ruff/eslint: вывод UTF-8, не локаль
+    stream.reconfigure(encoding="utf-8")
+args = sys.argv[1:]
+with open({log!r}, "a", encoding="utf-8") as fh:
+    fh.write(" ".join(args) + "\\n")
+failed = 0
+for a in args:
+    p = Path(a)
+    if not p.is_file():
+        continue
+    text = p.read_text(encoding="utf-8", errors="ignore")
+    if "CRASH" in text:
+        print("config error: boom", file=sys.stderr)
+        sys.exit(2)
+    if "BAD" in text:
+        for i in range({lines}):
+            print(f"{{a}}:{{i}}:1: E001 плохое имя")
+        failed = 1
+sys.exit(failed)
+"""
+
+
 def _fake_linter(path: Path, log: Path, lines: int = 1) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        impl = path.with_name(path.name + "-impl.py")
+        impl.write_text(_FAKE_PY.format(log=str(log), lines=lines), encoding="utf-8")
+        shim = path.with_name(path.name + ".cmd")
+        shim.write_text(f'@echo off\r\n"{sys.executable}" "%~dp0{impl.name}" %*\r\n'
+                        f'exit /b %errorlevel%\r\n', encoding="utf-8")
+        return shim
     path.write_text(_FAKE.format(log=log, lines=lines), encoding="utf-8")
     path.chmod(0o755)
     return path
@@ -158,8 +193,10 @@ def test_cli_entry_reads_stdin_like_claude_code(py_child):
     root, _ = py_child
     f = root / "src" / "cli.py"
     f.write_text("BAD\n", encoding="utf-8")
+    # encoding: хук отвечает клиенту в UTF-8 независимо от локали (#1642) — читаем как клиент.
     r = subprocess.run([sys.executable, str(HOOK), "hook", "--root", str(root)],
-                       input=json.dumps(_event(f)), capture_output=True, text=True, timeout=60)
+                       input=json.dumps(_event(f)), capture_output=True, timeout=60,
+                       encoding="utf-8", errors="replace")
     assert r.returncode == 2 and "src/cli.py" in r.stderr, (r.returncode, r.stderr)
 
 
@@ -279,7 +316,7 @@ def _ci_child(tmp_path, commands: dict, fake: str = "ruff"):
 def test_ci_passes_when_the_lint_command_passes(lh, tmp_path, monkeypatch):
     root, bindir, prof = _ci_child(tmp_path, {"lint": "ruff check src/ok.py"})
     (root / "src" / "ok.py").write_text("x\n", encoding="utf-8")
-    monkeypatch.setenv("PATH", f"{bindir}:/usr/bin:/bin")
+    monkeypatch.setenv("PATH", os.pathsep.join([str(bindir), "/usr/bin", "/bin"]))
     code, lines = lh.run_ci(root, prof)
     assert code == 0 and any("пройдено" in ln for ln in lines), lines
 
@@ -287,7 +324,7 @@ def test_ci_passes_when_the_lint_command_passes(lh, tmp_path, monkeypatch):
 def test_ci_fails_on_violations(lh, tmp_path, monkeypatch):
     root, bindir, prof = _ci_child(tmp_path, {"lint": "ruff check src/bad.py"})
     (root / "src" / "bad.py").write_text("BAD\n", encoding="utf-8")
-    monkeypatch.setenv("PATH", f"{bindir}:/usr/bin:/bin")
+    monkeypatch.setenv("PATH", os.pathsep.join([str(bindir), "/usr/bin", "/bin"]))
     code, lines = lh.run_ci(root, prof)
     assert code == 1
     assert any(ln.startswith("::error::") and "НЕ пройдено" in ln for ln in lines), lines
@@ -310,7 +347,7 @@ def test_ci_declared_but_missing_tool_is_red(lh, tmp_path, monkeypatch):
 
 def test_ci_refuses_format_command_that_rewrites(lh, tmp_path, monkeypatch):
     root, bindir, prof = _ci_child(tmp_path, {"lint": "ruff check src", "format": "prettier --write ."})
-    monkeypatch.setenv("PATH", f"{bindir}:/usr/bin:/bin")
+    monkeypatch.setenv("PATH", os.pathsep.join([str(bindir), "/usr/bin", "/bin"]))
     code, lines = lh.run_ci(root, prof)
     assert any("переписывает файлы" in ln and "НЕ проверен" in ln for ln in lines), lines
     assert code == 0
@@ -365,7 +402,7 @@ def _codex_event(root, patch):
 def test_codex_patch_checks_the_changed_file(lh, py_child):
     root, log = py_child
     file = root / "src/changed.py"
-    file.write_text("BAD\n")
+    file.write_text("BAD\n", encoding="utf-8")
     event = _codex_event(root, "*** Begin Patch\n*** Add File: src/changed.py\n+BAD\n*** End Patch")
     rc, err, _ = lh.run_hook(event, root)
     assert rc == 2 and "E001" in err
@@ -374,8 +411,8 @@ def test_codex_patch_checks_the_changed_file(lh, py_child):
 
 def test_codex_patch_checks_every_existing_destination(lh, py_child):
     root, log = py_child
-    (root / "src/clean.py").write_text("OK\n")
-    (root / "src/moved.py").write_text("BAD\n")
+    (root / "src/clean.py").write_text("OK\n", encoding="utf-8")
+    (root / "src/moved.py").write_text("BAD\n", encoding="utf-8")
     event = _codex_event(root, "*** Begin Patch\n*** Update File: src/clean.py\n@@\n+OK\n"
                         "*** Update File: src/old.py\n*** Move to: src/moved.py\n@@\n+BAD\n*** End Patch")
     assert lh.run_hook(event, root)[0] == 2
@@ -401,7 +438,7 @@ def test_codex_deleted_file_does_not_lint_another_file(lh, py_child):
 def test_codex_batch_deadline_reports_unchecked_tail(lh, py_child, monkeypatch):
     root, log = py_child
     for name in ("a", "b"):
-        (root / f"src/{name}.py").write_text("OK\n")
+        (root / f"src/{name}.py").write_text("OK\n", encoding="utf-8")
     clock, execute, command = [0], lh._execute_lint, lh.per_file_command
 
     def separate_commands(*args):
@@ -426,8 +463,8 @@ def test_codex_batch_deadline_reports_unchecked_tail(lh, py_child, monkeypatch):
 
 def test_patch_batches_compatible_files_without_hiding_bad_first_target(lh, py_child):
     root, log = py_child
-    (root / "src/bad.py").write_text("BAD\n")
-    (root / "src/clean.py").write_text("OK\n")
+    (root / "src/bad.py").write_text("BAD\n", encoding="utf-8")
+    (root / "src/clean.py").write_text("OK\n", encoding="utf-8")
     patch = "*** Begin Patch\n*** Add File: src/bad.py\n+BAD\n*** Add File: src/clean.py\n+OK\n*** End Patch"
     code, err, _ = lh.run_hook(_codex_event(root, patch), root)
     assert code == 2 and "src/bad.py" in err
@@ -438,12 +475,12 @@ def test_patch_batches_compatible_files_without_hiding_bad_first_target(lh, py_c
 def test_patch_keeps_monorepo_linters_and_working_directories_separate(lh, tmp_path):
     root, log = tmp_path / "child", tmp_path / "calls.log"
     root.mkdir()
-    (root / "package.json").write_text(json.dumps({"scripts": {"lint": "eslint ."}}))
+    (root / "package.json").write_text(json.dumps({"scripts": {"lint": "eslint ."}}), encoding="utf-8")
     _profile(root, [{"language": "node", "commands": {"lint": "npm run lint"}}])
     for name, content in [("a", "BAD"), ("b", "OK")]:
         package = root / "packages" / name
         (package / "src").mkdir(parents=True)
-        (package / "src/file.ts").write_text(content)
+        (package / "src/file.ts").write_text(content, encoding="utf-8")
         _fake_linter(package / "node_modules/.bin/eslint", log)
     patch = "*** Begin Patch\n*** Update File: packages/a/src/file.ts\n@@\n+BAD\n*** Update File: packages/b/src/file.ts\n@@\n+OK\n*** End Patch"
     code, err, _ = lh.run_hook(_codex_event(root, patch), root)
@@ -453,8 +490,8 @@ def test_patch_keeps_monorepo_linters_and_working_directories_separate(lh, tmp_p
 
 def test_patch_preserves_dash_and_space_targets(lh, py_child):
     root, log = py_child
-    (root / "--fix.py").write_text("BAD\n")
-    (root / "src/space name.py").write_text("OK\n")
+    (root / "--fix.py").write_text("BAD\n", encoding="utf-8")
+    (root / "src/space name.py").write_text("OK\n", encoding="utf-8")
     patch = "*** Begin Patch\n*** Add File: --fix.py\n+BAD\n*** Add File: src/space name.py\n+OK\n*** End Patch"
     code, err, _ = lh.run_hook(_codex_event(root, patch), root)
     assert code == 2 and "--fix.py" in err
@@ -463,8 +500,8 @@ def test_patch_preserves_dash_and_space_targets(lh, py_child):
 
 def test_failed_batch_does_not_hide_an_individual_violation(lh, py_child):
     root, log = py_child
-    (root / "src/bad.py").write_text("BAD\n")
-    (root / "src/crash.py").write_text("CRASH\n")
+    (root / "src/bad.py").write_text("BAD\n", encoding="utf-8")
+    (root / "src/crash.py").write_text("CRASH\n", encoding="utf-8")
     patch = "*** Begin Patch\n*** Add File: src/bad.py\n+BAD\n*** Add File: src/crash.py\n+CRASH\n*** End Patch"
     code, err, _ = lh.run_hook(_codex_event(root, patch), root)
     assert code == 2 and "src/bad.py" in err and "не отработал (код 2" in err
@@ -479,7 +516,7 @@ def test_patch_deduplicates_go_package_targets(lh, py_child):
     for path in paths:
         target = root / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("package sample\n")
+        target.write_text("package sample\n", encoding="utf-8")
     patch = "*** Begin Patch\n" + "".join(f"*** Add File: {p}\n+package sample\n" for p in paths) + "*** End Patch"
     assert lh.run_hook(_codex_event(root, patch), root) == (0, "", "")
     assert _calls(log) == ["run ./internal/a ./internal/b"]

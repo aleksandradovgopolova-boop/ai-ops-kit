@@ -14,22 +14,22 @@ spec.loader.exec_module(setup)
 
 @pytest.fixture
 def project(tmp_path):
-    (tmp_path / ".ai-ops.yaml").write_text("standard:\n  team_session: required\n")
+    (tmp_path / ".ai-ops.yaml").write_text("standard:\n  team_session: required\n", encoding="utf-8")
     return tmp_path
 
 
 def test_delivery_is_idempotent_and_keeps_owner_instructions(project):
-    (project / "AGENTS.md").write_text("Свои правила без изменений.\n")
+    (project / "AGENTS.md").write_text("Свои правила без изменений.\n", encoding="utf-8")
     setup.ensure_team_session(project)
     original = {p: p.read_bytes() for p in project.rglob("*") if p.is_file()}
     setup.ensure_team_session(project)
     assert all(p.read_bytes() == content for p, content in original.items())
-    assert (project / "AGENTS.md").read_text().startswith("Свои правила без изменений.\n")
+    assert (project / "AGENTS.md").read_text(encoding="utf-8").startswith("Свои правила без изменений.\n")
     assert not sessions.configuration_problems(project)
 
 
 def test_delivery_does_not_enable_experiment_without_explicit_config(tmp_path):
-    (tmp_path / ".ai-ops.yaml").write_text("{}")
+    (tmp_path / ".ai-ops.yaml").write_text("{}", encoding="utf-8")
     assert setup.ensure_team_session(tmp_path)["mode"] == "not-enabled"
     assert not (tmp_path / ".codex").exists()
 
@@ -38,9 +38,9 @@ def test_hooks_preserve_owner_settings_and_do_not_expand_permissions(project):
     path = project / ".claude/settings.json"
     path.parent.mkdir()
     foreign = {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo own"}]}
-    path.write_text(json.dumps({"permissions": {"deny": ["Bash(rm *)"]}, "hooks": {"Stop": [foreign]}}))
+    path.write_text(json.dumps({"permissions": {"deny": ["Bash(rm *)"]}, "hooks": {"Stop": [foreign]}}), encoding="utf-8")
     setup.ensure_team_session(project)
-    doc = json.loads(path.read_text())
+    doc = json.loads(path.read_text(encoding="utf-8"))
     assert doc["permissions"] == {"deny": ["Bash(rm *)"]}
     assert doc["hooks"]["Stop"][0] == foreign
     assert not (project / ".codex/config.toml").exists()
@@ -50,46 +50,46 @@ def test_hooks_preserve_owner_settings_and_do_not_expand_permissions(project):
 def test_unreadable_settings_are_not_overwritten(project, content):
     path = project / ".codex/hooks.json"
     path.parent.mkdir()
-    path.write_text(content)
+    path.write_text(content, encoding="utf-8")
     result = setup.ensure_team_session(project)
-    assert path.read_text() == content
+    assert path.read_text(encoding="utf-8") == content
     assert any(a["action"] == "blocked" and a["path"] == ".codex/hooks.json" for a in result["actions"])
 
 
 def test_broken_instruction_markers_are_not_replaced(project):
     path = project / "CLAUDE.md"
-    path.write_text("owner\n" + sessions.BEGIN)
+    path.write_text("owner\n" + sessions.BEGIN, encoding="utf-8")
     setup.ensure_team_session(project)
-    assert path.read_text() == "owner\n" + sessions.BEGIN
+    assert path.read_text(encoding="utf-8") == "owner\n" + sessions.BEGIN
 
 
 def test_reversed_markers_keep_entire_owner_document(project):
     path = project / "CLAUDE.md"
     original = sessions.END + "\nowner-before\n" + sessions.BEGIN + "\nowner-after"
-    path.write_text(original)
+    path.write_text(original, encoding="utf-8")
     assert any(a["action"] == "blocked" for a in setup.ensure_team_session(project)["actions"])
-    assert path.read_text() == original
+    assert path.read_text(encoding="utf-8") == original
 
 
 def test_explicit_opt_out_removes_only_owned_entries(project):
-    (project / "AGENTS.md").write_text("owner")
+    (project / "AGENTS.md").write_text("owner", encoding="utf-8")
     setup.ensure_team_session(project)
-    (project / ".ai-ops.yaml").write_text("standard:\n  team_session: off\n")
+    (project / ".ai-ops.yaml").write_text("standard:\n  team_session: off\n", encoding="utf-8")
     setup.ensure_team_session(project)
-    assert sessions.BEGIN not in (project / "AGENTS.md").read_text()
-    assert (project / "AGENTS.md").read_text().startswith("owner")
+    assert sessions.BEGIN not in (project / "AGENTS.md").read_text(encoding="utf-8")
+    assert (project / "AGENTS.md").read_text(encoding="utf-8").startswith("owner")
     for relative in sessions.RUNTIMES.values():
-        assert sessions.MARKER not in (project / relative).read_text()
+        assert sessions.MARKER not in (project / relative).read_text(encoding="utf-8")
 
 
 def test_default_off_does_not_reformat_owner_settings(project):
-    (project / ".ai-ops.yaml").write_text("{}")
+    (project / ".ai-ops.yaml").write_text("{}", encoding="utf-8")
     path = project / ".claude/settings.json"
     path.parent.mkdir()
     original = '{"permissions": {"deny": ["Bash(rm *)"]}}'
-    path.write_text(original)
+    path.write_text(original, encoding="utf-8")
     setup.ensure_team_session(project)
-    assert path.read_text() == original
+    assert path.read_text(encoding="utf-8") == original
 
 
 def test_delivery_before_config_exists_keeps_experiment_off(tmp_path):

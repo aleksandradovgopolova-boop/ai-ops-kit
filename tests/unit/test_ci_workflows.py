@@ -25,7 +25,7 @@ WORKFLOWS = sorted((PKG / ".github" / "workflows").glob("*.yml"))
 
 
 def _ordinary_coverage_step():
-    workflow = yaml.safe_load((PKG / ".github/workflows/nightly-coverage.yml").read_text())
+    workflow = yaml.safe_load((PKG / ".github/workflows/nightly-coverage.yml").read_text(encoding="utf-8"))
     return next(step for step in workflow["jobs"]["coverage"]["steps"]
                 if "--cov-fail-under" in step.get("run", ""))
 
@@ -59,10 +59,10 @@ def test_actual_ordinary_coverage_command_selects_and_fails_closed(tmp_path, mod
         source = "VALUE = 1\n"
         if mode == "below_floor":
             source += "def unused():\n" + "".join(f"    value_{i} = {i}\n" for i in range(30))
-        (package / "__init__.py").write_text(source)
+        (package / "__init__.py").write_text(source, encoding="utf-8")
     (tmp_path / "pytest.ini").write_text(
         '[pytest]\naddopts=-m "not release_gate"\nmarkers=\n'
-        ' slow: slow\n nightly: nightly\n release_gate: release\n contract: contract\n')
+        ' slow: slow\n nightly: nightly\n release_gate: release\n contract: contract\n', encoding="utf-8")
     tests = tmp_path / "tests"
     tests.mkdir()
     (tests / "test_scope.py").write_text('''import os
@@ -97,11 +97,11 @@ def test_nightly(): record("nightly")
 
 @pytest.mark.release_gate
 def test_release(): record("release")
-''')
+''', encoding="utf-8")
     bindir = tmp_path / "bin"
     bindir.mkdir()
     python = bindir / "python3"
-    python.write_text("#!/bin/sh\nexec " + shlex.quote(sys.executable) + ' "$@"\n')
+    python.write_text("#!/bin/sh\nexec " + shlex.quote(sys.executable) + ' "$@"\n', encoding="utf-8")
     python.chmod(0o755)
     step = _ordinary_coverage_step()
     log = tmp_path / "scope.log"
@@ -116,9 +116,9 @@ def test_release(): record("release")
                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
     output = result.stdout + result.stderr
     assert log.is_file(), output
-    assert sorted(log.read_text().splitlines()) == ["contract", "fast", "slow"], output
+    assert sorted(log.read_text(encoding="utf-8").splitlines()) == ["contract", "fast", "slow"], output
     # #1387: код возврата тестов доходит до шага привязки — она пишет passed только при 0.
-    assert (tmp_path / "github-output").read_text() == f"rc={result.returncode}\n", output
+    assert (tmp_path / "github-output").read_text(encoding="utf-8") == f"rc={result.returncode}\n", output
     if mode == "passes":
         assert result.returncode == 0, output
     else:
@@ -374,7 +374,7 @@ def test_no_module_hardcodes_root_depth():
 
 def test_crap_findings_are_shown_in_the_nightly_summary_without_failing_the_run():
     """#1387: находки видны в сводке; рекомендательная проверка не краснит ночное покрытие."""
-    workflow = yaml.safe_load((PKG / ".github/workflows/nightly-coverage.yml").read_text())
+    workflow = yaml.safe_load((PKG / ".github/workflows/nightly-coverage.yml").read_text(encoding="utf-8"))
     steps = workflow["jobs"]["coverage"]["steps"]
     step = next(s for s in steps if "crap_score" in s.get("run", ""))
     assert "GITHUB_STEP_SUMMARY" in step["run"] and "|| echo" in step["run"]

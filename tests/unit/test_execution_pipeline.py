@@ -25,7 +25,7 @@ class TestBasicPipelineFlow:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -50,7 +50,7 @@ class TestBasicPipelineFlow:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -75,7 +75,7 @@ class TestRunPipelineRequiredKeys:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -767,7 +767,7 @@ def test_one_declared_budget_covers_actual_author_impl_and_review(child_root, ca
         plan=plan, budget={"max_model_calls": cap}, feature="shared-cap", author=True,
         author_proposer=author, review=True, reviewer_proposer=reviewer,
         commit=True, isolate=False, install_deps=False)
-    assert (child_root / "result.txt").read_text() == "actual side effect\n"
+    assert (child_root / "result.txt").read_text(encoding="utf-8") == "actual side effect\n"
     assert events == expected
     assert report["ready_for_pr"] is False
 

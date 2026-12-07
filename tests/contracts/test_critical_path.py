@@ -277,7 +277,7 @@ class TestToolBrokerContracts:
         from ai_ops_kit.engine import tool_broker
         pol = tool_broker.Policy(level="controlled-write", write_scope=["src/"])
         (child_root / "src").mkdir(exist_ok=True)
-        (child_root / "src" / "test.txt").write_text("hello")
+        (child_root / "src" / "test.txt").write_text("hello", encoding="utf-8")
         # Init git so _revision works
         import subprocess
         subprocess.run(["git", "init", "-q"], cwd=str(child_root), capture_output=True)
@@ -533,7 +533,7 @@ class TestUsageLedgerContracts:
 
         # Contract: records have extra fields
         task_ledger = child_root / "features" / "test-wid-2" / "usage-ledger.jsonl"
-        content = task_ledger.read_text()
+        content = task_ledger.read_text(encoding="utf-8")
         data = json.loads(content.strip())
         assert data.get("task_type") == "QUICK"
         assert data.get("workflow") == "quick"

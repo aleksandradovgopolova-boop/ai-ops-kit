@@ -188,7 +188,7 @@ def test_nonfinite_measurement_does_not_increase_either_numerator(child: Path, v
     _write(path, {"kind": "OutcomeReadout", "feature": "f-full",
                   "measured": {"value": value}, "target_met": "yes"})
     # Проверяем настоящий YAML round-trip, а не подготовленное значение только в памяти.
-    assert not math.isfinite(yaml.safe_load(path.read_text())["measured"]["value"])
+    assert not math.isfinite(yaml.safe_load(path.read_text(encoding="utf-8"))["measured"]["value"])
     graph = kg.build_graph(child)
     for measure in (ps.outcome_coverage, ps.evidence_backed_outcome_rate):
         result = measure(graph, child)
@@ -218,7 +218,7 @@ def test_replacing_real_measurement_with_nan_removes_it_without_writing(child: P
     doc["measured"]["value"] = float("nan")
     _write(path, doc)
     assert path.read_bytes() != previous
-    assert math.isnan(yaml.safe_load(path.read_text())["measured"]["value"])
+    assert math.isnan(yaml.safe_load(path.read_text(encoding="utf-8"))["measured"]["value"])
     before = {str(p.relative_to(child)): p.read_bytes() for p in child.rglob("*") if p.is_file()}
     for measure in (ps.outcome_coverage, ps.evidence_backed_outcome_rate):
         assert measure(graph, child)["numerator"] == 0

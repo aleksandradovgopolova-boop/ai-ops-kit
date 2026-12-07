@@ -35,7 +35,7 @@ PKG_ROOT = Path(__file__).resolve().parents[2]
 VOCAB = {"proven", "by_construction", "human_by_nature", "pending"}
 
 GATES = load_gates()
-OWNERS = {a["id"] for a in yaml.safe_load((PKG_ROOT / "registry/agents.yaml").read_text())["agents"]}
+OWNERS = {a["id"] for a in yaml.safe_load((PKG_ROOT / "registry/agents.yaml").read_text(encoding="utf-8"))["agents"]}
 _DOC = yaml.safe_load((PKG_ROOT / "quality" / "gates.yaml").read_text(encoding="utf-8"))
 DECISIONS = (_DOC.get("advisory_review") or {}).get("decisions") or {}
 
@@ -203,19 +203,19 @@ def test_real_ci_declaration_change_requires_lifecycle_without_writing(tmp_path,
     quality.mkdir()
     wf = tmp_path / ".github/workflows"
     wf.mkdir(parents=True)
-    (wf / "docs.yml").write_text(yaml.safe_dump({"jobs": {"build": {}, "new": {}}}))
-    (quality / "required-contexts.yaml").write_text(yaml.safe_dump({"contexts": ["docs / build"]}))
+    (wf / "docs.yml").write_text(yaml.safe_dump({"jobs": {"build": {}, "new": {}}}), encoding="utf-8")
+    (quality / "required-contexts.yaml").write_text(yaml.safe_dump({"contexts": ["docs / build"]}), encoding="utf-8")
     path = quality / "premerge-checks.json"
-    path.write_text(json.dumps({"docs.yml": ["build"]}))
+    path.write_text(json.dumps({"docs.yml": ["build"]}), encoding="utf-8")
     metadata = {"docs / build": _DOC["required_checks_lifecycle"]["docs / build"]}
     required, errors = mandatory_ci_checks(tmp_path)
     assert errors == [] and audit_ci_lifecycle(required, metadata) == []
     target = path if declaration == "premerge" else quality / "required-contexts.yaml"
     old = target.read_bytes()
     if declaration == "premerge":
-        target.write_text(json.dumps({"docs.yml": ["build", "new"]}))
+        target.write_text(json.dumps({"docs.yml": ["build", "new"]}), encoding="utf-8")
     else:
-        target.write_text(yaml.safe_dump({"contexts": ["docs / build", "docs / new"]}))
+        target.write_text(yaml.safe_dump({"contexts": ["docs / build", "docs / new"]}), encoding="utf-8")
     assert target.read_bytes() != old
     before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
     required, errors = mandatory_ci_checks(tmp_path)

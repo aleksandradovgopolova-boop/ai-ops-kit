@@ -52,12 +52,12 @@ def test_frozen_duplicates_pass_and_new_group_is_reported_with_address(project):
     written = _run(project, "--write-baseline")
     baseline = project / core.CHILD_BASELINE
     assert written.returncode == 0 and baseline.is_file()                # база реально на диске
-    assert len(yaml.safe_load(baseline.read_text())["groups"]) == 1
+    assert len(yaml.safe_load(baseline.read_text(encoding="utf-8"))["groups"]) == 1
     assert _run(project).returncode == 0                                  # заморожено — тихо
     (project / "app/payments.py").write_text(_fn("load_payments").replace("acc *= 2", "acc *= 3")
-                                             .replace("    return", "    acc += 1\n    return"))
+                                             .replace("    return", "    acc += 1\n    return"), encoding="utf-8")
     (project / "app/refunds.py").write_text(_fn("load_refunds").replace("acc *= 2", "acc *= 3")
-                                            .replace("    return", "    acc += 1\n    return"))
+                                            .replace("    return", "    acc += 1\n    return"), encoding="utf-8")
     result = _run(project)
     assert result.returncode == 1
     assert "новых групп дублей сверх базы: 1 (заморожено 1)" in result.stdout
@@ -66,7 +66,7 @@ def test_frozen_duplicates_pass_and_new_group_is_reported_with_address(project):
 
 def test_removed_duplicate_is_reported_as_stale_baseline(project):
     _run(project, "--write-baseline")
-    (project / "app/clients.py").write_text("def load_clients():\n    return []\n")
+    (project / "app/clients.py").write_text("def load_clients():\n    return []\n", encoding="utf-8")
     result = _run(project)
     assert result.returncode == 0 and "сократите базу" in result.stdout
 
@@ -75,7 +75,7 @@ def test_existing_baseline_is_not_refrozen_without_force(project):
     _run(project, "--write-baseline")
     baseline = project / core.CHILD_BASELINE
     before = baseline.read_bytes()
-    (project / "app/more.py").write_text(_fn("load_more"))
+    (project / "app/more.py").write_text(_fn("load_more"), encoding="utf-8")
     refused = _run(project, "--write-baseline")
     assert refused.returncode == 1 and "--force" in refused.stdout
     assert baseline.read_bytes() == before                                # рост не «отмыт»
@@ -85,7 +85,7 @@ def test_existing_baseline_is_not_refrozen_without_force(project):
 
 def test_project_without_python_is_not_checked_not_clean(tmp_path):
     (tmp_path / "src").mkdir()
-    (tmp_path / "src/app.ts").write_text("export const a = 1\n")
+    (tmp_path / "src/app.ts").write_text("export const a = 1\n", encoding="utf-8")
     result = _run(tmp_path)
     assert result.returncode == 2
     assert "НЕ ПРОВЕРЯЕТСЯ" in result.stdout and "TypeScript — 1" in result.stdout
@@ -96,7 +96,7 @@ def test_project_without_python_is_not_checked_not_clean(tmp_path):
 
 def test_mixed_project_names_unchecked_languages(project):
     (project / "web").mkdir()
-    (project / "web/ui.js").write_text("export const b = 2\n")
+    (project / "web/ui.js").write_text("export const b = 2\n", encoding="utf-8")
     result = _run(project)
     assert "проверено: Python — 2 файлов" in result.stdout
     assert "НЕ проверяется (детектор читает только Python): JavaScript — 1" in result.stdout
@@ -105,7 +105,7 @@ def test_mixed_project_names_unchecked_languages(project):
 def test_tests_and_service_dirs_are_not_scanned(project):
     for d in ("tests", ".ai/managed", "node_modules/pkg", ".venv/lib"):
         (project / d).mkdir(parents=True)
-        (project / d / "dup.py").write_text(_fn("load_noise"))
+        (project / d / "dup.py").write_text(_fn("load_noise"), encoding="utf-8")
     groups = core.scan_project(project)["groups"]
     assert len(groups) == 1 and all("load_noise" not in m for m in groups[0]["members"])
 
@@ -130,10 +130,10 @@ def test_child_ci_runs_it_as_advisory_step():
 def test_first_health_says_not_checked_for_project_without_python(tmp_path):
     from ai_ops_kit.cli import ai_ops_cli_first_health as H
     (tmp_path / "src").mkdir()
-    (tmp_path / "src/app.ts").write_text("export const a = 1\n")
+    (tmp_path / "src/app.ts").write_text("export const a = 1\n", encoding="utf-8")
     item = H._code_item(tmp_path)
     assert item["status"] == H.NOT_CHECKED and "не проверяется" in item["text"]
-    (tmp_path / "src/app.py").write_text("x = 1\n")
+    (tmp_path / "src/app.py").write_text("x = 1\n", encoding="utf-8")
     assert H._code_item(tmp_path)["status"] == H.OK
 
 
@@ -148,7 +148,7 @@ def test_unreadable_python_is_not_counted_as_checked(tmp_path):
 
 
 def test_partially_unreadable_project_names_skipped_files(project):
-    (project / "app/broken.py").write_text("def f(:\n")
+    (project / "app/broken.py").write_text("def f(:\n", encoding="utf-8")
     result = _run(project)
     assert "проверено: Python — 2 файлов" in result.stdout and "app/broken.py" in result.stdout
 
@@ -157,7 +157,7 @@ def test_partially_unreadable_project_names_skipped_files(project):
 def test_malformed_baseline_is_named_not_a_traceback(project, text):
     baseline = project / core.CHILD_BASELINE
     baseline.parent.mkdir(parents=True)
-    baseline.write_text(text)
+    baseline.write_text(text, encoding="utf-8")
     result = _run(project)
     assert result.returncode == 2 and "база не читается" in result.stdout
     assert "Traceback" not in result.stderr

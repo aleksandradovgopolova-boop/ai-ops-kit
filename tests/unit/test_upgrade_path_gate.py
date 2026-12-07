@@ -19,7 +19,7 @@ ARGV = (
 
 
 def _run(tmp_path, *, target=0, rc=0, output="answered", stderr=False):
-    source = SCRIPT.read_text()
+    source = SCRIPT.read_text(encoding="utf-8")
     helper = source.split("\nanswers() {\n", 1)[1].split("\n}\n", 1)[0]
     calls = "\n".join(line for line in source.splitlines() if line.startswith('answers "'))
     assert len(calls.splitlines()) == 4, "должны исполняться все реальные вызовы"
@@ -46,7 +46,7 @@ def _run(tmp_path, *, target=0, rc=0, output="answered", stderr=False):
                RC=str(rc), OUTPUT=output, TO_STDERR=str(int(stderr)))
     result = subprocess.run(["/bin/bash", "-c", script], env=env,
                             capture_output=True, text=True, timeout=10)
-    invoked = log.read_text().splitlines() if log.exists() else []
+    invoked = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
     return result, invoked
 
 

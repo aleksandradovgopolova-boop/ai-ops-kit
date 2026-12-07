@@ -20,12 +20,12 @@ def _automatic(root, *, third=False):
     if third:
         wg['packages'].append({'id': 'cc', 'write_scope': ['cc.txt'], 'depends_on': []})
         wg['integration_order'].append('cc')
-        (root / 'work-graph.yaml').write_text(yaml.safe_dump(wg))
+        (root / 'work-graph.yaml').write_text(yaml.safe_dump(wg), encoding="utf-8")
         workitem.start(root / 'features', 'cc', 'write cc', signals=signals)
         d = root / 'features/cc'
-        (d / 'run-plan.yaml').write_text(yaml.safe_dump(run_plan.build_plan({**signals, 'task_text': 'write cc'}, 'cc')))
+        (d / 'run-plan.yaml').write_text(yaml.safe_dump(run_plan.build_plan({**signals, 'task_text': 'write cc'}, 'cc')), encoding="utf-8")
         (d / 'run-settings.yaml').write_text(yaml.safe_dump({'kind': 'run-settings', 'workitem_id': 'cc',
-                                                           'signals': signals, 'policy': {}}))
+                                                           'signals': signals, 'policy': {}}), encoding="utf-8")
         assert gitio.git(root, 'add', '.')[0] == 0
         assert gitio.git(root, 'commit', '-qm', 'third root')[0] == 0
     auto = cmd._automatic_roots(root, 'work', signals, None)
@@ -35,7 +35,7 @@ def _automatic(root, *, third=False):
 def _commit(task, signals, root, **options):
     pid = options['feature']
     assert gitio.git(root, 'checkout', '-q', '-B', f'ai-ops/{pid}')[0] == 0
-    (root / f'{pid}.txt').write_text(f'actual package {pid}\n')
+    (root / f'{pid}.txt').write_text(f'actual package {pid}\n', encoding="utf-8")
     assert gitio.git(root, 'add', f'{pid}.txt')[0] == 0
     assert gitio.git(root, 'commit', '-qm', pid)[0] == 0
     return {'ready_for_pr': True, 'commit': {'sha': gitio.git(root, 'rev-parse', 'HEAD')[1]}}
@@ -67,7 +67,7 @@ def test_claim_or_frozen_input_change_blocks_next_package_callback(tmp_path, dam
         elif damage == 'missing':
             registry.unlink()
         elif damage == 'corrupt':
-            registry.write_text('active: [invalid yaml')
+            registry.write_text('active: [invalid yaml', encoding="utf-8")
         elif damage == 'closed':
             assert aw.finish_cmd(registry, 'work', status='blocked', child_root=tmp_path) == 0
         else:
@@ -75,7 +75,7 @@ def test_claim_or_frozen_input_change_blocks_next_package_callback(tmp_path, dam
             before = p.read_bytes()
             p.write_bytes(before + b'\n# changed while waiting\n')
             assert p.read_bytes() != before
-        (tmp_path / 'features/work/parallel-report.json').write_text('{"holder":"must-survive"}\n')
+        (tmp_path / 'features/work/parallel-report.json').write_text('{"holder":"must-survive"}\n', encoding="utf-8")
         expected.update(_owned_bytes(tmp_path))
         callback('write aa', sig, tmp_path, feature='aa')
         return _passed(tmp_path)
@@ -105,7 +105,7 @@ def test_live_queued_package_after_takeover_never_enters_run_fn(tmp_path, monkey
             assert bb_entered.wait(10), 'both initial callbacks must actually enter before takeover'
             assert aw.register(registry, 'work', 'ai-ops/work', ['aa.txt', 'bb.txt', 'cc.txt'], 'rescue',
                                child_root=tmp_path, takeover=True, takeover_reason='explicit recovery') == 0
-            (tmp_path / 'features/work/parallel-report.json').write_text('{"holder":"rescue"}\n')
+            (tmp_path / 'features/work/parallel-report.json').write_text('{"holder":"rescue"}\n', encoding="utf-8")
             expected.update(_owned_bytes(tmp_path))
             replacement_ready.set()
         elif pid == 'bb':

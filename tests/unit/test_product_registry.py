@@ -189,27 +189,27 @@ def test_fleet_shows_version_observed_workflows_and_owner_overrides(tmp_path):
     root = tmp_path / "product"
     managed = root / ".ai/managed"
     managed.mkdir(parents=True)
-    (root / ".ai-ops.yaml").write_text("parent: {installed_version: 4.13.1, update_policy: pr}\n")
+    (root / ".ai-ops.yaml").write_text("parent: {installed_version: 4.13.1, update_policy: pr}\n", encoding="utf-8")
     version = managed / "VERSION"
-    version.write_text("4.13.1\n")
+    version.write_text("4.13.1\n", encoding="utf-8")
     (managed / ".checksums.json").write_text(json.dumps({"schema_version": 1, "algorithm": "sha256",
-        "managed_root": "managed", "files": {"VERSION": hashlib.sha256(version.read_bytes()).hexdigest()}}))
+        "managed_root": "managed", "files": {"VERSION": hashlib.sha256(version.read_bytes()).hexdigest()}}), encoding="utf-8")
     (managed / ".provenance.json").write_text(json.dumps({"schema_version": 1, "package": "ai-first-system",
-        "installed_version": "4.13.1", "managed_root": ".ai/managed", "checksums_file": ".checksums.json"}))
+        "installed_version": "4.13.1", "managed_root": ".ai/managed", "checksums_file": ".checksums.json"}), encoding="utf-8")
     custom = root / ".ai/custom"
     custom.mkdir()
-    (custom / "owner.md").write_text("owner rules")
+    (custom / "owner.md").write_text("owner rules", encoding="utf-8")
     for name, workflow, provider, calls in (("real", "ENGINEERING", "openai", 2),
                                            ("preview", "PRODUCT", "openai", 0),
                                            ("mock", "QUICK", "mock", 1)):
         path = root / "features" / name / "run-report.json"
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps({"schema_version": 1, "kind": "execution-pipeline", "provider": provider,
-                                    "base_workflow": workflow, "cost": {"calls": calls}}))
+                                    "base_workflow": workflow, "cost": {"calls": calls}}), encoding="utf-8")
     broken = root / "features/broken/run-report.json"
     broken.parent.mkdir()
     broken.write_text(json.dumps({"schema_version": 9, "kind": "execution-pipeline", "provider": False,
-                                  "base_workflow": "made_up", "cost": {"calls": 1}}))
+                                  "base_workflow": "made_up", "cost": {"calls": 1}}), encoding="utf-8")
     registry = _registry_file(tmp_path, [{"id": "product", "path": str(root)}])
     before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
     row = product_registry.fleet(registry)["products"][0]["kit"]
@@ -218,13 +218,13 @@ def test_fleet_shows_version_observed_workflows_and_owner_overrides(tmp_path):
     assert row["capabilities_used"]["workflows"] == ["ENGINEERING"]
     assert row["capabilities_used"]["invalid_reports"] == 1
     assert {p: p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
-    version.write_text("4.13.0\n")
+    version.write_text("4.13.0\n", encoding="utf-8")
     assert before[version] != version.read_bytes()
     row = product_registry.fleet(registry)["products"][0]["kit"]
     assert row["version_state"] == "conflict" and row["installed_version"] is None
     assert row["drift"]["managed"] == "unknown"  # provenance расходится, нельзя заявить полноту проверки
-    version.write_text("4.13.1\n")
-    (managed / "extra.txt").write_text("unexpected managed file")
+    version.write_text("4.13.1\n", encoding="utf-8")
+    (managed / "extra.txt").write_text("unexpected managed file", encoding="utf-8")
     assert product_registry.kit_state(root)["drift"]["managed"] == "detected"
 
 
@@ -237,14 +237,14 @@ def deferred_candidate(tmp_path):
     root = tmp_path / "child"
     version = root / ".ai/managed/VERSION"
     version.parent.mkdir(parents=True)
-    version.write_text("1.0.0\n")
-    (root / ".ai-ops.yaml").write_text("parent: {installed_version: 1.0.0, update_policy: pr}\n")
+    version.write_text("1.0.0\n", encoding="utf-8")
+    (root / ".ai-ops.yaml").write_text("parent: {installed_version: 1.0.0, update_policy: pr}\n", encoding="utf-8")
     (version.parent / ".provenance.json").write_text(json.dumps({
         "schema_version": 1, "package": "ai-first-system", "installed_version": "1.0.0",
-        "managed_root": ".ai/managed", "checksums_file": ".checksums.json"}))
+        "managed_root": ".ai/managed", "checksums_file": ".checksums.json"}), encoding="utf-8")
     (version.parent / ".checksums.json").write_text(json.dumps({
         "schema_version": 1, "algorithm": "sha256", "managed_root": "managed",
-        "files": {"VERSION": hashlib.sha256(version.read_bytes()).hexdigest()}}))
+        "files": {"VERSION": hashlib.sha256(version.read_bytes()).hexdigest()}}), encoding="utf-8")
 
     def git(*args):
         return subprocess.run(["git", "-C", str(root), "-c", "core.hooksPath=/dev/null",
@@ -256,7 +256,7 @@ def deferred_candidate(tmp_path):
     git("commit", "-qm", "base")
     branch = "ai-ops/update-v1.1.0"
     git("checkout", "-qb", branch)
-    version.write_text("1.1.0\n")
+    version.write_text("1.1.0\n", encoding="utf-8")
     git("commit", "-qam", "candidate")
     head = git("rev-parse", "HEAD")
     git("checkout", "-q", "main")
@@ -264,7 +264,7 @@ def deferred_candidate(tmp_path):
     report.parent.mkdir(parents=True)
     report.write_text(json.dumps({"schema_version": 1, "command": "update", "status": "ok",
         "from_version": "1.0.0", "to_version": "1.1.0", "applied_in_place": False, "update_policy": "pr",
-        "deferred_to_branch": branch, "candidate_base": git("rev-parse", "HEAD"), "candidate_head": head}))
+        "deferred_to_branch": branch, "candidate_base": git("rev-parse", "HEAD"), "candidate_head": head}), encoding="utf-8")
     return root, git, report
 
 
@@ -272,7 +272,7 @@ def test_fleet_verifies_local_candidate_without_writing(deferred_candidate, tmp_
     import json
 
     root, git, report = deferred_candidate
-    doc = json.loads(report.read_text())
+    doc = json.loads(report.read_text(encoding="utf-8"))
     registry = _registry_file(tmp_path, [{"id": "child", "path": str(root)}])
     before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
     kit = product_registry.fleet(registry)["products"][0]["kit"]
@@ -291,7 +291,7 @@ def test_unbound_update_is_unknown(deferred_candidate, change):
     import shutil
 
     root, git, report = deferred_candidate
-    doc = json.loads(report.read_text())
+    doc = json.loads(report.read_text(encoding="utf-8"))
     branch = doc["deferred_to_branch"]
     if change == "legacy":
         del doc["candidate_base"]
@@ -317,7 +317,7 @@ def test_unbound_update_is_unknown(deferred_candidate, change):
         shutil.copyfile(root / ".ai-ops.yaml", child / ".ai-ops.yaml")
         root = child
         report = child / ".ai/runtime/last-update-report.json"
-    report.write_text(json.dumps(doc))
+    report.write_text(json.dumps(doc), encoding="utf-8")
     assert product_registry.kit_state(root)["update_candidate"] == {"state": "unknown"}
 
 
@@ -326,5 +326,5 @@ def test_unbound_update_is_unknown(deferred_candidate, change):
     (", update_policy: ' MANUAL '", "unknown")])
 def test_candidate_follows_effective_installer_policy(deferred_candidate, policy, expected):
     root, _, _ = deferred_candidate
-    (root / ".ai-ops.yaml").write_text("parent: {installed_version: 1.0.0" + policy + "}\n")
+    (root / ".ai-ops.yaml").write_text("parent: {installed_version: 1.0.0" + policy + "}\n", encoding="utf-8")
     assert product_registry.kit_state(root)["update_candidate"]["state"] == expected

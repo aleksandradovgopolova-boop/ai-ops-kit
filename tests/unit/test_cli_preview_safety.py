@@ -29,7 +29,7 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     (root / "src").mkdir()
-    (root / "src/export.py").write_text("x = 1\n")
+    (root / "src/export.py").write_text("x = 1\n", encoding="utf-8")
     return root
 
 
@@ -124,7 +124,7 @@ def test_preview_run_carries_existing_spec_without_writing(repo, monkeypatch, ca
         "schema_version": 1, "kind": "spec", "workitem_id": WID, "level": 1,
         "signals": {"task_type": "ENGINEERING", "size": "small", "risk": "low"},
         "sections": {"goal": {"status": "complete", "content": TASK}},
-    }, allow_unicode=True))
+    }, allow_unicode=True), encoding="utf-8")
     before = _snapshot(repo.parent)
     assert ai_ops_cli.main(["preview", "run", str(repo), "--feature", WID, "--execute", "--json"]) == 0
     preview = json.loads(capsys.readouterr().out)

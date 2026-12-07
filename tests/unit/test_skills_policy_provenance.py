@@ -19,9 +19,9 @@ def skill_workflow(tmp_path, monkeypatch):
     (root / 'skills/example').mkdir(parents=True)
     (root / 'skills/example/SKILL.md').write_text('SKILL_MARKER: проверяй контраст', encoding='utf-8')
     wf = {'QUICK': {'stages': [{'id': 'verify', 'owner': 'judge', 'review_mode': 'read-only', 'uses_skills': ['example']}], 'quality_gates': []}}
-    (root / 'registry/workflows.yaml').write_text(yaml.safe_dump({'workflows': wf}))
-    (root / 'registry/agents.yaml').write_text(yaml.safe_dump({'agents': []}))
-    (root / 'manifest/ai-ops-manifest.yaml').write_text(yaml.safe_dump({'skills': {'shipped': [{'id': 'example', 'path': 'skills/example/SKILL.md'}]}}))
+    (root / 'registry/workflows.yaml').write_text(yaml.safe_dump({'workflows': wf}), encoding="utf-8")
+    (root / 'registry/agents.yaml').write_text(yaml.safe_dump({'agents': []}), encoding="utf-8")
+    (root / 'manifest/ai-ops-manifest.yaml').write_text(yaml.safe_dump({'skills': {'shipped': [{'id': 'example', 'path': 'skills/example/SKILL.md'}]}}), encoding="utf-8")
     monkeypatch.setattr(o, 'PKG', root)
     monkeypatch.setattr(ge, 'load_workflows', lambda: wf)
     monkeypatch.setattr(ge, 'load_gates', lambda: {})
@@ -37,8 +37,8 @@ def test_declared_skill_reaches_provider_and_saved_artifact(skill_workflow):
     state, run_dir = o.run_workflow('QUICK', 'проверить экран', child, provider=provider, verbose=False)
     assert len(calls) == 1 and 'SKILL_MARKER' in calls[0]
     assert 'read-only' in calls[0]
-    assert (run_dir / 'stage-verify.md').read_text() == 'реально получен skill'
-    assert json.loads((run_dir / 'stage-verify.provenance.json').read_text())['kind'] == 'JUDGMENT'
+    assert (run_dir / 'stage-verify.md').read_text(encoding="utf-8") == 'реально получен skill'
+    assert json.loads((run_dir / 'stage-verify.provenance.json').read_text(encoding="utf-8"))['kind'] == 'JUDGMENT'
     assert state['skill_context']['verify']['example']['sha256'] == hashlib.sha256('SKILL_MARKER: проверяй контраст'.encode()).hexdigest()
 
 
@@ -66,7 +66,7 @@ def test_external_skill_requires_actual_runtime_resolution(skill_workflow):
 
 def test_manifest_escape_is_rejected(skill_workflow):
     root, _ = skill_workflow
-    (root / 'manifest/ai-ops-manifest.yaml').write_text(yaml.safe_dump({'skills': {'shipped': [{'id': 'escape', 'path': '../secret'}]}}))
+    (root / 'manifest/ai-ops-manifest.yaml').write_text(yaml.safe_dump({'skills': {'shipped': [{'id': 'escape', 'path': '../secret'}]}}), encoding="utf-8")
     with pytest.raises(SkillUnavailable):
         resolve_skills({'uses_skills': ['escape']}, root)
 
@@ -169,7 +169,7 @@ def test_unconditional_human_gate_is_not_removed(monkeypatch):
 
 def test_malformed_manifest_blocks_before_call(skill_workflow):
     root, child = skill_workflow
-    (root / 'manifest/ai-ops-manifest.yaml').write_text('skills: [')
+    (root / 'manifest/ai-ops-manifest.yaml').write_text('skills: [', encoding="utf-8")
     calls = []
     state, _ = o.run_workflow('QUICK', 'задача', child, provider=lambda p: calls.append(p), verbose=False)
     assert not calls and state['status'] == 'blocked' and state['skill_failure']
@@ -178,12 +178,12 @@ def test_malformed_manifest_blocks_before_call(skill_workflow):
 def test_runtime_installed_skill_reaches_default_workflow_entry(skill_workflow):
     root, child = skill_workflow
     wf_path = root / 'registry/workflows.yaml'
-    wf = yaml.safe_load(wf_path.read_text())
+    wf = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
     wf['workflows']['QUICK']['stages'][0]['uses_skills'] = ['external']
-    wf_path.write_text(yaml.safe_dump(wf))
+    wf_path.write_text(yaml.safe_dump(wf), encoding="utf-8")
     installed = child / '.claude/skills/external/SKILL.md'
     installed.parent.mkdir(parents=True)
-    installed.write_text('INSTALLED_RUNTIME_SKILL')
+    installed.write_text('INSTALLED_RUNTIME_SKILL', encoding="utf-8")
     calls = []
     state, _ = o.run_workflow('QUICK', 'задача', child, provider=lambda p: calls.append(p) or 'output', verbose=False)
     assert state['status'] == 'done' and 'INSTALLED_RUNTIME_SKILL' in calls[0]

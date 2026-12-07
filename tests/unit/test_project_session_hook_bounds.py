@@ -28,7 +28,7 @@ def project(tmp_path, monkeypatch):
 
 @pytest.fixture
 def prepared(project, monkeypatch):
-    (project / ".ai/managed/blocked.data").write_text("regular file\n")
+    (project / ".ai/managed/blocked.data").write_text("regular file\n", encoding="utf-8")
     sessions.begin(project, "codex", SESSION, "Проверь документ", "original")
     monkeypatch.chdir(project)
     assert cli.main(["run", "--runtime", "codex", "--session", SESSION,
@@ -125,7 +125,7 @@ def test_blocked_hook_read_preserves_state_and_claim_and_releases_locks(project,
     if kind == "journal":
         target = project / sessions.session_migration_store.AREA / "prior" / "journal.json"
         target.parent.mkdir()
-        target.write_text('{"phase":"committed"}')
+        target.write_text('{"phase":"committed"}', encoding="utf-8")
     request = payload(project, event, session="fresh-session" if kind == "fresh" else SESSION)
     before = state(project)
     assert target.is_file()  # regular → реальный блокирующий syscall, не пропущенный is_file FIFO
@@ -241,8 +241,8 @@ def test_stop_rejects_input_modified_between_reconciliation_and_commit(project, 
     def changed(*args, **kwargs):
         candidate = actual(*args, **kwargs)
         assert candidate["status"] == "accepted"
-        (project / "result.py").write_text("VALUE = 99\n")
-        assert (project / "result.py").read_text() == "VALUE = 99\n"
+        (project / "result.py").write_text("VALUE = 99\n", encoding="utf-8")
+        assert (project / "result.py").read_text(encoding="utf-8") == "VALUE = 99\n"
         return candidate
     monkeypatch.setattr(completion, "_reconcile", changed)
     with sessions.hook_read_budget():
@@ -305,7 +305,7 @@ sessions.subprocess.Popen = spawn
         if sig is not None:
             process.send_signal(sig)
         stopped(process)
-        parent, child = json.loads(pids.read_text())
+        parent, child = json.loads(pids.read_text(encoding="utf-8"))
         with pytest.raises(ProcessLookupError):
             os.kill(parent, 0)  # непосредственный ребёнок учтён, не zombie
         status = subprocess.run(["ps", "-o", "stat=", "-p", str(child)], capture_output=True, text=True)
@@ -317,14 +317,14 @@ sessions.subprocess.Popen = spawn
             process.communicate(timeout=2)
         if pids.exists():
             try:
-                os.killpg(json.loads(pids.read_text())[0], signal.SIGKILL)
+                os.killpg(json.loads(pids.read_text(encoding="utf-8"))[0], signal.SIGKILL)
             except ProcessLookupError:
                 pass  # наша группа уже завершилась штатным cleanup
 
 
 def test_git_group_helper_preserves_raw_output_and_return_code(project):
     content = "  leading whitespace\ntrailing whitespace  \n\n"
-    (project / "raw.txt").write_text(content)
+    (project / "raw.txt").write_text(content, encoding="utf-8")
     sessions.git(project, "add", "raw.txt")
     sessions.git(project, "commit", "-qm", "raw bytes fixture")
     result = gitio.raw_group(["-C", str(project), "show", "HEAD:raw.txt"], timeout=2)
@@ -346,4 +346,4 @@ def test_git_group_helper_enforces_its_own_timeout_without_hook_budget(tmp_path,
         gitio.raw_group(["status"], cwd=tmp_path, timeout=0.4)
     assert marker.is_file()
     with pytest.raises(ProcessLookupError):
-        os.kill(int(marker.read_text()), 0)
+        os.kill(int(marker.read_text(encoding="utf-8")), 0)

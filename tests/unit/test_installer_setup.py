@@ -352,7 +352,7 @@ def test_setup_journals_real_steps_and_excludes_logs_from_commit(child):
     assert (child / ".ai/managed/.checksums.json").is_file()
     journals = list((child / ".ai/runtime/setup").glob("*/events.jsonl"))
     assert len(journals) == 1
-    rows = [json.loads(line) for line in journals[0].read_text().splitlines()]
+    rows = [json.loads(line) for line in journals[0].read_text(encoding="utf-8").splitlines()]
     completed = [row["step"] for row in rows if row["event"] == "step_finished"]
     assert completed[:7] == ["preflight", "source", "init", "doctor", "onboard", "bootstrap", "model"]
     assert rows[-1]["status"] == "completed"
@@ -370,7 +370,7 @@ def test_setup_short_budget_stops_with_journal_and_nonzero_result(child):
     assert not (child / ".ai/managed").exists()
     journals = list((child / ".ai/runtime/setup").glob("*/events.jsonl"))
     assert len(journals) == 1
-    rows = [json.loads(line) for line in journals[0].read_text().splitlines()]
+    rows = [json.loads(line) for line in journals[0].read_text(encoding="utf-8").splitlines()]
     assert rows[-1]["status"] == "timeout"
     assert "Вывод сохранён" in result.stdout
 
@@ -387,13 +387,13 @@ def test_setup_refuses_damaged_installation_before_onboarding(installed_copy):
     import json
     child = installed_copy
     target = child / ".ai/managed/registry/agents.yaml"
-    original = target.read_text()
-    target.write_text(original + "\n# changed after installation\n")
-    assert target.read_text() != original
+    original = target.read_text(encoding="utf-8")
+    target.write_text(original + "\n# changed after installation\n", encoding="utf-8", newline="\n")
+    assert target.read_text(encoding="utf-8") != original
     result = _run_cli(child, "setup", ".")
     assert result.returncode == 1, result.stdout + result.stderr
     journal = next((child / ".ai/runtime/setup").glob("*/events.jsonl"))
-    rows = [json.loads(line) for line in journal.read_text().splitlines()]
+    rows = [json.loads(line) for line in journal.read_text(encoding="utf-8").splitlines()]
     started = [row["step"] for row in rows if row["event"] == "step_started"]
     assert "doctor" in started
     assert "onboard" not in started and "git-commit" not in started
@@ -404,7 +404,8 @@ def test_setup_old_gitignore_does_not_commit_attempt_logs(setup_copy):
     child, result = setup_copy
     assert result.returncode == 0, result.stdout + result.stderr
     ignore = child / ".gitignore"
-    ignore.write_text(ignore.read_text().replace(".ai/runtime/setup/\n", ""))
+    ignore.write_text(ignore.read_text(encoding="utf-8").replace(".ai/runtime/setup/\n", ""),
+                      encoding="utf-8", newline="\n")
     result = _run_cli(child, "setup", ".")
     assert result.returncode == 0, result.stdout + result.stderr
     assert len(list((child / ".ai/runtime/setup").glob("*/events.jsonl"))) == 2

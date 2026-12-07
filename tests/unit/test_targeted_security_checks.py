@@ -11,7 +11,7 @@ def test_security_fallback_imports_have_known_targets():
     scanner = ROOT / 'ai_ops_kit/security/security_scan.py'
     assert repo_graph._dependency_uncertainty(scanner) is None
     import ast
-    targets, complete = repo_graph._known_file_spec_targets(scanner, ast.parse(scanner.read_text()))
+    targets, complete = repo_graph._known_file_spec_targets(scanner, ast.parse(scanner.read_text(encoding="utf-8")))
     assert complete
     assert {p.name for p in targets} == {
         'secret_formats.py', 'scan_secret_noise.py', 'scan_sql_template.py',

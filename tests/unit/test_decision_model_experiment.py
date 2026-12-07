@@ -17,7 +17,7 @@ def data():
 
 @pytest.fixture
 def config():
-    return json.loads((ROOT / 'model-workers.json').read_text())
+    return json.loads((ROOT / 'model-workers.json').read_text(encoding="utf-8"))
 
 
 def proposal_capture(data):

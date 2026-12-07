@@ -29,13 +29,13 @@ def prepare(task, published, package_root):
             or any(not isinstance(v, str) or not v.strip() for v in published.values())):
         raise ValueError('требуются опубликованные intake и requirements')
     root = Path(package_root)
-    workflows = yaml.safe_load((root / 'registry/workflows.yaml').read_text())['workflows']
+    workflows = yaml.safe_load((root / 'registry/workflows.yaml').read_text(encoding="utf-8"))['workflows']
     stage = next(s for s in workflows['PRODUCT']['stages'] if s['id'] == 'specification')
     if (stage.get('owner') != 'solution-architect' or stage.get('review_mode') != 'writer'
             or stage.get('writer') != stage.get('owner')):
         raise ValueError('контракт PRODUCT.specification изменился; нужна квалификация')
     output, receipt = context_response('codex', stage, root)
-    agents = yaml.safe_load((root / 'registry/agents.yaml').read_text())['agents']
+    agents = yaml.safe_load((root / 'registry/agents.yaml').read_text(encoding="utf-8"))['agents']
     prompt = build_role_prompt(stage, stage['owner'], {a['id']: a for a in agents},
                                task, published, skill_bodies={})
     prompt += '\nВерни только текст specification. Не вызывай инструменты и не читай файлы.\n'
@@ -63,11 +63,11 @@ def launch(prompt, output, binary, model, auth_file, timeout, runner):
             path.mkdir(mode=0o700)
         shutil.copyfile(auth_file, home / 'auth.json')
         (home / 'auth.json').chmod(0o600)
-        (control / 'context.json').write_text(json.dumps(output, ensure_ascii=False))
+        (control / 'context.json').write_text(json.dumps(output, ensure_ascii=False), encoding="utf-8")
         (control / 'hook.py').write_text(
             'import sys\nsys.path.insert(0, sys.argv.pop(1))\n'
-            'from ai_ops_kit.devtools.codex_stage_hook import main\nmain()\n')
-        (home / 'hooks.json').write_text(json.dumps(hook_config(control, PKG)))
+            'from ai_ops_kit.devtools.codex_stage_hook import main\nmain()\n', encoding="utf-8")
+        (home / 'hooks.json').write_text(json.dumps(hook_config(control, PKG)), encoding="utf-8")
         # Документированный state root только для дочернего native процесса.
         env = {k: v for k, v in os.environ.items()
                if k in ('PATH', 'HOME', 'TMPDIR', 'SYSTEMROOT', 'LANG')}
@@ -80,9 +80,9 @@ def launch(prompt, output, binary, model, auth_file, timeout, runner):
 def inspect_result(proc, control, workspace, output):
     if proc.returncode:
         raise ValueError('native Codex завершился с ошибкой; результат не опубликован')
-    events = [json.loads(line) for line in (control / 'events.jsonl').read_text().splitlines()]
+    events = [json.loads(line) for line in (control / 'events.jsonl').read_text(encoding="utf-8").splitlines()]
     audit = audit_events('codex', events)
-    ack = json.loads((control / 'ack.json').read_text())
+    ack = json.loads((control / 'ack.json').read_text(encoding="utf-8"))
     if not isinstance(ack, dict) or ack.get('output_sha256') != digest(output) or audit['gaps']:
         raise ValueError('доставка hook или native audit не подтверждены')
     if any(e.get('hook_event_name') != 'SessionStart' for e in events):
@@ -148,7 +148,7 @@ def publish(destination, answer, report, gates):
         prepared = Path(temp)
         (prepared / 'stage-specification.md').write_text(answer, encoding='utf-8')
         for name, value in (('NativeStageReport.json', report), ('GateReport.json', gates)):
-            (prepared / name).write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n')
+            (prepared / name).write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding="utf-8")
         # Резервируем только НОВОЕ имя: конкурирующий результат не перезаписывается.
         destination.mkdir(mode=0o700)
         try:

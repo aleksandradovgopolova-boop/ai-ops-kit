@@ -57,20 +57,20 @@ def test_installer_profile_add_and_stock_update(tmp_path):
     config_after = yaml.safe_load(config.read_bytes())
     assert set(config_after['runtime_surface']['skills']['enabled']) == expected
     del config_after['runtime_surface'], conf_before['runtime_surface']
-    assert config_after == conf_before and '# owner comment' in config.read_text()
+    assert config_after == conf_before and '# owner comment' in config.read_text(encoding="utf-8")
     result = command(root, 'update', '--in-place')
     assert result.returncode == 0, result.stderr + result.stdout
     assert installed(root) == expected
     before_refusal = config.read_bytes()
     skill = root / '.claude/skills/repo-onboarding/SKILL.md'
-    skill.write_text('owner')
+    skill.write_text('owner', encoding="utf-8")
     for kind, name in [('capability', 'repo-onboarding'), ('bundle', 'unknown')]:
         assert command(root, kind, 'add', name).returncode == 2
-        assert config.read_bytes() == before_refusal and skill.read_text() == 'owner'
+        assert config.read_bytes() == before_refusal and skill.read_text(encoding="utf-8") == 'owner'
 
 
 def test_all_catalog_members_reference_real_assets():
-    kit_manifest = yaml.safe_load((KIT / 'manifest/ai-ops-manifest.yaml').read_text())
+    kit_manifest = yaml.safe_load((KIT / 'manifest/ai-ops-manifest.yaml').read_text(encoding="utf-8"))
     skills = {s['id']: KIT / s['path'] for s in kit_manifest['skills']['shipped']}
     catalog = kit_manifest['skills']['installation_profiles']
     assert set(catalog['presets']) == {'react-product', 'python-backend', 'ai-product', 'dashboard', 'mobile'}
@@ -85,7 +85,7 @@ def test_failed_skill_copy_can_be_retried(tmp_path, monkeypatch):
     from installer import managed_state
     src = tmp_path / 'source'
     src.mkdir()
-    (src / 'SKILL.md').write_text('full skill')
+    (src / 'SKILL.md').write_text('full skill', encoding="utf-8")
     target = tmp_path / '.claude/skills/added'
     expected = managed_state._dir_signature(src)
 
@@ -117,7 +117,7 @@ def test_init_profile_refuses_conflict_before_creating_managed(tmp_path, conflic
     else:
         owner = skills / 'frontend-design'
         owner.mkdir(parents=True)
-        (owner / 'SKILL.md').write_text('owner')
+        (owner / 'SKILL.md').write_text('owner', encoding="utf-8")
     result = command(tmp_path, 'init', str(root), '--preset', 'dashboard')
     assert result.returncode == 2
     assert not (root / '.ai').exists() and not (root / '.ai-ops.yaml').exists()
@@ -125,7 +125,7 @@ def test_init_profile_refuses_conflict_before_creating_managed(tmp_path, conflic
     if conflict == 'file-in-place-of-skills':
         assert skills.read_bytes() == b'preserve'
     if conflict == 'owner-skill':
-        assert (skills / 'frontend-design/SKILL.md').read_text() == 'owner'
+        assert (skills / 'frontend-design/SKILL.md').read_text(encoding="utf-8") == 'owner'
 
 
 def test_aliased_commands_cannot_be_changed_by_adding_skill():
@@ -159,9 +159,9 @@ def test_add_rejects_missing_source_before_expanding_configuration(tmp_path, mon
     from installer import stack_profiles
     root = tmp_path / 'child'
     (root / '.ai/managed').mkdir(parents=True)
-    (root / '.ai/managed/.checksums.json').write_text('{}')
+    (root / '.ai/managed/.checksums.json').write_text('{}', encoding="utf-8")
     cfg = root / '.ai-ops.yaml'
-    cfg.write_text('parent: {installed_version: 1.0.0}\nruntime_surface: {skills: {enabled: []}}\n')
+    cfg.write_text('parent: {installed_version: 1.0.0}\nruntime_surface: {skills: {enabled: []}}\n', encoding="utf-8")
     before = cfg.read_bytes()
     kit = tmp_path / 'kit'
     (kit / 'skills/x').mkdir(parents=True)

@@ -23,7 +23,7 @@ class TestPlannedPath:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -41,7 +41,7 @@ class TestPlannedPath:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -69,7 +69,7 @@ class TestNamedFeatureBinding:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -87,7 +87,7 @@ class TestNamedFeatureBinding:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -136,7 +136,7 @@ class TestEnginePipeline:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -170,7 +170,7 @@ class TestMainCli:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -185,7 +185,7 @@ class TestMainCli:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -205,7 +205,7 @@ class TestArtifactWriting:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -384,7 +384,7 @@ class TestMainResumeSubcommand:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -421,7 +421,7 @@ class TestRunWithPipelineErrors:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -499,7 +499,7 @@ class TestMainRunSubcommand:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 

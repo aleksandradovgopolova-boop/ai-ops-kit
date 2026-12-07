@@ -72,7 +72,7 @@ def main():
         raise RuntimeError("Missing repository understanding / Не получен разбор репозитория")
     if "python" not in (model.get("reconstructed", {}).get("languages", {}).get("value") or []):
         raise RuntimeError("Python not detected / Python не определён")
-    checksums = json.loads((project / ".ai/managed/.checksums.json").read_text())
+    checksums = json.loads((project / ".ai/managed/.checksums.json").read_text(encoding="utf-8"))
     # Integrity is checked by doctor; verify the key delivered paths independently.
     for relative in (".ai-ops.yaml", "ai-ops", ".ai/managed/commands/task/ai-run.md", ".ai/repository-profile.yaml"):
         if not (project / relative).is_file():
@@ -84,7 +84,7 @@ def main():
     questions = model.get("ask", {}).get("questions", [])
     summary = {
         "scope": "offline installation and repository understanding; no task execution",
-        "kit_version": (source / "VERSION").read_text().strip(),
+        "kit_version": (source / "VERSION").read_text(encoding="utf-8").strip(),
         "sample_source_sha256": {p: hashlib.sha256(b).hexdigest() for p, b in original.items()},
         "commands_passed": len(commands),
         "checksums_document_present": isinstance(checksums, dict),

@@ -53,11 +53,11 @@ def test_two_goals_in_same_store_bind_only_their_own_versioned_plan(tmp_path):
     signals, wg, graph = _scoped(tmp_path)
     workitem.start(tmp_path / 'features', 'other', 'write other', signals=signals)
     other = tmp_path / 'features/other'
-    (other / 'run-plan.yaml').write_text(yaml.safe_dump(run_plan.build_plan(dict(signals, task_text='write other'), 'other')))
-    (other / 'run-settings.yaml').write_text(yaml.safe_dump(dict(kind='run-settings', workitem_id='other', signals=signals, policy={})))
+    (other / 'run-plan.yaml').write_text(yaml.safe_dump(run_plan.build_plan(dict(signals, task_text='write other'), 'other')), encoding="utf-8")
+    (other / 'run-settings.yaml').write_text(yaml.safe_dump(dict(kind='run-settings', workitem_id='other', signals=signals, policy={})), encoding="utf-8")
     second = copy.deepcopy(wg)
     second['feature'], second['id'] = 'other', 'WG-002'
-    (other / 'work-graph.yaml').write_text(yaml.safe_dump(second))
+    (other / 'work-graph.yaml').write_text(yaml.safe_dump(second), encoding="utf-8")
     one = cmd._automatic_roots(tmp_path, 'work', signals, None)
     two = cmd._automatic_roots(tmp_path, 'other', signals, None)
     assert one['work_graph']['feature'] == 'work' and two['work_graph']['feature'] == 'other'
@@ -84,7 +84,7 @@ def test_unsafe_scoped_plan_refuses_without_single_path_fallback(tmp_path, damag
     signals, wg, graph = _scoped(tmp_path)
     if damage == 'wrong-goal':
         wg['feature'] = 'foreign'
-        graph.write_text(yaml.safe_dump(wg))
+        graph.write_text(yaml.safe_dump(wg), encoding="utf-8")
     elif damage in ('symlink', 'dangling'):
         target = tmp_path / 'plan-copy.yaml'
         if damage == 'symlink':target.write_bytes(graph.read_bytes())
@@ -131,4 +131,4 @@ def test_selected_plan_drift_blocks_actual_callback_before_model_boundary(tmp_pa
     assert 'saved input' in rep['reason']
     # Canonical ledger is outside mutable/symlinked goal artifacts; no reservation happened.
     ledgers = list((aw.shared_registry_path(tmp_path).parent / 'budgets').glob('*.json'))
-    assert ledgers and all(json.loads(p.read_text())['model_calls'] == 0 for p in ledgers)
+    assert ledgers and all(json.loads(p.read_text(encoding="utf-8"))['model_calls'] == 0 for p in ledgers)

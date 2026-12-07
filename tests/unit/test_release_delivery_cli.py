@@ -18,13 +18,13 @@ def contract(tmp_path):
     def git(*args):
         return subprocess.check_output(["git", "-C", str(tmp_path), *args], text=True).strip()
     git("init", "-q")
-    (tmp_path / "VERSION").write_text("fixture-1\n")
+    (tmp_path / "VERSION").write_text("fixture-1\n", encoding="utf-8")
     git("add", "VERSION")
     git("-c", "user.name=fixture", "-c", "user.email=f@f", "commit", "-qm", "fixture")
     runtime = tmp_path / ".ai/runtime"
     runtime.mkdir(parents=True)
     artifact = runtime / "artifact"
-    artifact.write_text("fixture payload")
+    artifact.write_text("fixture payload", encoding="utf-8")
     expected = {"version": "fixture-1", "sha": git("rev-parse", "HEAD"),
                 "artifact_digest": "sha256:" + vr.file_digest(artifact), "environment": "fixture"}
     def command(body):

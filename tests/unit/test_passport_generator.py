@@ -322,9 +322,9 @@ class TestTechHealthNeedsExecution:
 
     def test_broken_checks_cannot_become_green(self, tmp_path):
         root = _repo(tmp_path)
-        (root / "tests/test_x.py").write_text("def test_x():\n    assert False\n")
-        (root / ".github/workflows/ci.yml").write_text("name: ci\non: [push]\njobs: {}\n")
-        assert "assert False" in (root / "tests/test_x.py").read_text()
+        (root / "tests/test_x.py").write_text("def test_x():\n    assert False\n", encoding="utf-8")
+        (root / ".github/workflows/ci.yml").write_text("name: ci\non: [push]\njobs: {}\n", encoding="utf-8")
+        assert "assert False" in (root / "tests/test_x.py").read_text(encoding="utf-8")
         value = PG.sections(root)["Здоровье (продукт / технологии / delivery)"]
         assert value["state"] == PG.UNKNOWN
         assert "Технологии: **unknown**" in value["value"]

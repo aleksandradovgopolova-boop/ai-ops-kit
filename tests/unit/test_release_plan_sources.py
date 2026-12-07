@@ -145,7 +145,7 @@ def producer_case(source_case):
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=root, text=True, stderr=subprocess.DEVNULL).strip()
     git("checkout", "-b", "fixture-feature")
-    (root / "feature.txt").write_text("actual fixture change\n")
+    (root / "feature.txt").write_text("actual fixture change\n", encoding="utf-8")
     git("add", "feature.txt")
     git("commit", "-m", "feat: future change")
     feature = git("rev-parse", "HEAD")
@@ -296,9 +296,9 @@ def source_case(tmp_path):
         target = tmp_path / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, target)
-    (tmp_path / "VERSION").write_text("4.11.4\n")
-    (tmp_path / "planning/plan.yaml").write_text("work: []\n")
-    (tmp_path / "history/plan-history.yaml").write_text("work: []\n")
+    (tmp_path / "VERSION").write_text("4.11.4\n", encoding="utf-8")
+    (tmp_path / "planning/plan.yaml").write_text("work: []\n", encoding="utf-8")
+    (tmp_path / "history/plan-history.yaml").write_text("work: []\n", encoding="utf-8")
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=tmp_path, text=True, stderr=subprocess.DEVNULL).strip()
     git("init", "-b", "main")
@@ -308,11 +308,11 @@ def source_case(tmp_path):
     git("commit", "-m", "chore: baseline")
     base = git("rev-parse", "HEAD")
     (tmp_path / "newsfragments").mkdir()
-    (tmp_path / "newsfragments/new.feat.md").write_text("Новая возможность\n")
+    (tmp_path / "newsfragments/new.feat.md").write_text("Новая возможность\n", encoding="utf-8")
     git("add", "--", "newsfragments/new.feat.md")
     git("commit", "-m", "feat: implementation")
     head = git("rev-parse", "HEAD")
-    policy = json.loads((tmp_path / "quality/premerge-checks.json").read_text())
+    policy = json.loads((tmp_path / "quality/premerge-checks.json").read_text(encoding="utf-8"))
     return tmp_path, Client(head, base, policy)
 
 
@@ -423,8 +423,8 @@ def test_remaining_final_consistency_branches_keep_specific_diagnostics(source_c
         verify = src._verify_open
         def mutate(*args):
             verify(*args)
-            (root / "VERSION").write_text("4.12.0\n")
-            assert (root / "VERSION").read_text() == "4.12.0\n"
+            (root / "VERSION").write_text("4.12.0\n", encoding="utf-8")
+            assert (root / "VERSION").read_text(encoding="utf-8") == "4.12.0\n"
             mutations.append("VERSION")
         monkeypatch.setattr(src, "_verify_open", mutate)
     snap = src.capture(root, client)
@@ -494,7 +494,7 @@ def test_api_failure_and_mid_read_changes_fail_closed(source_case, mode):
 
 def test_dirty_tracked_checkout_does_not_produce_trusted_source(source_case):
     root, client = source_case
-    (root / "VERSION").write_text("4.12.0\n")
+    (root / "VERSION").write_text("4.12.0\n", encoding="utf-8")
     assert not src.capture(root, client)["complete"]
 
 
@@ -547,7 +547,7 @@ def test_final_predeploy_barrier_rechecks_ci_attempt_and_issue_evidence(source_c
 
 def test_untracked_fragment_cannot_influence_trusted_checkout_plan(source_case):
     root, client = source_case
-    (root / "newsfragments/untracked.feat.md").write_text("not source")
+    (root / "newsfragments/untracked.feat.md").write_text("not source", encoding="utf-8")
     assert not src.capture(root, client)["complete"]
 
 
@@ -561,8 +561,8 @@ def test_duplicate_pages_are_not_evidence_of_full_inventory():
 
 def test_historical_dependency_reads_its_pr_ci_and_real_published_ancestry(source_case):
     root, client = source_case
-    (root / "planning/plan.yaml").write_text("work:\n- id: next-kit-release-4-12-0\n  depends_on: [previous]\n")
-    (root / "history/plan-history.yaml").write_text("work:\n- id: previous\n  status: done\n  pr: 11\n")
+    (root / "planning/plan.yaml").write_text("work:\n- id: next-kit-release-4-12-0\n  depends_on: [previous]\n", encoding="utf-8")
+    (root / "history/plan-history.yaml").write_text("work:\n- id: previous\n  status: done\n  pr: 11\n", encoding="utf-8")
     subprocess.run(["git", "add", "--", "planning/plan.yaml", "history/plan-history.yaml"], cwd=root, check=True, capture_output=True)
     subprocess.run(["git", "commit", "--amend", "--no-edit"], cwd=root, check=True, capture_output=True)
     client.head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
@@ -590,7 +590,7 @@ def test_historical_dependency_reads_its_pr_ci_and_real_published_ancestry(sourc
 def test_live_projection_is_current_before_deploy():
     assert os.environ.get("GITHUB_ACTIONS") == "true", "live projection verification requires Actions context"
     assert os.environ.get("GITHUB_REF") == "refs/heads/" + os.environ["GITHUB_REF_NAME"]
-    report = json.loads((ROOT / "dashboard/data.json").read_text())["release_plan"]
+    report = json.loads((ROOT / "dashboard/data.json").read_text(encoding="utf-8"))["release_plan"]
     client = GitHubClient(repo=os.environ["GITHUB_REPOSITORY"])
     src.verify_projection(ROOT, report, client)
 

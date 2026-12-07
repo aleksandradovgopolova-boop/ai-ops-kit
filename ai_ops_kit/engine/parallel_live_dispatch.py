@@ -126,7 +126,7 @@ def run_parallel_live(task, signals, child_root, *, feature=None, provider=None,
         try:
             import yaml
             active_work.validate_admission(child_root, admission)
-            saved_graph = yaml.safe_load((child_root / admission["graph_path"]).read_text())
+            saved_graph = yaml.safe_load((child_root / admission["graph_path"]).read_text(encoding="utf-8"))
             if saved_graph != wg or binding["base_sha"] != admission["base_sha"]:
                 raise active_work.ActiveWorkCorrupt("automatic saved graph/base changed")
             claim_path = active_work.shared_registry_path(child_root)

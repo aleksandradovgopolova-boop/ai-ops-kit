@@ -231,11 +231,11 @@ class TestDurableMerge:
         src, dst = tmp_path / "src", tmp_path / "dst"
         append(src, "w1", [{**good_record, "cost": None, "cost_status": "unavailable"}])
         path = src / ".ai/usage/product-ledger.jsonl"
-        row = json.loads(path.read_text())
+        row = json.loads(path.read_text(encoding="utf-8"))
         row.update(config="DO-NOT-COPY", prompt="DO-NOT-COPY", api_key="DO-NOT-COPY")
-        path.write_text(json.dumps(row) + "\n")
+        path.write_text(json.dumps(row) + "\n", encoding="utf-8")
         ledger.merge_ledgers(dst, [src])
-        assert "DO-NOT-COPY" not in (dst / ".ai/usage/product-ledger.jsonl").read_text()
+        assert "DO-NOT-COPY" not in (dst / ".ai/usage/product-ledger.jsonl").read_text(encoding="utf-8")
         assert load_product(dst)[0]["cost"] is None
         assert aggregate(load_product(dst))["cost_complete"] is False
 
@@ -244,7 +244,7 @@ class TestDurableMerge:
         src, dst = tmp_path / "src", tmp_path / "dst"
         append(src, "w1", [good_record])
         path = src / ".ai/usage/product-ledger.jsonl"
-        path.write_text(path.read_text() + "{broken\n")
+        path.write_text(path.read_text(encoding="utf-8") + "{broken\n", encoding="utf-8")
         with pytest.raises(ValueError):
             ledger.merge_ledgers(dst, [src])
         assert not (dst / ".ai/usage/product-ledger.jsonl").exists()
@@ -256,7 +256,7 @@ class TestDurableMerge:
         append(src, "w1", [good_record])
         path = src / ".ai/usage/product-ledger.jsonl"
         outside = tmp_path / "private.jsonl"
-        outside.write_text(path.read_text())
+        outside.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
         path.unlink()
         path.symlink_to(outside)
         with pytest.raises(ValueError):
@@ -270,9 +270,9 @@ class TestDurableMerge:
         append(src, "w1", [good_record])
         ledger.merge_ledgers(dst, [src])
         path = src / ".ai/usage/product-ledger.jsonl"
-        row = json.loads(path.read_text())
+        row = json.loads(path.read_text(encoding="utf-8"))
         row["cost"] = 0.99
-        path.write_text(json.dumps(row) + "\n")
+        path.write_text(json.dumps(row) + "\n", encoding="utf-8")
         before = (dst / ".ai/usage/product-ledger.jsonl").read_bytes()
         with pytest.raises(ValueError):
             ledger.merge_ledgers(dst, [src])
@@ -355,9 +355,9 @@ class TestDurableMerge:
     def test_jsonl_adapter_refuses_invalid_rows_before_replace(self, tmp_path):
         from ai_ops_kit.shared import lifecycle_store
         path = tmp_path / "rows.jsonl"
-        path.write_text('{"old": true}\n')
+        path.write_text('{"old": true}\n', encoding="utf-8")
         assert lifecycle_store.durable_write_jsonl(path, ["invalid"])["ok"] is False
-        assert path.read_text() == '{"old": true}\n'
+        assert path.read_text(encoding="utf-8") == '{"old": true}\n'
 
     def test_no_process_lock_is_an_explicit_merge_refusal(self, tmp_path, good_record, monkeypatch):
         import builtins
@@ -421,7 +421,7 @@ class TestDurableMerge:
         append(src, "w1", [good_record])
         baseline = ledger.snapshot_ledgers(src)
         path = src / ".ai/usage/product-ledger.jsonl"
-        path.write_text(path.read_text().replace('implementation', 'code_review'))
+        path.write_text(path.read_text(encoding="utf-8").replace('implementation', 'code_review'), encoding="utf-8")
         with pytest.raises(ValueError, match="baseline"):
             ledger.merge_ledgers(dst, [src], source_baselines={str(src): baseline})
         assert path.exists() and not (dst / ".ai/usage/product-ledger.jsonl").exists()

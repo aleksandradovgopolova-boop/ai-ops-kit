@@ -153,7 +153,7 @@ def test_child_declared_foundation_documents_win(tmp_path):
                                                {"path": "docs/use_cases.md", "required": True}]}],
              "foundation": {"contours": ["product_strategy"],
                             "freshness": {"min_lag_days": 21, "min_newer_features": 1}}}
-    _commit(tmp_path, {"docs/vision.md": "видение\n", ".ai-ops.yaml": (tmp_path / ".ai-ops.yaml").read_text()},
+    _commit(tmp_path, {"docs/vision.md": "видение\n", ".ai-ops.yaml": (tmp_path / ".ai-ops.yaml").read_text(encoding="utf-8")},
             days_ago=60)
     _commit(tmp_path, {"docs/use_cases.md": "сценарии\n"}, days_ago=2)
 

@@ -224,12 +224,12 @@ def _trial(kit, root, old, mode, witness):
     after = _snapshot(root, runtime_paths)
     if mode == "rollback":
         _require(rc == 1 and report.get("status") == "rolled_back" and witness.is_file()
-                 and witness.read_text() == target and before == after, "rollback_not_proven")
+                 and witness.read_text(encoding="utf-8") == target and before == after, "rollback_not_proven")
         return {"status": "pass", "diff_entries": len(diff), "restored_entries": len(before),
                 "witness_saw_target": True}
     smoke = report.get("smoke_tests") or []
     _require(rc == 0 and report.get("status") == "ok" and smoke and all(s.get("status") == "pass" for s in smoke)
-             and core.installed_version() == target and (root / ".ai/managed/VERSION").read_text().strip() == target
+             and core.installed_version() == target and (root / ".ai/managed/VERSION").read_text(encoding="utf-8").strip() == target
              and core.detect_drift() == [] and core.build_diff() == [] and before != after, "applied_update_not_verified")
     owned = tuple(p.relative_to(root) for p in footprint if p.is_relative_to(root))
     _check_preservation(before, after, owned, owner_cfg, _owner_settings(cfg), installer._plan_merge_setup().DRIVER_NAME)

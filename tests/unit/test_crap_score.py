@@ -101,9 +101,9 @@ def test_decision_rules_cover_exceptions_match_boolean_loops(tmp_path):
 def test_key_is_stable_under_lines_comments_and_literals(tmp_path):
     p = source(tmp_path, "def f(x):\n    if x:\n        return 1\n    return 0\n")
     before = cs.functions(tmp_path)[0]["key"]
-    p.write_text("# shift\n\ndef f(x):\n    if x:\n        return 2\n    return 0\n")
+    p.write_text("# shift\n\ndef f(x):\n    if x:\n        return 2\n    return 0\n", encoding="utf-8")
     assert cs.functions(tmp_path)[0]["key"] == before
-    p.write_text(p.read_text().replace("if x:", "if x and x:"))
+    p.write_text(p.read_text(encoding="utf-8").replace("if x:", "if x and x:"), encoding="utf-8")
     assert cs.functions(tmp_path)[0]["key"] != before
 
 
@@ -154,7 +154,7 @@ def test_new_debt_exact_threshold_and_read_only_side_effect_proof(tmp_path, caps
     assert run(tmp_path, base, report, binding) == 0
     capsys.readouterr()
     # Изменение реально произошло ДО проверки нового долга (CC 2 → 3, CRAP 6 → 12).
-    p.write_text(p.read_text().replace("if x:", "if x and x:"))
+    p.write_text(p.read_text(encoding="utf-8").replace("if x:", "if x and x:"), encoding="utf-8")
     assert p.read_bytes() != before[p]
     report, binding = evidence(tmp_path, p, [1], [2, 3, 4])
     before = {q: q.read_bytes() for q in tmp_path.rglob("*") if q.is_file()}
@@ -169,7 +169,7 @@ def test_stale_source_or_test_evidence_does_not_create_score(tmp_path):
     p = source(tmp_path, "def f():\n    return 1\n")
     report, binding = evidence(tmp_path, p, [1, 2], [])
     (tmp_path / "tests").mkdir()
-    (tmp_path / "tests/test_new.py").write_text("def test_changed(): pass\n")
+    (tmp_path / "tests/test_new.py").write_text("def test_changed(): pass\n", encoding="utf-8")
     result = cs.analyze(tmp_path, cs.load_coverage(tmp_path, report, binding), {})
     assert result["functions"][0]["coverage_status"] == "stale"
     assert result["functions"][0]["crap"] is None
@@ -179,7 +179,7 @@ def test_stale_source_or_test_evidence_does_not_create_score(tmp_path):
 def test_invalid_evidence_refuses_and_does_not_write(tmp_path, capsys, mutation):
     p = source(tmp_path, "def f():\n    return 1\n")
     report, binding = evidence(tmp_path, p, [1, 2], [])
-    data, bind = json.loads(report.read_text()), json.loads(binding.read_text())
+    data, bind = json.loads(report.read_text(encoding="utf-8")), json.loads(binding.read_text(encoding="utf-8"))
     row = next(iter(data["files"].values()))
     if mutation == "overlap":
         row["missing_lines"] = [2]
@@ -189,12 +189,12 @@ def test_invalid_evidence_refuses_and_does_not_write(tmp_path, capsys, mutation)
         row["executed_lines"] = [100]
     elif mutation == "failed":
         bind["outcome"] = "failed"
-    report.write_text(json.dumps(data))
+    report.write_text(json.dumps(data), encoding="utf-8")
     if mutation != "digest":
         bind["report_sha256"] = hashlib.sha256(report.read_bytes()).hexdigest()
     else:
         bind["report_sha256"] = "0" * 64
-    binding.write_text(json.dumps(bind))
+    binding.write_text(json.dumps(bind), encoding="utf-8")
     base = baseline(tmp_path)
     before = base.read_bytes()
     assert run(tmp_path, base, report, binding, "--write-baseline") == 2
@@ -216,7 +216,7 @@ def test_baseline_write_then_coverage_regression_requires_explicit_reason(tmp_pa
     report, binding = evidence(tmp_path, p, [1, 2, 3, 4], [])
     base = tmp_path / "new.yaml"
     assert run(tmp_path, base, report, binding, "--write-baseline") == 0
-    doc = yaml.safe_load(base.read_text())
+    doc = yaml.safe_load(base.read_text(encoding="utf-8"))
     assert doc["functions"]  # CC=10, полное покрытие: ровно порог CRAP=10
     before = base.read_bytes()
     report, binding = evidence(tmp_path, p, [1], [2, 3, 4])
@@ -225,7 +225,7 @@ def test_baseline_write_then_coverage_regression_requires_explicit_reason(tmp_pa
     assert run(tmp_path, base, report, binding, "--write-baseline") == 2
     assert base.read_bytes() == before
     assert run(tmp_path, base, report, binding, "--write-baseline", "--allow-raise", "Reviewed pilot debt") == 0
-    assert yaml.safe_load(base.read_text())["raises"][-1]["reason"] == "Reviewed pilot debt"
+    assert yaml.safe_load(base.read_text(encoding="utf-8"))["raises"][-1]["reason"] == "Reviewed pilot debt"
 
 
 def test_unknown_evidence_cannot_be_frozen(tmp_path):
@@ -240,7 +240,7 @@ def test_unknown_evidence_cannot_be_frozen(tmp_path):
 def test_malformed_baseline_is_not_empty_success(tmp_path, body):
     source(tmp_path, "def f():\n    return 1\n")
     base = tmp_path / "baseline.yaml"
-    base.write_text(body)
+    base.write_text(body, encoding="utf-8")
     assert run(tmp_path, base) == 2
 
 
@@ -284,7 +284,7 @@ def test_mid_scan_change_invalidates_evidence(tmp_path, monkeypatch):
     bound = cs.load_coverage(tmp_path, report, binding)
     original = cs.functions
     def changed(root):
-        p.write_text(p.read_text().replace("return 1", "return 2"))
+        p.write_text(p.read_text(encoding="utf-8").replace("return 1", "return 2"), encoding="utf-8")
         return original(root)
     monkeypatch.setattr(cs, "functions", changed)
     result = cs.analyze(tmp_path, bound, {})
@@ -294,25 +294,25 @@ def test_mid_scan_change_invalidates_evidence(tmp_path, monkeypatch):
 
 def test_failed_atomic_replace_preserves_baseline_and_cleans_temporary_file(tmp_path, monkeypatch):
     path = tmp_path / "baseline.yaml"
-    path.write_text("old baseline")
+    path.write_text("old baseline", encoding="utf-8")
     def broken_replace(*args):
         raise OSError("simulated replacement failure")
     monkeypatch.setattr(cs.os, "replace", broken_replace)
     with pytest.raises(OSError, match="replacement failure"):
         cs._atomic_write(path, "new baseline")
-    assert path.read_text() == "old baseline"
+    assert path.read_text(encoding="utf-8") == "old baseline"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["baseline.yaml"]
 
 
 def test_baseline_symlink_is_not_overwritten(tmp_path):
     target = tmp_path / "target.yaml"
-    target.write_text("target baseline")
+    target.write_text("target baseline", encoding="utf-8")
     link = tmp_path / "link.yaml"
     link.symlink_to(target)
     with pytest.raises(ValueError, match="symlink"):
         cs._atomic_write(link, "new baseline")
     assert link.is_symlink()
-    assert target.read_text() == "target baseline"
+    assert target.read_text(encoding="utf-8") == "target baseline"
 
 
 def test_excluded_eof_cannot_hide_executed_line_outside_source(tmp_path):
@@ -338,7 +338,7 @@ def test_body_without_statements_is_frozen_as_declared_unmeasurable(tmp_path):
     p, (report, binding) = two_functions(tmp_path)
     base = baseline(tmp_path)
     assert run(tmp_path, base, report, binding, "--write-baseline", "--allow-raise", "первая заморозка") == 0
-    doc = yaml.safe_load(base.read_text())
+    doc = yaml.safe_load(base.read_text(encoding="utf-8"))
     (key, reason), = doc["unmeasurable"].items()
     assert "::inline@" in key and reason.strip()
     assert run(tmp_path, base, report, binding) == 0  # объявленная — не «неизвестно»
@@ -369,14 +369,14 @@ def test_missing_or_stale_coverage_is_never_declared_unmeasurable(tmp_path):
     report, binding = evidence(tmp_path, p, [1, 2, 3], [])
     base = baseline(tmp_path)
     assert run(tmp_path, base, report, binding, "--write-baseline", "--allow-raise", "x") == 2
-    assert "unmeasurable" not in yaml.safe_load(base.read_text())
+    assert "unmeasurable" not in yaml.safe_load(base.read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("value", [{"bad-key": "причина"}, {"ai_ops_kit/a.py::f@1": ""}, ["x"]])
 def test_malformed_unmeasurable_section_is_refused(tmp_path, value):
     source(tmp_path, MEASURED)
     base = baseline(tmp_path)
-    doc = yaml.safe_load(base.read_text())
+    doc = yaml.safe_load(base.read_text(encoding="utf-8"))
     doc["unmeasurable"] = value
     base.write_text(yaml.safe_dump(doc), encoding="utf-8")
     assert run(tmp_path, base) == 2
@@ -403,13 +403,13 @@ def edit(tmp_path, p, text, executed=(1, 2, 3, 4), missing=()):
 
 
 def report_rows(tmp_path, base, report, binding):
-    doc = yaml.safe_load(base.read_text())
+    doc = yaml.safe_load(base.read_text(encoding="utf-8"))
     return cs.analyze(tmp_path, cs.load_coverage(tmp_path, report, binding), doc["functions"])["functions"]
 
 
 def test_edit_that_does_not_worsen_a_frozen_function_is_not_new_debt(tmp_path, capsys):
     p, base = frozen_debt(tmp_path)
-    old_key = next(iter(yaml.safe_load(base.read_text())["functions"]))
+    old_key = next(iter(yaml.safe_load(base.read_text(encoding="utf-8"))["functions"]))
     report, binding = edit(tmp_path, p, DEBT.format(ret="x"))  # структура другая, CRAP тот же
     row, = report_rows(tmp_path, base, report, binding)
     assert row["key"] != old_key and row["replaces"] == old_key
@@ -436,7 +436,7 @@ def test_rewriting_baseline_after_a_harmless_edit_needs_no_reason(tmp_path):
     p, base = frozen_debt(tmp_path)
     report, binding = edit(tmp_path, p, DEBT.format(ret="x"))
     assert run(tmp_path, base, report, binding, "--write-baseline") == 0
-    doc = yaml.safe_load(base.read_text())
+    doc = yaml.safe_load(base.read_text(encoding="utf-8"))
     assert len(doc["functions"]) == 1 and "raises" not in doc
 
 

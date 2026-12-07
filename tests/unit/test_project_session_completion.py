@@ -20,15 +20,15 @@ def project(tmp_path, monkeypatch):
 
 
 def start(project, monkeypatch, runtime, task_type="quick", **signals):
-    (project / ".gitignore").write_text(".ai/runtime/\n__pycache__/\n.pytest_cache/\n")
-    (project / "pyproject.toml").write_text('[project]\nname="fixture"\nversion="1.0.0"\n')
-    cfg = yaml.safe_load((project / ".ai-ops.yaml").read_text())
+    (project / ".gitignore").write_text(".ai/runtime/\n__pycache__/\n.pytest_cache/\n", encoding="utf-8")
+    (project / "pyproject.toml").write_text('[project]\nname="fixture"\nversion="1.0.0"\n', encoding="utf-8")
+    cfg = yaml.safe_load((project / ".ai-ops.yaml").read_text(encoding="utf-8"))
     cfg["verification"] = {"commands": {"test": "python3 verify.py"}}
-    (project / ".ai-ops.yaml").write_text(yaml.safe_dump(cfg))
-    (project / "result.py").write_text("VALUE = 0\n")
+    (project / ".ai-ops.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    (project / "result.py").write_text("VALUE = 0\n", encoding="utf-8")
     (project / "verify.py").write_text("from pathlib import Path\n"
         "Path('.ai/runtime/check-ran').write_text('real check')\n"
-        "assert Path('result.py').read_text() == 'VALUE = 7\\n'\n")
+        "assert Path('result.py').read_text() == 'VALUE = 7\\n'\n", encoding="utf-8")
     sessions.git(project, "add", "-A")
     sessions.git(project, "commit", "-qm", "test environment")
     task = sessions.begin(project, runtime, "complete", "Проверь результат", "turn-one")
@@ -38,10 +38,10 @@ def start(project, monkeypatch, runtime, task_type="quick", **signals):
     if task_type == "research":
         complete_prepared_spec(project, task)
         assert cli.main(["run", *args]) == 1
-    (project / "result.py").write_text("VALUE = 7\n")
+    (project / "result.py").write_text("VALUE = 7\n", encoding="utf-8")
     sessions.git(project, "add", "-A")
     sessions.git(project, "commit", "-qm", "first part of result")
-    (project / "followup.md").write_text("second commit\n")
+    (project / "followup.md").write_text("second commit\n", encoding="utf-8")
     sessions.git(project, "add", "followup.md")
     sessions.git(project, "commit", "-qm", "second part of result")
     return sessions.load(project, runtime, "complete"), args
@@ -52,7 +52,7 @@ def reviewer_receipts(project, task, runtime, *, skip=()):
     handoff = sessions.session_dir(project, runtime, "complete") / (task["request_id"] + ".reviews")
     digests = {}
     for request_path in (handoff / ".ai/reviewer-requests").glob("*.request.json"):
-        request = json.loads(request_path.read_text())
+        request = json.loads(request_path.read_text(encoding="utf-8"))
         gid = request["gate"]
         if gid in skip:
             continue
@@ -67,7 +67,7 @@ def reviewer_receipts(project, task, runtime, *, skip=()):
                 {"id": key, "status": "pass", "evidence": [{"file": "result.py", "lines": "1"}]}
                 for key in request["required_evidence"] or ["logic"]])
         path = reviewer_handoff.verdict_path(handoff, gid)
-        path.write_text(json.dumps(verdict))
+        path.write_text(json.dumps(verdict), encoding="utf-8")
         digests[gid] = sessions.digest(path.read_bytes())
     return handoff, digests
 
@@ -76,11 +76,11 @@ def reviewer_receipts(project, task, runtime, *, skip=()):
 def test_native_finish_runs_checks_accepts_then_handles_next_prompt(project, monkeypatch, runtime):
     task, args = start(project, monkeypatch, runtime)
     assert cli.main(["finalize", *args]) == 0
-    assert (project / ".ai/runtime/check-ran").read_text() == "real check"
+    assert (project / ".ai/runtime/check-ran").read_text(encoding="utf-8") == "real check"
     saved = sessions.load(project, runtime, "complete")
     assert saved["status"] == "accepted" and saved["request_id"] == task["request_id"]
     assert sessions.verify(project, runtime, "complete")["accepted"]
-    envelope = json.loads((project / saved["verification"]["report"]).read_text())
+    envelope = json.loads((project / saved["verification"]["report"]).read_text(encoding="utf-8"))
     assert envelope["pipeline"]["loop"]["stopped"] == "reevaluate-only"
     assert envelope["pipeline"]["loop"]["steps"] == 0
     assert envelope["pipeline"]["gates"]["blocked"] is False
@@ -100,15 +100,15 @@ def test_research_requires_independent_scoped_acceptance_before_finish(project, 
     saved = sessions.load(project, runtime, "complete")
     assert saved["status"] == "running"
     handoff = sessions.session_dir(project, runtime, "complete") / (task["request_id"] + ".reviews")
-    request = json.loads(reviewer_handoff.request_path(handoff, "acceptance").read_text())
+    request = json.loads(reviewer_handoff.request_path(handoff, "acceptance").read_text(encoding="utf-8"))
     assert "result.py" in request["changed_files"] and "followup.md" in request["changed_files"]
     handoff, digests = reviewer_receipts(project, task, runtime)
     path = reviewer_handoff.verdict_path(handoff, "acceptance")
     assert cli.main(["finalize", *args, "--review-digests", json.dumps(digests)]) == 0
     assert sessions.verify(project, runtime, "complete")["accepted"]
-    report = json.loads((project / sessions.load(project, runtime, "complete")["verification"]["report"]).read_text())
+    report = json.loads((project / sessions.load(project, runtime, "complete")["verification"]["report"]).read_text(encoding="utf-8"))
     assert report["pipeline"]["acceptance_criteria"]["verified"] is True
-    path.write_text("tampered verdict")
+    path.write_text("tampered verdict", encoding="utf-8")
     with pytest.raises(ValueError, match="артефакт изменён"):
         sessions.verify(project, runtime, "complete")
 
@@ -119,7 +119,7 @@ def test_invalid_independent_evidence_never_accepts_or_consumes_claim(project, m
     assert cli.main(["finalize", *args]) == 1
     handoff, digests = reviewer_receipts(project, task, "codex")
     path = reviewer_handoff.verdict_path(handoff, "acceptance")
-    verdict = json.loads(path.read_text())
+    verdict = json.loads(path.read_text(encoding="utf-8"))
     if damage == "self":
         verdict["reviewer"] = "codex:complete"
     elif damage == "stale":
@@ -128,7 +128,7 @@ def test_invalid_independent_evidence_never_accepts_or_consumes_claim(project, m
         verdict["workitem_id"] = "another-task"
     elif damage == "fake-quote":
         verdict["criteria"][0]["quote"] = "THIS NEVER EXISTED"
-    path.write_text("[broken" if damage == "malformed" else json.dumps(verdict))
+    path.write_text("[broken" if damage == "malformed" else json.dumps(verdict), encoding="utf-8")
     if damage != "bad-hash":
         digests["acceptance"] = sessions.digest(path.read_bytes())
     else:
@@ -145,7 +145,7 @@ def test_invalid_independent_evidence_never_accepts_or_consumes_claim(project, m
 @pytest.mark.parametrize("runtime", sessions.RUNTIMES)
 def test_known_failed_check_can_be_fixed_and_reverified_without_new_execution(project, monkeypatch, runtime):
     task, args = start(project, monkeypatch, runtime)
-    (project / "result.py").write_text("VALUE = 8\n")
+    (project / "result.py").write_text("VALUE = 8\n", encoding="utf-8")
     sessions.git(project, "add", "result.py")
     sessions.git(project, "commit", "-qm", "bad result")
     assert cli.main(["finalize", *args]) == 1
@@ -153,7 +153,7 @@ def test_known_failed_check_can_be_fixed_and_reverified_without_new_execution(pr
     failed = sessions.load(project, runtime, "complete")
     assert failed["verification"]["phase"] == "finished"
     assert failed["status"] != "accepted" and not sessions.verify(project, runtime, "complete")["accepted"]
-    (project / "result.py").write_text("VALUE = 7\n")
+    (project / "result.py").write_text("VALUE = 7\n", encoding="utf-8")
     sessions.git(project, "add", "result.py")
     sessions.git(project, "commit", "-qm", "repair result")
     assert cli.main(["finalize", *args]) == 0
@@ -176,7 +176,7 @@ def test_reconcile_recovers_durable_success_after_supervisor_interruption(projec
     assert cli.main(["finalize", *args]) == 1
     saved = sessions.load(project, "codex", "complete")
     assert saved["status"] == "blocked" and saved["verification"]["phase"] == "finished"
-    assert len(calls) == 1 and (project / ".ai/runtime/check-ran").read_text() == "real check"
+    assert len(calls) == 1 and (project / ".ai/runtime/check-ran").read_text(encoding="utf-8") == "real check"
     def forbidden(*a, **kw):
         pytest.fail("durable outcome must reconcile without another process")
     monkeypatch.setattr(sessions, "run_process", forbidden)
@@ -219,7 +219,7 @@ def test_stop_reconciles_finished_worker_without_user_input_or_second_execution(
     assert cli.main(["finalize", *args]) == 1
     saved = sessions.load(project, runtime, "complete")
     assert saved["status"] == "blocked" and saved["verification"]["phase"] == "finished"
-    assert len(calls) == 1 and (project / ".ai/runtime/check-ran").read_text() == "real check"
+    assert len(calls) == 1 and (project / ".ai/runtime/check-ran").read_text(encoding="utf-8") == "real check"
 
     def forbidden(*a, **kw):
         pytest.fail("Stop recovery must never start a process")
@@ -253,9 +253,9 @@ def test_stop_never_accepts_unknown_or_changed_finished_outcome(project, monkeyp
         sessions.write(sessions.session_dir(project, "codex", "complete") / (task["request_id"] + ".json"), saved)
     elif damage == "tampered":
         report = project / saved["verification"]["report"]
-        report.write_text(report.read_text() + " ")
+        report.write_text(report.read_text(encoding="utf-8") + " ", encoding="utf-8")
     else:
-        (project / "result.py").write_text("VALUE = 999\n")
+        (project / "result.py").write_text("VALUE = 999\n", encoding="utf-8")
     before = sessions.load(project, "codex", "complete")
 
     def forbidden(*a, **kw):
@@ -271,7 +271,7 @@ def test_tampered_attempt_report_and_forged_reevaluate_cache_cannot_admit(projec
     task, args = start(project, monkeypatch, "codex")
     fid = "session-" + task["request_id"]
     cache = project / f".ai/reevaluate-evidence-{fid}.json"
-    cache.write_text('{"gate_ev":{"code_review":{"status":"pass"}}}')
+    cache.write_text('{"gate_ev":{"code_review":{"status":"pass"}}}', encoding="utf-8")
     sessions.git(project, "add", str(cache.relative_to(project)))
     sessions.git(project, "commit", "-qm", "untrusted cache fixture")
     assert cli.main(["finalize", *args]) == 1
@@ -283,7 +283,7 @@ def test_tampered_attempt_report_and_forged_reevaluate_cache_cannot_admit(projec
     monkeypatch.setattr(completion, "reconcile", lambda *a: sessions.load(project, "codex", "complete"))
     assert cli.main(["finalize", *args]) == 1
     saved = sessions.load(project, "codex", "complete")
-    (project / saved["verification"]["report"]).write_text('{"ready_for_pr":true}')
+    (project / saved["verification"]["report"]).write_text('{"ready_for_pr":true}', encoding="utf-8")
     monkeypatch.setattr(completion, "reconcile", actual)
     assert cli.main(["reconcile", *args]) == 2
     assert not sessions.verify(project, "codex", "complete")["accepted"]
@@ -291,15 +291,15 @@ def test_tampered_attempt_report_and_forged_reevaluate_cache_cannot_admit(projec
 
 def test_first_commit_security_change_requires_approval_even_after_docs_commit(project, monkeypatch):
     task, args = start(project, monkeypatch, "codex")
-    (project / "requirements.txt").write_text("requests==2.32.0\n")
+    (project / "requirements.txt").write_text("requests==2.32.0\n", encoding="utf-8")
     sessions.git(project, "add", "requirements.txt")
     sessions.git(project, "commit", "-qm", "add dependency in earlier commit")
-    (project / "followup.md").write_text("last commit is only documentation\n")
+    (project / "followup.md").write_text("last commit is only documentation\n", encoding="utf-8")
     sessions.git(project, "add", "followup.md")
     sessions.git(project, "commit", "-qm", "documentation tail")
     assert cli.main(["finalize", *args]) == 1
     saved = sessions.load(project, "codex", "complete")
-    report = json.loads((project / saved["verification"]["report"]).read_text())
+    report = json.loads((project / saved["verification"]["report"]).read_text(encoding="utf-8"))
     assert "security" in report["pipeline"]["gates"]["unmet"]
     assert "requests" in json.dumps(report["pipeline"])
     assert report["ready_for_pr"] is False
@@ -316,7 +316,7 @@ def test_local_verifier_never_runs_mutating_environment_preparation(project, mon
         assert args[0] not in ("checkout", "clean", "reset")
         return actual_git(root, *args)
     monkeypatch.setattr(pipeline_setup, "_git", guarded_git)
-    plan = yaml.safe_load((project / f"features/session-{task['request_id']}/run-plan.yaml").read_text())
+    plan = yaml.safe_load((project / f"features/session-{task['request_id']}/run-plan.yaml").read_text(encoding="utf-8"))
     report = execution_pipeline.run_pipeline(task["prompt"], task["execution"]["signals"], project,
         proposer=None, plan=plan, commit=True, reevaluate_only=True, install_deps=False,
         base_revision=task["binding"]["head"])
@@ -338,23 +338,23 @@ def test_generated_task_namespace_does_not_hide_real_authentication_or_secrets()
 def test_metadata_only_final_commit_does_not_require_auth_approval(project, monkeypatch, runtime):
     task, args = start(project, monkeypatch, runtime)
     metadata = project / f"features/session-{task['request_id']}/trace.yaml"
-    metadata.write_text("kind: execution-note\n")
+    metadata.write_text("kind: execution-note\n", encoding="utf-8")
     sessions.git(project, "add", str(metadata.relative_to(project)))
     sessions.git(project, "commit", "-qm", "metadata-only tail")
     assert sessions.git(project, "diff", "--name-only", "HEAD^") == str(metadata.relative_to(project))
     assert cli.main(["finalize", *args]) == 0
     assert sessions.verify(project, runtime, "complete")["accepted"]
-    assert (project / ".ai/runtime/check-ran").read_text() == "real check"
+    assert (project / ".ai/runtime/check-ran").read_text(encoding="utf-8") == "real check"
 
 
 def test_separate_human_approval_scan_uses_entire_pinned_range(project, monkeypatch):
     from ai_ops_kit.engine import pipeline_readiness
     from ai_ops_kit.security import security_pack
     task, _ = start(project, monkeypatch, "codex")
-    (project / "session.py").write_text("VALUE = 1\n")
+    (project / "session.py").write_text("VALUE = 1\n", encoding="utf-8")
     sessions.git(project, "add", "session.py")
     sessions.git(project, "commit", "-qm", "real auth path in earlier commit")
-    (project / "followup.md").write_text("docs tail\n")
+    (project / "followup.md").write_text("docs tail\n", encoding="utf-8")
     sessions.git(project, "add", "followup.md")
     sessions.git(project, "commit", "-qm", "docs tail")
     assert sessions.git(project, "diff", "--name-only", "HEAD^") == "followup.md"
@@ -405,7 +405,7 @@ def test_ignored_spec_change_invalidates_trusted_independent_review(project, mon
     task, args = start(project, monkeypatch, "codex", "research")
     fid = "session-" + task["request_id"]
     sessions.git(project, "rm", "-r", "--cached", f"features/{fid}")
-    (project / ".gitignore").write_text((project / ".gitignore").read_text() + "features/\n")
+    (project / ".gitignore").write_text((project / ".gitignore").read_text(encoding="utf-8") + "features/\n", encoding="utf-8")
     sessions.git(project, "add", ".gitignore")
     sessions.git(project, "commit", "-qm", "ignored lifecycle artifacts fixture")
     assert cli.main(["finalize", *args]) == 1
@@ -413,9 +413,9 @@ def test_ignored_spec_change_invalidates_trusted_independent_review(project, mon
     before = sessions.binding(project, fid)
     original_scope = completion.scope(task, before)
     path = project / f"features/{fid}/spec.yaml"
-    spec = yaml.safe_load(path.read_text())
+    spec = yaml.safe_load(path.read_text(encoding="utf-8"))
     spec["sections"]["acceptance_criteria"]["content"] = "A different acceptance obligation"
-    path.write_text(yaml.safe_dump(spec))
+    path.write_text(yaml.safe_dump(spec), encoding="utf-8")
     after = sessions.binding(project, fid)
     assert after == before  # ignored lifecycle inputs не видны обычному source digest
     assert completion.scope(task, after)["artifacts_sha256"] != original_scope["artifacts_sha256"]
@@ -446,10 +446,10 @@ def test_ui_collection_sees_earlier_commit_and_never_installs_dependencies(proje
     from ai_ops_kit.engine import execution_pipeline
     from ai_ops_kit.ui import ui_readiness, ui_evidence_collect
     task, _ = start(project, monkeypatch, "codex")
-    (project / "Button.tsx").write_text("export const Button = () => null;\n")
+    (project / "Button.tsx").write_text("export const Button = () => null;\n", encoding="utf-8")
     sessions.git(project, "add", "Button.tsx")
     sessions.git(project, "commit", "-qm", "UI in earlier commit")
-    (project / "followup.md").write_text("docs tail\n")
+    (project / "followup.md").write_text("docs tail\n", encoding="utf-8")
     sessions.git(project, "add", "followup.md")
     sessions.git(project, "commit", "-qm", "docs tail")
     observed, calls = [], []
@@ -459,7 +459,7 @@ def test_ui_collection_sees_earlier_commit_and_never_installs_dependencies(proje
         return original(changed, signals)
     monkeypatch.setattr(ui_readiness, "should_run_ui_evidence", observe)
     monkeypatch.setattr(ui_evidence_collect, "collect", lambda *a, **kw: calls.append(kw))
-    plan = yaml.safe_load((project / f"features/session-{task['request_id']}/run-plan.yaml").read_text())
+    plan = yaml.safe_load((project / f"features/session-{task['request_id']}/run-plan.yaml").read_text(encoding="utf-8"))
     execution_pipeline.run_pipeline(task["prompt"], task["execution"]["signals"], project,
         proposer=None, plan=plan, commit=True, reevaluate_only=True, install_deps=False,
         calibrated_enforcement=True, base_revision=task["binding"]["head"],
@@ -478,9 +478,9 @@ def test_reconcile_recovers_controller_handoff_without_reexecuting(project, monk
     sessions.write(path, saved)
     if foreign:
         item_path = project / f"features/session-{task['request_id']}/workitem.yaml"
-        item = yaml.safe_load(item_path.read_text())
+        item = yaml.safe_load(item_path.read_text(encoding="utf-8"))
         item["task"] = "a foreign task"
-        item_path.write_text(yaml.safe_dump(item))
+        item_path.write_text(yaml.safe_dump(item), encoding="utf-8")
     actual = sessions.run_process
     monkeypatch.setattr(sessions, "run_process", lambda *a, **kw: pytest.fail("reconcile cannot launch a process"))
     assert cli.main(["reconcile", *args]) == (2 if foreign else 1)
@@ -503,14 +503,14 @@ def test_reconcile_recovers_controller_handoff_without_reexecuting(project, monk
 
 def test_new_ignored_artifact_after_acceptance_invalidates_verify(project, monkeypatch):
     task, args = start(project, monkeypatch, "codex")
-    (project / ".gitignore").write_text((project / ".gitignore").read_text() + "features/\n")
+    (project / ".gitignore").write_text((project / ".gitignore").read_text(encoding="utf-8") + "features/\n", encoding="utf-8")
     sessions.git(project, "add", ".gitignore")
     sessions.git(project, "commit", "-qm", "ignored future lifecycle inputs")
     assert cli.main(["finalize", *args]) == 0
     assert sessions.verify(project, "codex", "complete")["accepted"]
     current = sessions.binding(project, "session-" + task["request_id"])
     new_spec = project / f"features/session-{task['request_id']}/spec.yaml"
-    new_spec.write_text("sections:\n  acceptance_criteria: 'new unmet criterion'\n")
+    new_spec.write_text("sections:\n  acceptance_criteria: 'new unmet criterion'\n", encoding="utf-8")
     assert sessions.binding(project, "session-" + task["request_id"]) == current
     with pytest.raises(ValueError, match="состав артефактов изменён"):
         sessions.verify(project, "codex", "complete")
@@ -539,7 +539,7 @@ def test_finalizing_old_handoff_keeps_reassigned_claim(project, monkeypatch, fie
     assert cli.main(["finalize", *args]) != 0
     saved = sessions.load(project, "codex", "complete")
     assert saved["status"] != "accepted"
-    assert (project / ".ai/runtime/check-ran").read_text() == "real check"
+    assert (project / ".ai/runtime/check-ran").read_text(encoding="utf-8") == "real check"
     assert {p: p.read_bytes() for p in before} == before
     assert not (project / saved["verification"]["report"]).exists()
 
@@ -624,16 +624,16 @@ def test_historical_split_claim_refuses_every_write(project, divergence):
     copy, = aw.copies_claims_dir(project).glob("*.yaml")
     public, = (project / aw.CLAIMS_DIR_REL).glob("*.yaml")
     path = {"legacy": legacy, "copy": copy, "generation": copy, "published": public, "corrupt": copy}[divergence]
-    data = yaml.safe_load(path.read_text())
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if divergence == "corrupt":
-        path.write_text("broken: [")
+        path.write_text("broken: [", encoding="utf-8")
     else:
         record = data["active"][0] if path == legacy else data
         if divergence == "generation":
             record["controller_attempt"] = "b" * 32
         else:
             record["owner_session"] = "second"
-        path.write_text(yaml.safe_dump(data))
+        path.write_text(yaml.safe_dump(data), encoding="utf-8")
     before = {p: p.read_bytes() for p in (registry, legacy, copy, public)}
     assert aw.finish_cmd(legacy, wid, child_root=project, expected_controller=("first", attempt)) == 1
     assert {p: p.read_bytes() for p in before} == before
@@ -656,9 +656,9 @@ def test_relative_finish_after_upgrade_from_local_operator_registry(project, mon
     copy, = aw.copies_claims_dir(project).glob("*.yaml")
     before = relative.read_bytes()
     if actor == "conflicting-copy":
-        data = yaml.safe_load(copy.read_text())
+        data = yaml.safe_load(copy.read_text(encoding="utf-8"))
         data["owner_session"] = "other"
-        copy.write_text(yaml.safe_dump(data))
+        copy.write_text(yaml.safe_dump(data), encoding="utf-8")
     copy_before = copy.read_bytes()
     if actor == "controller":
         rc = aw.finish_cmd(relative, wid, child_root=project, expected_controller=("legacy-owner", None))
@@ -695,7 +695,7 @@ def test_relative_operator_finish_reconciles_own_previous_status(project, monkey
         assert aw.load(Path(path))["active"][0]["status"] == "in-progress"
     else:
         assert aw.main(["finish", path, wid, "--status", "blocked"]) == 0
-        assert yaml.safe_load(public.read_text())["status"] == "in-progress"
+        assert yaml.safe_load(public.read_text(encoding="utf-8"))["status"] == "in-progress"
     assert aw.main(["finish", path, wid]) == 0
     assert aw.load(aw.shared_registry_path(project))["active"] == aw.load(Path(path))["active"]
     assert aw.load(Path(path))["active"][0]["status"] == "done"
@@ -726,7 +726,7 @@ def test_finalize_accepts_machine_judgment_without_overriding_another_gate(proje
         assert cli.main(['finalize', *args, '--review-digests', json.dumps(stale)]) == 1
         waiting = sessions.load(project, 'codex', 'complete')['verification']
     proof = project/'.ai/runtime/fixture-specialist.json'
-    proof.write_text('{"fixture_only": true}\n')
+    proof.write_text('{"fixture_only": true}\n', encoding="utf-8")
     relative = str(proof.relative_to(project))
     checksum = sessions.digest(proof.read_bytes())
     machine = Path(request['model_alternative']['verdict_artifact'])
@@ -734,7 +734,7 @@ def test_finalize_accepts_machine_judgment_without_overriding_another_gate(proje
         schema_version=1, reviewer='codex:fixture-reviewer', reviewer_kind='model', review_role='ai-red-teamer',
         checks=[{'id': key, 'status':'pass', 'evidence':[{'file':'result.py','lines':'1'}]}
                 for key in request['required_evidence']],
-        attack_evidence=[{'kind':'adversarial-execution','path':relative,'sha256':checksum,'tested_revision':current['head']}])))
+        attack_evidence=[{'kind':'adversarial-execution','path':relative,'sha256':checksum,'tested_revision':current['head']}])), encoding="utf-8")
     receipt = {'kind':'observed-model-review','schema_version':1,'gate':'ai_red_team','scope':scope,
                'writer':{'session':scope['writer_session'],'turn':'t1','execution':'completed','canonical_model_id':'fixture/a'},
                'reviewer':{'session':'codex:fixture-reviewer','turn':'t2','execution':'completed','canonical_model_id':'fixture/b'},
@@ -770,14 +770,14 @@ def test_finalize_accepts_machine_judgment_without_overriding_another_gate(proje
         def change_after_checks(*args, **kwargs):
             pipeline = actual_pipeline(*args, **kwargs)
             assert next(g for g in pipeline['gates']['gate_results'] if g['gate'] == 'ai_red_team')['status'] == 'pass'
-            proof.write_text('evidence changed after checks')
+            proof.write_text('evidence changed after checks', encoding="utf-8")
             return pipeline
         monkeypatch.setattr(execution_pipeline, 'run_pipeline', change_after_checks)
         monkeypatch.setattr(active_work, 'finish_cmd', lambda *args, **kw: pytest.fail('stale evidence closed active work'))
         blocked = completion.finalize(project, 'codex', 'complete', other_digests)
         assert blocked['status'] == 'blocked'
         assert 'артефакт изменён до завершения работы' in blocked['blocker']
-        assert proof.read_text() == 'evidence changed after checks'
+        assert proof.read_text(encoding="utf-8") == 'evidence changed after checks'
         assert sessions.load(project, 'codex', 'complete')['status'] != 'accepted'
         return
     assert cli.main(['finalize', *args, '--review-digests', json.dumps(stale)]) == 1
@@ -793,7 +793,7 @@ def test_finalize_accepts_machine_judgment_without_overriding_another_gate(proje
     assert sessions.load(project, 'codex', 'complete')['verification'] == rejected['verification']
     proof.write_bytes(original)
     assert cli.main(['finalize', *args]) == 1
-    assert (project/'.ai/runtime/check-ran').read_text() == 'real check'
+    assert (project/'.ai/runtime/check-ran').read_text(encoding="utf-8") == 'real check'
     saved = sessions.load(project, 'codex', 'complete')
     assert saved['verification']['review_digests'] == stale
     verification = json.loads((project/saved['verification']['report']).read_bytes())

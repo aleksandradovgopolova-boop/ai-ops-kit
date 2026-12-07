@@ -33,11 +33,11 @@ def test_transient_before_spawn_recovers_with_one_real_execution(tmp_path, monke
     monkeypatch.setattr(sessions.subprocess, "Popen", spawn)
     result = sessions.run_process(command(), tmp_path, tmp_path, timeout=5, progress=messages.append)
     assert result.returncode == 0 and result.stdout.strip() == "finished"
-    assert (tmp_path / "marker").read_text() == "run\n"
+    assert (tmp_path / "marker").read_text(encoding="utf-8") == "run\n"
     assert len(attempts) == 2
     assert "одна повторная попытка" in messages[0] and "pid=" in messages[1]
-    assert "одна повторная попытка" in (tmp_path / "process.stderr.log").read_text()
-
+    assert "одна повторная попытка" in (tmp_path / "process.stderr.log").read_text(encoding="utf-8")
+encoding="utf-8"
 
 @pytest.mark.parametrize("number,expected", [(errno.EAGAIN, 2), (errno.EACCES, 1), (errno.ENOENT, 1)])
 def test_repeated_or_permanent_spawn_failure_never_executes(tmp_path, monkeypatch, number, expected):
@@ -99,7 +99,7 @@ def test_real_nonzero_exit_with_side_effect_is_never_repeated(tmp_path, monkeypa
     failing[-1] += "; raise SystemExit(75)"
     result = sessions.run_process(failing, tmp_path, tmp_path, timeout=5)
     assert result.returncode == 75
-    assert (tmp_path / "marker").read_text() == "run\n" and len(attempts) == 1
+    assert (tmp_path / "marker").read_text(encoding="utf-8") == "run\n" and len(attempts) == 1
 
 
 def test_eagain_after_started_process_is_not_a_spawn_retry(tmp_path, monkeypatch):
@@ -124,7 +124,7 @@ def test_eagain_after_started_process_is_not_a_spawn_retry(tmp_path, monkeypatch
     with pytest.raises(OSError) as error:
         sessions.run_process(command(), tmp_path, tmp_path, timeout=5)
     assert error.value.errno == errno.EAGAIN
-    assert (tmp_path / "marker").read_text() == "run\n" and len(attempts) == 1
+    assert (tmp_path / "marker").read_text(encoding="utf-8") == "run\n" and len(attempts) == 1
 
 
 @pytest.mark.parametrize("timeout", [None, True, False, "1", 0, -1, float('nan'),
@@ -132,7 +132,7 @@ def test_eagain_after_started_process_is_not_a_spawn_retry(tmp_path, monkeypatch
                          ids=["none", "true", "false", "string", "zero", "negative", "nan", "inf", "huge"])
 def test_invalid_timeout_preserves_logs_and_never_spawns(tmp_path, monkeypatch, timeout):
     log = tmp_path / "process.stdout.log"
-    log.write_text("previous evidence")
+    log.write_text("previous evidence", encoding="utf-8")
 
     def forbidden(*args, **kwargs):
         pytest.fail("invalid timeout must fail before Popen")
@@ -140,7 +140,7 @@ def test_invalid_timeout_preserves_logs_and_never_spawns(tmp_path, monkeypatch, 
     monkeypatch.setattr(sessions.subprocess, "Popen", forbidden)
     with pytest.raises(ValueError, match="timeout"):
         sessions.run_process(command(), tmp_path, tmp_path, timeout=timeout)
-    assert log.read_text() == "previous evidence"
+    assert log.read_text(encoding="utf-8") == "previous evidence"
     assert not (tmp_path / "process.stderr.log").exists() and not (tmp_path / "marker").exists()
 
 

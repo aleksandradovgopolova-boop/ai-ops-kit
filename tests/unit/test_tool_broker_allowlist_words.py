@@ -31,7 +31,7 @@ def _policy(allow=("pytest", "true", "git", "npm", "make", "cargo", "go")):
 
 def _noop(path: Path, rc: int = 0) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"#!/bin/sh\nexit {rc}\n")
+    path.write_text(f"#!/bin/sh\nexit {rc}\n", encoding="utf-8")
     path.chmod(0o755)
 
 
@@ -39,7 +39,7 @@ def _plant(root: Path, name: str) -> Path:
     marker = root / "pwned"
     script = root / name
     script.parent.mkdir(parents=True, exist_ok=True)
-    script.write_text(f"#!/bin/sh\n: > {marker}\n")   # встроенная `:` — PATH может быть подменён
+    script.write_text(f"#!/bin/sh\n: > {marker}\n", encoding="utf-8")   # встроенная `:` — PATH может быть подменён
     script.chmod(0o755)
     return marker
 
@@ -227,7 +227,7 @@ def test_fuzz_allowed_means_marker_not_run(tmp_path):
     for rc in (0, 1):                  # pytest успешен и падает: покрыты и `&&`, и `||`
         bindir = tmp_path / f"bin{rc}"
         _noop(bindir / "pytest", rc=rc)
-        (bindir / "marker").write_text(f"#!/bin/sh\n: >> {log}\n")
+        (bindir / "marker").write_text(f"#!/bin/sh\n: >> {log}\n", encoding="utf-8")
         (bindir / "marker").chmod(0o755)
         bindirs.append(bindir)
     policy = _policy(("pytest",))

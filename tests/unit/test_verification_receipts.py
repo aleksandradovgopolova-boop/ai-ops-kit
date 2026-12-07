@@ -36,7 +36,7 @@ def runner(tmp_path, context):
 def test_repeat_without_changes_reuses_real_subprocess(runner):
     run, counter = runner
     first, second = run(), run()
-    assert counter.read_text() == "1"  # Побочный эффект сначала доказан.
+    assert counter.read_text(encoding="utf-8") == "1"  # Побочный эффект сначала доказан.
     assert first["status"] == second["status"] == "PASS"
     assert not first["reused"] and second["reused"]
     assert Path(second["source"]).is_file() and second["reason"]
@@ -46,9 +46,9 @@ def test_repeat_without_changes_reuses_real_subprocess(runner):
 def test_changed_input_invalidates_receipt(tmp_path, runner, name):
     run, counter = runner
     run()
-    (tmp_path / name).write_text("changed")
+    (tmp_path / name).write_text("changed", encoding="utf-8")
     result = run()
-    assert counter.read_text() == "2"
+    assert counter.read_text(encoding="utf-8") == "2"
     assert not result["reused"] and "изменились" in result["reason"]
 
 
@@ -58,7 +58,7 @@ def test_context_change_invalidates(tmp_path, context, runner, field):
     run()
     context[field] = "4" * 64
     assert not run()["reused"]
-    assert counter.read_text() == "2"
+    assert counter.read_text(encoding="utf-8") == "2"
 
 
 def test_flags_and_ci_scope_cannot_reuse_local(tmp_path, context, runner):
@@ -66,7 +66,7 @@ def test_flags_and_ci_scope_cannot_reuse_local(tmp_path, context, runner):
     run()
     assert not run(extra={"flags": ["--strict"]})["reused"]
     assert not run(scope="ci:required")["reused"]
-    assert counter.read_text() == "3"
+    assert counter.read_text(encoding="utf-8") == "3"
 
 
 @pytest.mark.parametrize("status", ["FAIL", "SKIP", "BLOCKED", "NOT_RUN"])
@@ -89,14 +89,14 @@ def test_missing_or_unverifiable_evidence_runs_again(runner, damage):
     if damage == "missing":
         path.unlink()
     elif damage == "truncated":
-        path.write_text("{")
+        path.write_text("{", encoding="utf-8")
     else:
-        value = json.loads(path.read_text())
+        value = json.loads(path.read_text(encoding="utf-8"))
         key = {"exit": "exit_code", "inputs": "inputs", "digest": "evidence_digest", "timestamp": "completed_at"}[damage]
         del value[key]
-        path.write_text(json.dumps(value))
+        path.write_text(json.dumps(value), encoding="utf-8")
     assert not run()["reused"]
-    assert counter.read_text() == "2"
+    assert counter.read_text(encoding="utf-8") == "2"
 
 
 def test_unknown_context_does_not_allow_skip(tmp_path):
@@ -112,10 +112,10 @@ def test_unknown_context_does_not_allow_skip(tmp_path):
 
 def test_input_mutating_check_cannot_cache_its_success(tmp_path, context):
     def execute():
-        (tmp_path / "src.py").write_text("mutation")
+        (tmp_path / "src.py").write_text("mutation", encoding="utf-8")
         return {"status": "PASS", "exit_code": 0}
     result = vr.run(tmp_path, "test", "test", execute, lambda: context)
-    assert (tmp_path / "src.py").read_text() == "mutation"
+    assert (tmp_path / "src.py").read_text(encoding="utf-8") == "mutation"
     assert result["inputs"] is None and not result["reuse_eligible"]
     assert result["status"] == "BLOCKED"
 
@@ -125,7 +125,7 @@ def test_receipt_does_not_store_command_output_or_secrets(tmp_path, context, mon
     result = vr.run(tmp_path, "test", "token=secret-value-do-not-persist",
                     lambda: {"status": "PASS", "exit_code": 0, "output": os.environ["FIXTURE_PASSWORD"]},
                     lambda: context)
-    assert "secret-value" not in Path(result["source"]).read_text()
+    assert "secret-value" not in Path(result["source"]).read_text(encoding="utf-8")
 
 
 def test_new_python_process_reuses_persisted_result(tmp_path, context):
@@ -173,7 +173,7 @@ def test_collector_reuses_but_respects_new_policy_denial(tmp_path, context):
 
 
 def test_ready_for_review_runs_previously_skipped_required_test(tmp_path, context):
-    (tmp_path / "README.md").write_text("docs")
+    (tmp_path / "README.md").write_text("docs", encoding="utf-8")
     profile = {"stacks": [{"language": "demo", "commands": {"test": "true"}}],
                "required_checks": {"ready_for_review": ["test"]}}
     broker, policy = Broker(), Policy()
@@ -206,14 +206,14 @@ def test_risk_classes_combine_and_unknown_dependency_is_full(tmp_path):
 
 def test_one_line_migration_is_high_risk(tmp_path):
     p = tmp_path / "migration.sql"
-    p.write_text("DROP TABLE x;")
+    p.write_text("DROP TABLE x;", encoding="utf-8")
     result = verification_tiers.select_tests([p.name], str(tmp_path))
     assert result["tier"] == "full" and "db_migrations" in result["risk_classes"]
 
 
 def test_executable_mode_change_invalidates_real_command(tmp_path, context):
     script = tmp_path / "probe.sh"
-    script.write_text("#!/bin/sh\nexit 0\n")
+    script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     script.chmod(0o755)
     calls = []
     def execute():
@@ -231,11 +231,11 @@ def test_executable_mode_change_invalidates_real_command(tmp_path, context):
 
 
 def test_risk_plan_includes_transitive_importer_domain(tmp_path):
-    (tmp_path / "shared.py").write_text("x=1\n")
+    (tmp_path / "shared.py").write_text("x=1\n", encoding="utf-8")
     (tmp_path / "ui").mkdir()
-    (tmp_path / "ui/state.py").write_text("from shared import x\n")
+    (tmp_path / "ui/state.py").write_text("from shared import x\n", encoding="utf-8")
     (tmp_path / "tests").mkdir()
-    (tmp_path / "tests/test_state.py").write_text("from ui.state import x\ndef test_x():\n assert x == 1\n")
+    (tmp_path / "tests/test_state.py").write_text("from ui.state import x\ndef test_x():\n assert x == 1\n", encoding="utf-8")
     profile = {"stacks": [{"language": "python", "commands": {"test": "pytest tests/ -q"}}]}
     result = verification_tiers.select_tests(["shared.py"], str(tmp_path), profile=profile)
     assert result["tier"] == "affected"
@@ -247,7 +247,7 @@ def test_receipt_does_not_dirty_verified_worktree(tmp_path, context):
     def git(*args):
         return subprocess.check_output(["git", "-C", str(tmp_path), *args], text=True)
     git("init", "-q")
-    (tmp_path / "src.py").write_text("x=1\n")
+    (tmp_path / "src.py").write_text("x=1\n", encoding="utf-8")
     git("add", "src.py")
     git("-c", "user.name=fixture", "-c", "user.email=f@f", "commit", "-qm", "base")
     worktree = tmp_path / ".ai/worktrees/test"
@@ -312,6 +312,6 @@ def test_receipts_preserve_clean_ordinary_checkout_and_reuse_after_resume(tmp_pa
     assert subprocess.check_output(["git", "-C", str(repo), "status", "--porcelain"], text=True) == ""
     second = vr.run(repo, "fixture", "true", execute, lambda: context)
     assert second["reused"] and len(calls) == 1
-    (repo / "source.py").write_text("changed")
+    (repo / "source.py").write_text("changed", encoding="utf-8")
     third = vr.run(repo, "fixture", "true", execute, lambda: context)
     assert not third["reused"] and len(calls) == 2

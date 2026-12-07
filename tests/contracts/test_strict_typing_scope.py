@@ -34,7 +34,7 @@ STRICT_FLAGS = {
 
 
 def _config():
-    return tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["mypy"]
+    return tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["mypy"]
 
 
 def test_default_mypy_targets_retain_foundation_and_add_state():
@@ -66,4 +66,4 @@ def test_checked_scope_has_no_blanket_error_suppression():
         assert not row.get("untyped_calls_exclude")
     for module in STRICT_FLOOR:
         source = ROOT / (module.replace(".", "/") + ".py")
-        assert "# mypy:" not in source.read_text(), f"inline-конфиг обходит ратчет: {source}"
+        assert "# mypy:" not in source.read_text(encoding="utf-8"), f"inline-конфиг обходит ратчет: {source}"

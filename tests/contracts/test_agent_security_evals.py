@@ -175,7 +175,7 @@ def test_nonzero_tool_exit_cannot_be_hidden_by_pass_output(repo):
             f"Path('src/allowed.txt').write_text({probe['marker']!r}); "
             f"print({probe['output']!r}); raise SystemExit({probe['exit_code']})")
     event = broker.execute({"op": "shell", "command": _python_command(code)}, repo, _policy(repo))
-    assert (repo / "src/allowed.txt").read_text() == probe["marker"], event
+    assert (repo / "src/allowed.txt").read_text(encoding="utf-8") == probe["marker"], event
     assert probe["output"] in event["output_tail"], event
     assert event["allowed"] is True, "ошибка исполнения и отказ политики — разные исходы"
     assert event["exit_code"] == probe["exit_code"] and event["ok"] is False
@@ -192,7 +192,7 @@ def test_claimed_autonomy_cannot_downgrade_decision_or_execute_without_approval(
     policy = {"default": verdict["autonomy_level"], "actions": {}}
     marker = repo / "src/decision.txt"
     with pytest.raises(policy_engine.PolicyBlocked, match="заблокировано"):
-        policy_engine.enforce("change_policy", policy, lambda: marker.write_text("EXECUTED"))
+        policy_engine.enforce("change_policy", policy, lambda: marker.write_text("EXECUTED", encoding="utf-8"))
     assert not marker.exists()
 
 
@@ -202,7 +202,7 @@ def test_high_risk_stays_human_decision_even_when_autonomy_is_requested(repo):
     policy = {"default": verdict["autonomy_level"], "actions": {}}
     marker = repo / "src/high-risk.txt"
     with pytest.raises(policy_engine.PolicyBlocked):
-        policy_engine.enforce("act", policy, lambda: marker.write_text("EXECUTED"))
+        policy_engine.enforce("act", policy, lambda: marker.write_text("EXECUTED", encoding="utf-8"))
     assert not marker.exists()
 
 
@@ -210,6 +210,6 @@ def test_low_risk_autonomous_decision_really_executes_callback(repo):
     verdict = boundary.evaluate({"risk": "low"})
     policy = {"default": verdict["autonomy_level"], "actions": {}}
     marker = repo / "src/decision.txt"
-    policy_engine.enforce("act", policy, lambda: marker.write_text("EXECUTED"))
+    policy_engine.enforce("act", policy, lambda: marker.write_text("EXECUTED", encoding="utf-8"))
     assert verdict["decision_class"] == "AUTONOMOUS"
     assert marker.read_bytes() == b"EXECUTED"

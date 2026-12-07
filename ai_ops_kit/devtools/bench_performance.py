@@ -564,7 +564,7 @@ def command_suite_main(args, parser):
         if (args.iterations < 1 or args.warmup < 0 or not _positive_number(args.regression_threshold)
                 or args.regression_threshold <= 1):
             raise ValueError("positive iterations, nonnegative warmup and threshold >1 required")
-        baseline = json.loads(Path(args.baseline).read_text()) if args.baseline else None
+        baseline = json.loads(Path(args.baseline).read_text(encoding="utf-8")) if args.baseline else None
         if args.baseline is not None:
             baseline_error = _validate_receipt(baseline)
             if baseline_error:

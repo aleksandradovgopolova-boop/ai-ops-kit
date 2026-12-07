@@ -41,13 +41,13 @@ def check_project(tmp_path):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(PKG / rel, target)
     (root / "tests").mkdir()
-    (root / "pytest.ini").write_text("[pytest]\nmarkers =\n    slow: slow test\n")
+    (root / "pytest.ini").write_text("[pytest]\nmarkers =\n    slow: slow test\n", encoding="utf-8")
     (root / "tests/test_selection.py").write_text(
         "from pathlib import Path\nimport pytest\n"
         "def test_fast():\n    Path('fast-ran').write_text('executed')\n"
         "@pytest.mark.slow\ndef test_slow():\n"
         "    Path('slow-ran').write_text('executed')\n"
-        "    pytest.fail('slow must not run')\n")
+        "    pytest.fail('slow must not run')\n", encoding="utf-8")
     return root
 
 
@@ -97,7 +97,7 @@ def test_pytest_runs_on_the_announced_interpreter(tmp_path, check_project):
     calls = log.read_text(encoding="utf-8") if log.is_file() else ""
     assert "-m pytest" in calls, (
         "быстрый прогон идёт не объявленным интерпретатором:\n" + calls)
-    assert (check_project / "fast-ran").read_text() == "executed"
+    assert (check_project / "fast-ran").read_text(encoding="utf-8") == "executed"
 
 
 def test_it_runs_the_fast_not_slow_set(tmp_path, check_project):
@@ -107,7 +107,7 @@ def test_it_runs_the_fast_not_slow_set(tmp_path, check_project):
     assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
     calls = log.read_text(encoding="utf-8") if log.is_file() else ""
     assert "not slow" in calls, calls
-    assert (check_project / "fast-ran").read_text() == "executed"
+    assert (check_project / "fast-ran").read_text(encoding="utf-8") == "executed"
     assert not (check_project / "slow-ran").exists()
 
 
@@ -131,7 +131,7 @@ def test_a_lint_failure_stops_before_pytest(tmp_path, check_project):
     w, pylog = _logging_python(tmp_path)
     bindir, ruff_log = _fake_ruff(tmp_path, exit_code=1)
     r = _run(check_project, w, bindir)
-    assert ruff_log.is_file() and "check" in ruff_log.read_text()
+    assert ruff_log.is_file() and "check" in ruff_log.read_text(encoding="utf-8")
     assert r.returncode != 0, "линтер упал, а быстрый прогон не остановился"
     calls = pylog.read_text(encoding="utf-8") if pylog.is_file() else ""
     assert "-m pytest" not in calls, (
@@ -149,4 +149,4 @@ def test_the_linter_is_actually_invoked(tmp_path, check_project):
     assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
     assert ruff_log.is_file() and "check" in ruff_log.read_text(encoding="utf-8"), (
         "check-fast не вызвал ruff — ворота линтера не зеркалятся")
-    assert (check_project / "fast-ran").read_text() == "executed"
+    assert (check_project / "fast-ran").read_text(encoding="utf-8") == "executed"

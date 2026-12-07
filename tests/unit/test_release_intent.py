@@ -55,10 +55,10 @@ def test_malformed_present_intent_fails_closed(intent):
 
 def test_validation_has_no_write_or_status_side_effect(tmp_path):
     target = tmp_path / "owner.txt"
-    target.write_text("не менять")
+    target.write_text("не менять", encoding="utf-8")
     data = plan({"id": "kit", "milestone": "x", "candidate_limit": 0})
     before = deepcopy(data)
     assert not plan_validate.validate(data)["errors"]
     assert data == before
-    assert target.read_text() == "не менять"
+    assert target.read_text(encoding="utf-8") == "не менять"
     assert list(tmp_path.iterdir()) == [target]

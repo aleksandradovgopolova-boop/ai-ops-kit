@@ -425,13 +425,13 @@ def test_codex_hook_own_medicine_requires_delivery_or_real_lint_replacement(tmp_
     assert check(tmp_path, None)[0] == checks.NOT_APPLIED
     runners = tmp_path / "scripts"
     runners.mkdir()
-    (runners / "check-full.sh").write_text("ruff check .\n")
+    (runners / "check-full.sh").write_text("ruff check .\n", encoding="utf-8")
     outcome, reason, replacement = check(tmp_path, None)
     assert outcome == checks.NOT_APPLICABLE and "managed" in reason
     assert "check-full.sh" in replacement
     settings = tmp_path / ".codex/hooks.json"
     settings.parent.mkdir()
-    settings.write_text('{"command":"ai-ops-kit:lint-hook"}')
+    settings.write_text('{"command":"ai-ops-kit:lint-hook"}', encoding="utf-8")
     assert check(tmp_path, None)[0] == checks.APPLIED
 
 
@@ -444,7 +444,7 @@ def test_team_session_exemption_requires_sources_and_no_recursive_install(tmp_pa
                  "ai_ops_kit/lifecycle/project_session.py"):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("source")
+        path.write_text("source", encoding="utf-8")
     outcome, reason, replacement = check(tmp_path, None)
     assert outcome == checks.NOT_APPLICABLE
     assert "managed" in reason and "источники" in replacement

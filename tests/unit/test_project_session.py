@@ -27,11 +27,11 @@ def test_hook_replay_keeps_preparation_signals_and_existing_claim(project, monke
     hook(runtime, payload)
     assert sessions.load(project, runtime, "replayed") == prepared
     claim = sessions.session_dir(project, runtime, "replayed") / (task["request_id"] + ".execution-claim")
-    claim.write_text("unknown execution outcome")
+    claim.write_text("unknown execution outcome", encoding="utf-8")
     hook(runtime, payload)
     assert sessions.load(project, runtime, "replayed") == prepared
     assert cli.main(args) == 2
-    assert claim.read_text() == "unknown execution outcome"
+    assert claim.read_text(encoding="utf-8") == "unknown execution outcome"
     assert len(list(claim.parent.glob("*.json"))) == 2
 
 
@@ -59,11 +59,11 @@ def test_new_submit_never_hides_a_claimed_unknown_outcome(project, turn):
     original = sessions.begin(project, "claude-code", "claimed", "original", "first")
     directory = sessions.session_dir(project, "claude-code", "claimed")
     claim = directory / (original["request_id"] + ".execution-claim")
-    claim.write_text("unknown outcome")
+    claim.write_text("unknown outcome", encoding="utf-8")
     with pytest.raises(ValueError, match="предыдущая попытка"):
         sessions.begin(project, "claude-code", "claimed", "new request", turn)
     assert sessions.load(project, "claude-code", "claimed") == original
-    assert claim.read_text() == "unknown outcome"
+    assert claim.read_text(encoding="utf-8") == "unknown outcome"
     assert len(list(directory.glob("*.json"))) == 2
 
 
@@ -103,7 +103,7 @@ for i in range(3000):
     time.sleep(0.02)
 '''])
 time.sleep(60)
-""")
+""", encoding="utf-8")
     sessions.git(project, "add", "ai-ops")
     sessions.git(project, "commit", "-qm", "supervisor cancellation fixture")
     original = sessions.begin(project, "claude-code", "cancelled", "Проверь документ")
@@ -115,15 +115,15 @@ time.sleep(60)
     try:
         heartbeat = project / ".ai/runtime/heartbeat"
         deadline = time.monotonic() + 5
-        while time.monotonic() < deadline and (not heartbeat.exists() or heartbeat.read_text() in ("", "0")):
+        while time.monotonic() < deadline and (not heartbeat.exists() or heartbeat.read_text(encoding="utf-8") in ("", "0")):
             time.sleep(0.02)
-        assert heartbeat.exists() and int(heartbeat.read_text()) > 0
+        assert heartbeat.exists() and int(heartbeat.read_text(encoding="utf-8")) > 0
         supervisor.terminate()
         supervisor.communicate(timeout=5)
         assert supervisor.returncode == 0
-        stopped = heartbeat.read_text()
+        stopped = heartbeat.read_text(encoding="utf-8")
         time.sleep(0.2)
-        assert heartbeat.read_text() == stopped
+        assert heartbeat.read_text(encoding="utf-8") == stopped
         saved = sessions.load(project, "claude-code", "cancelled")
         assert saved["status"] == "blocked" and "SIGTERM" in saved["blocker"]
         assert saved["request_id"] == original["request_id"]
@@ -148,7 +148,7 @@ for i in range(3000):
 Path('.ai/runtime/child-pid').write_text(str(child.pid))
 print('provider entered', flush=True)
 time.sleep(60)
-""")
+""", encoding="utf-8")
     sessions.git(project, "add", "ai-ops")
     sessions.git(project, "commit", "-qm", "silent runtime fixture")
     original = sessions.begin(project, "claude-code", "silent", "Проверь документ", "event")
@@ -158,13 +158,13 @@ time.sleep(60)
     assert time.monotonic() - started < 10
     assert task["status"] == "blocked" and "исход неизвестен" in task["blocker"]
     directory = sessions.session_dir(project, "claude-code", "silent")
-    assert (directory / "process.stdout.log").read_text() == "provider entered\n"
-    assert int((project / ".ai/runtime/child-pid").read_text()) > 0
+    assert (directory / "process.stdout.log").read_text(encoding="utf-8") == "provider entered\n"
+    assert int((project / ".ai/runtime/child-pid").read_text(encoding="utf-8")) > 0
     heartbeat = project / ".ai/runtime/child-heartbeat"
-    stopped = heartbeat.read_text()
+    stopped = heartbeat.read_text(encoding="utf-8")
     assert int(stopped) > 0  # потомок действительно работал до остановки группы
     time.sleep(0.2)
-    assert heartbeat.read_text() == stopped
+    assert heartbeat.read_text(encoding="utf-8") == stopped
     claim = directory / (original["request_id"] + ".execution-claim")
     assert claim.is_file()
     assert sessions.begin(project, "claude-code", "silent", original["prompt"], "event") == task
@@ -184,7 +184,7 @@ def test_research_preparation_resumes_same_request_without_repeating_signals(pro
     assert cli.main(args + ["--signals", '{"task_type":"research","size":"small","risk":"low"}']) == 1
     feature = "session-" + task["request_id"]
     spec_path = project / "features" / feature / "spec.yaml"
-    spec = yaml.safe_load(spec_path.read_text())
+    spec = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
     assert spec["level"] == 1  # RESEARCH, а не молчаливое понижение lowercase в QUICK
     assert spec["sections"] and all(s["status"] == "missing" for s in spec["sections"].values())
     pending = sessions.load(project, runtime, "resume-preparation")
@@ -203,7 +203,7 @@ def test_research_preparation_resumes_same_request_without_repeating_signals(pro
         dict(signals, task_type="RESEARCH"), project, feature))
     assert truth["checks"]["spec"]["ok"]  # тот самый production spec-first blocker снят
     assert cli.main(args) == 0  # имитация resume: новый вызов CLI, signals уже на диске
-    assert (project / ".ai/runtime/process-observed").read_text() == prompt
+    assert (project / ".ai/runtime/process-observed").read_text(encoding="utf-8") == prompt
     assert sessions.load(project, runtime, "resume-preparation")["request_id"] == task["request_id"]
     assert sessions.verify(project, runtime, "resume-preparation")["accepted"]
 
@@ -217,14 +217,14 @@ def test_incomplete_preparation_never_consumes_execution(project, monkeypatch, b
     if bad != "missing":
         path.parent.mkdir(parents=True)
         path.write_text("bad: [" if bad == "broken" else yaml.safe_dump({"sections": {
-            "goal": {"status": "declined" if bad == "declined-without-note" else "complete", "content": "", "note": None}}}))
+            "goal": {"status": "declined" if bad == "declined-without-note" else "complete", "content": "", "note": None}}}), encoding="utf-8")
     monkeypatch.chdir(project)
     args = ["run", "--autonomous", "--runtime", "codex", "--session", "bad-spec", "--signals",
             '{"task_type":"research","size":"small","risk":"low"}']
     assert cli.main(args) == 1
     assert path.is_file()
     if bad == "broken":
-        assert path.read_text() == "bad: ["  # не перетирать чужой повреждённый документ
+        assert path.read_text(encoding="utf-8") == "bad: ["  # не перетирать чужой повреждённый документ
     assert sessions.load(project, "codex", "bad-spec")["status"] == "pending"
     assert not sessions.verify(project, "codex", "bad-spec")["accepted"]
     assert not (project / ".ai/runtime/process-observed").exists()
@@ -245,17 +245,17 @@ def test_cli_incomplete_intake_can_be_corrected_without_consuming_attempt(projec
     assert cli.main(args + ['{"task_type":"research","risk":"medium","size":"large"}']) == 1
     complete_prepared_spec(project, task)
     assert cli.main(args[:-1]) == 0
-    assert (project / ".ai/runtime/process-observed").read_text() == task["prompt"]
+    assert (project / ".ai/runtime/process-observed").read_text(encoding="utf-8") == task["prompt"]
     assert sessions.load(project, "codex", "recover")["request_id"] == task["request_id"]
     assert sessions.verify(project, "codex", "recover")["accepted"]
 
 
 def complete_prepared_spec(root, task):
     path = root / "features" / ("session-" + task["request_id"]) / "spec.yaml"
-    doc = yaml.safe_load(path.read_text())
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     for section in doc["sections"].values():
         section.update(status="complete", content="Только контроль существующего исследования по коду, без изменения продукта.")
-    path.write_text(yaml.safe_dump(doc, allow_unicode=True))
+    path.write_text(yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
 
 
 @pytest.mark.parametrize("case", ["empty-content", "numeric-content", "foreign-spec", "needs-human",
@@ -270,7 +270,7 @@ def test_prepared_session_cannot_bypass_guards(project, monkeypatch, case):
     complete_prepared_spec(project, task)
     feature = project / "features" / ("session-" + task["request_id"])
     spec_path = feature / "spec.yaml"
-    spec = yaml.safe_load(spec_path.read_text())
+    spec = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
     if case == "empty-content":
         for section in spec["sections"].values():
             section["content"] = ""
@@ -280,19 +280,19 @@ def test_prepared_session_cannot_bypass_guards(project, monkeypatch, case):
         spec["workitem_id"] = "another-task"
     elif case == "needs-human":
         spec["sections"]["goal"]["status"] = "needs_human"
-    spec_path.write_text(yaml.safe_dump(spec))
+    spec_path.write_text(yaml.safe_dump(spec), encoding="utf-8")
     expected = 1
     if case == "foreign-report":
-        (feature / "run-report.json").write_text('{"ready_for_pr":true}')
+        (feature / "run-report.json").write_text('{"ready_for_pr":true}', encoding="utf-8")
         assert (feature / "run-report.json").is_file()
         expected = 2
     elif case == "claim":
         claim = sessions.session_dir(project, "codex", "guards") / (task["request_id"] + ".execution-claim")
-        claim.write_text("already started")
+        claim.write_text("already started", encoding="utf-8")
         assert claim.is_file()
         expected = 2
     elif case == "source-drift":
-        (project / "unexpected-result.md").write_text("real source change")
+        (project / "unexpected-result.md").write_text("real source change", encoding="utf-8")
         assert sessions.binding(project, "session-" + task["request_id"]) != task["binding"]
         expected = 2
     elif case in ("symlink", "local-symlink"):
@@ -318,7 +318,7 @@ def test_foreign_partial_spec_is_rejected_before_any_rewrite(project, monkeypatc
     foreign = {"kind": "spec", "workitem_id": "some-other-task", "level": 0,
                "signals": {"task_type": "QUICK"},
                "sections": {"goal": {"status": "complete", "content": "Чужое описание, не менять"}}}
-    path.write_text(yaml.safe_dump(foreign, allow_unicode=True))
+    path.write_text(yaml.safe_dump(foreign, allow_unicode=True), encoding="utf-8")
     before = path.read_bytes()
     monkeypatch.chdir(project)
     assert cli.main(["run", "--autonomous", "--runtime", "codex", "--session", "foreign-partial", "--signals",
@@ -336,7 +336,7 @@ def test_quick_task_without_spec_keeps_existing_light_path(project, monkeypatch)
     monkeypatch.chdir(project)
     assert cli.main(["run", "--autonomous", "--runtime", "codex", "--session", "quick", "--signals",
                      '{"task_type":"QUICK","size":"small","risk":"low"}']) == 0
-    assert (project / ".ai/runtime/process-observed").read_text() == task["prompt"]
+    assert (project / ".ai/runtime/process-observed").read_text(encoding="utf-8") == task["prompt"]
     assert not (project / "features" / ("session-" + task["request_id"]) / "spec.yaml").exists()
 
 
@@ -353,12 +353,12 @@ Path('.ai/runtime/process-observed').write_text('real preflight process ran')
     overall_status='blocked-preflight',error='spec-first: explicit missing prerequisite')))
 sys.exit(1)
 '''
-    (project / "ai-ops").write_text(script)
+    (project / "ai-ops").write_text(script, encoding="utf-8")
     sessions.git(project, "add", "ai-ops")
     sessions.git(project, "commit", "-qm", "blocked report producer")
     sessions.begin(project, "codex", "preflight-error", "research")
     result = sessions.execute(project, "codex", "preflight-error", {"task_type": "research"})
-    assert (project / ".ai/runtime/process-observed").read_text() == "real preflight process ran"
+    assert (project / ".ai/runtime/process-observed").read_text(encoding="utf-8") == "real preflight process ran"
     assert result["status"] == "blocked"
     assert "spec-first: explicit missing prerequisite" in result["blocker"]
     with pytest.raises(ValueError, match="запуск уже учтён"):
@@ -401,7 +401,7 @@ def test_parallel_resumes_cannot_mutate_preparation_or_execute_twice(project, mo
         for child in children:
             child.communicate(timeout=30)
         assert cli.main(args) == 0
-        calls = (project / ".ai/runtime/process-calls.jsonl").read_text().splitlines()
+        calls = (project / ".ai/runtime/process-calls.jsonl").read_text(encoding="utf-8").splitlines()
         assert len(calls) == 1
         assert sessions.verify(project, "codex", "concurrent-resume")["accepted"]
     finally:
@@ -438,7 +438,7 @@ def test_new_prompt_during_preparation_cannot_execute_with_old_signals(project, 
 def test_missing_run_report_preserves_actual_process_diagnostic(project, padding):
     (project / "ai-ops").write_text("#!/bin/sh\nmkdir -p .ai/runtime\n"
                                     "touch .ai/runtime/process-observed\n"
-                                    f"echo '{padding}runtime unavailable: explicit failure' >&2\nexit 2\n")
+                                    f"echo '{padding}runtime unavailable: explicit failure' >&2\nexit 2\n", encoding="utf-8")
     sessions.git(project, "add", "ai-ops")
     sessions.git(project, "commit", "-qm", "failing process fixture")
     sessions.begin(project, "codex", "diagnostic", "research")
@@ -465,19 +465,19 @@ def project(tmp_path, monkeypatch):
                  ("config", "user.email", "fixture@example.test")):
         subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
     (root / ".ai-ops.yaml").write_text(yaml.safe_dump({"parent": {"installed_version": "4.11.4"},
-                                                     "standard": {"team_session": "required"}}))
+                                                     "standard": {"team_session": "required"}}), encoding="utf-8")
     policy = root / ".ai/managed" / sessions.POLICY
     policy.parent.mkdir(parents=True)
-    policy.write_text("fixture policy")
-    (root / ".ai/managed/VERSION").write_text("4.11.4")
-    (root / "ai-ops").write_text("#!/bin/sh\nexit 2\n")
+    policy.write_text("fixture policy", encoding="utf-8")
+    (root / ".ai/managed/VERSION").write_text("4.11.4", encoding="utf-8")
+    (root / "ai-ops").write_text("#!/bin/sh\nexit 2\n", encoding="utf-8")
     (root / "ai-ops").chmod(0o755)
     for name in ("AGENTS.md", "CLAUDE.md"):
-        (root / name).write_text(sessions.instruction_block())
+        (root / name).write_text(sessions.instruction_block(), encoding="utf-8")
     for runtime, relative in sessions.RUNTIMES.items():
         p = root / relative
         p.parent.mkdir(parents=True)
-        p.write_text(json.dumps({"hooks": {e: [sessions.hook_group(runtime)] for e in sessions.EVENTS}}))
+        p.write_text(json.dumps({"hooks": {e: [sessions.hook_group(runtime)] for e in sessions.EVENTS}}), encoding="utf-8")
     subprocess.run(["git", "-C", str(root), "add", "."], check=True)
     subprocess.run(["git", "-C", str(root), "commit", "-qm", "fixture"], check=True)
     return root
@@ -512,7 +512,7 @@ with Path('.ai/runtime/process-calls.jsonl').open('a') as calls:
     calls.write(json.dumps(dict(feature=fid,runtime=runtime,provider=provider,command=args))+'\\n')
 sys.exit({1 if mode == 'error' else 0})
 '''
-    (root / "ai-ops").write_text(source)
+    (root / "ai-ops").write_text(source, encoding="utf-8")
     sessions.git(root, "add", "-A")
     sessions.git(root, "commit", "-qm", "controlled producer")
 
@@ -531,7 +531,7 @@ def test_process_and_artifacts_are_created_before_acceptance(project):
     fixture_producer(project)
     sessions.begin(project, "codex", "a", "исследуй архитектуру")
     task = sessions.execute(project, "codex", "a", {"task_type": "research"})
-    assert (project / ".ai/runtime/process-observed").read_text() == "исследуй архитектуру"
+    assert (project / ".ai/runtime/process-observed").read_text(encoding="utf-8") == "исследуй архитектуру"
     assert (project / f"features/session-{task['request_id']}/run-report.json").is_file()
     assert task["status"] == "accepted"
     assert sessions.verify(project, "codex", "a")["accepted"]
@@ -571,11 +571,11 @@ def test_native_not_ready_preserves_light_request_and_signals_before_claim(proje
     assert result['blocker'] is None and result['next_step'] is None
     # #1434: Codex снова готов — повод снят, в очереди inbox его больше нет.
     assert not [r for r in attention_bus.collect(project) if r['work_id']==task['request_id']]
-    observed=json.loads((project/'.ai/runtime/process-calls.jsonl').read_text().splitlines()[0])
+    observed=json.loads((project/'.ai/runtime/process-calls.jsonl').read_text(encoding="utf-8").splitlines()[0])
     command=observed['command']
     assert observed['provider']==codex_native.NAME
     assert command[command.index('--provider')+1]==codex_native.NAME
-    assert (project/'.ai/runtime/process-observed').read_text()=='Проверь готовый материал'
+    assert (project/'.ai/runtime/process-observed').read_text(encoding="utf-8")=='Проверь готовый материал'
 
 
 def test_native_report_cannot_silently_claim_another_provider(project):
@@ -616,7 +616,7 @@ def test_pinned_detached_checkout_binds_and_rejects_a_different_head(project, ru
     context = hook(runtime, {"cwd": str(project), "session_id": "pinned", "hook_event_name": "SessionStart"})
     assert "Сохранённая задача" in context["hookSpecificOutput"]["additionalContext"]
     result = sessions.execute(project, runtime, "pinned", {"task_type": "research"})
-    assert (project / ".ai/runtime/process-observed").read_text() == task["prompt"]
+    assert (project / ".ai/runtime/process-observed").read_text(encoding="utf-8") == task["prompt"]
     assert result["status"] == "accepted"
     assert sessions.verify(project, runtime, "pinned")["accepted"]
     sessions.git(project, "commit", "--allow-empty", "-qm", "different detached head")
@@ -639,7 +639,7 @@ def test_old_report_cannot_replace_observed_execution(project):
     task = sessions.begin(project, "codex", "a", "task")
     old = project / f"features/session-{task['request_id']}/run-report.json"
     old.parent.mkdir(parents=True)
-    old.write_text('{"ready_for_pr": true}')
+    old.write_text('{"ready_for_pr": true}', encoding="utf-8")
     assert old.is_file()
     with pytest.raises(ValueError, match="до запуска"):
         sessions.execute(project, "codex", "a", {})
@@ -657,7 +657,7 @@ def test_changed_checkout_does_not_reuse_binding(project, change):
     else:
         p = project / {"policy": ".ai/managed/" + sessions.POLICY,
                        "config": ".ai-ops.yaml", "integration": ".codex/hooks.json"}[change]
-        p.write_text(p.read_text() + ("\n# change" if change == "config" else "changed"))
+        p.write_text(p.read_text(encoding="utf-8") + ("\n# change" if change == "config" else "changed"), encoding="utf-8")
     with pytest.raises(ValueError):
         sessions.verify(project, "codex", "a")
 
@@ -688,21 +688,21 @@ def test_artifact_mutation_invalidates_prior_acceptance(project):
     task = sessions.execute(project, "codex", "a", {})
     assert task["status"] == "accepted"
     report = project / f"features/session-{task['request_id']}/run-report.json"
-    report.write_text(report.read_text() + " ")
+    report.write_text(report.read_text(encoding="utf-8") + " ", encoding="utf-8")
     with pytest.raises(ValueError, match="артефакт изменён"):
         sessions.verify(project, "codex", "a")
 
 
 def test_symlink_outside_project_is_rejected(project, tmp_path):
     outside = tmp_path / "outside"
-    outside.write_text("outside")
+    outside.write_text("outside", encoding="utf-8")
     policy = project / ".ai/managed" / sessions.POLICY
     policy.unlink()
     policy.symlink_to(outside)
     task = sessions.begin(project, "codex", "a", "task")
     assert task["status"] == "blocked"
     assert "выходит за проект" in task["blocker"]
-    assert outside.read_text() == "outside"
+    assert outside.read_text(encoding="utf-8") == "outside"
 
 
 def test_resume_keeps_original_task_and_stop_detects_skip(project):
@@ -722,11 +722,11 @@ def test_stop_refuses_without_creating_a_model_continuation(project, runtime, ca
     from ai_ops_kit.cli import project_session as cli
     task = sessions.begin(project, runtime, "bounded-stop", "original research")
     if case == "binding-drift":
-        (project / "unrelated.txt").write_text("new source")
+        (project / "unrelated.txt").write_text("new source", encoding="utf-8")
     elif case == "missing-task":
         (sessions.session_dir(project, runtime, "bounded-stop") / f"{task['request_id']}.json").unlink()
     elif case == "malformed-config":
-        (project / ".ai-ops.yaml").write_text("standard: [broken")
+        (project / ".ai-ops.yaml").write_text("standard: [broken", encoding="utf-8")
     import io
     payload = {"cwd": str(project), "session_id": "bounded-stop", "hook_event_name": "Stop"}
     for active in [False, True, False]:
@@ -755,19 +755,19 @@ def test_invalid_hook_payload_cannot_request_a_paid_continuation(raw, monkeypatc
 
 def test_disabled_hooks_are_diagnosed(project):
     path = project / ".claude/settings.json"
-    doc = json.loads(path.read_text())
+    doc = json.loads(path.read_text(encoding="utf-8"))
     doc["disableAllHooks"] = True
-    path.write_text(json.dumps(doc))
+    path.write_text(json.dumps(doc), encoding="utf-8")
     assert any("отключены" in p for p in sessions.configuration_problems(project))
 
 
 def test_source_changed_without_commit_invalidates_acceptance(project):
-    (project / "product.py").write_text("original")
+    (project / "product.py").write_text("original", encoding="utf-8")
     fixture_producer(project)
     sessions.begin(project, "codex", "a", "task")
     assert sessions.execute(project, "codex", "a", {})["status"] == "accepted"
-    (project / "product.py").write_text("different")
-    assert (project / "product.py").read_text() == "different"
+    (project / "product.py").write_text("different", encoding="utf-8")
+    assert (project / "product.py").read_text(encoding="utf-8") == "different"
     with pytest.raises(ValueError, match="изменились"):
         sessions.verify(project, "codex", "a")
 
@@ -787,23 +787,23 @@ def test_dirty_result_is_rejected_before_receipt(project):
     # Имитация конкурентной правки до завершения наблюдаемого процесса.
     # binding ещё совпадает на входе, правку делает сам отдельный процесс.
     script = project / "ai-ops"
-    source = script.read_text().replace("sys.exit(0)", "Path('unchecked.txt').write_text('unchecked')\nsys.exit(0)")
-    script.write_text(source)
+    source = script.read_text(encoding="utf-8").replace("sys.exit(0)", "Path('unchecked.txt').write_text('unchecked')\nsys.exit(0)")
+    script.write_text(source, encoding="utf-8")
     sessions.git(project, "add", "ai-ops")
     sessions.git(project, "commit", "-qm", "controlled concurrent mutation")
     sessions.begin(project, "codex", "a", "task")
     result = sessions.execute(project, "codex", "a", {})
-    assert (project / "unchecked.txt").read_text() == "unchecked"
+    assert (project / "unchecked.txt").read_text(encoding="utf-8") == "unchecked"
     assert result["status"] == "blocked"
     assert "рабочая копия изменена" in result["blocker"]
 
 
 def test_source_digest_preserves_filename_whitespace(project):
     path = project / " source with spaces.txt "
-    path.write_text("before")
+    path.write_text("before", encoding="utf-8")
     before = sessions.source_digest(project)
-    path.write_text("after")
-    assert path.read_text() == "after"
+    path.write_text("after", encoding="utf-8")
+    assert path.read_text(encoding="utf-8") == "after"
     assert sessions.source_digest(project) != before
 
 

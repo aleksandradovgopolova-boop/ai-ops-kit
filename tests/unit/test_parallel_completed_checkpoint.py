@@ -51,7 +51,7 @@ def _orphan(root, *, partial=True):
         pytest.fail(f'own controlled child timed out: {stdout[-500:]} {stderr[-500:]}')
     assert child.returncode == 9, (stdout, stderr)
     claim = aw.load(aw.shared_registry_path(root))['active'][0]
-    report = json.loads((root / 'features/work/parallel-report.json').read_text())
+    report = json.loads((root / 'features/work/parallel-report.json').read_text(encoding="utf-8"))
     assert claim['status'] == 'in-progress' and claim['owner_pid'] == child.pid
     assert aw._pid_is_dead(child.pid), 'actual own child has exited and been reaped'
     assert report['automatic_attempt']['id'] == claim['auto_admission']['attempt_id']
@@ -61,7 +61,7 @@ def _orphan(root, *, partial=True):
 
 
 def _retry(root, monkeypatch, starts):
-    signals = yaml.safe_load((root / 'features/work/run-settings.yaml').read_text())['signals']
+    signals = yaml.safe_load((root / 'features/work/run-settings.yaml').read_text(encoding="utf-8"))['signals']
     auto = cmd._automatic_roots(root, 'work', signals, None, session_identity=SESSION)
     signals['_auto_package_signals'] = auto.pop('package_signals')
     _aggregate(monkeypatch)
@@ -123,9 +123,9 @@ def test_active_orphan_without_complete_own_dead_process_proof_never_retries(tmp
     elif damage == 'foreign-session':entry['owner_session'] = 'session:someone-else'
     elif damage == 'generation':entry['auto_admission']['attempt_id'] = 'newer-generation'
     elif damage == 'report-missing':report.unlink()
-    elif damage == 'report-corrupt':report.write_text('{broken')
+    elif damage == 'report-corrupt':report.write_text('{broken', encoding="utf-8")
     else:
-        original['package_results']['bb']['status'] = 'error';report.write_text(json.dumps(original))
+        original['package_results']['bb']['status'] = 'error';report.write_text(json.dumps(original), encoding="utf-8")
     aw.save(registry, data)
     before = registry.read_bytes()
     budget_path = registry.parent / 'budgets'

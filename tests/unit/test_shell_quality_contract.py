@@ -28,7 +28,7 @@ def project(tmp_path):
     git(repo, "config", "user.email", "fixture@example.invalid")
     git(repo, "config", "user.name", "Fixture")
     git(repo, "config", "core.autocrlf", "false")
-    (repo / "old.sh").write_text("#!/bin/sh\nprintf '%s\\n' old\n")
+    (repo / "old.sh").write_text("#!/bin/sh\nprintf '%s\\n' old\n", encoding="utf-8")
     git(repo, "add", "old.sh")
     git(repo, "commit", "-qm", "test: fixture")
     return repo
@@ -56,7 +56,7 @@ raise SystemExit(int(os.environ.get("RC_" + name, "0")))
 '''
     for name in ("shellcheck", "shfmt"):
         path = bindir / name
-        path.write_text(program)
+        path.write_text(program, encoding="utf-8")
         path.chmod(0o755)
     for name in ("git", "mktemp", "rm", "grep"):
         (bindir / name).symlink_to(shutil.which(name))
@@ -71,20 +71,20 @@ def run(repo, cli, *args):
 
 
 def calls(cli):
-    return [json.loads(line) for line in cli[1].read_text().splitlines()] if cli[1].exists() else []
+    return [json.loads(line) for line in cli[1].read_text(encoding="utf-8").splitlines()] if cli[1].exists() else []
 
 
 def tracked(repo, name, content):
     path = repo / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content)
+    path.write_text(content, encoding="utf-8")
     git(repo, "add", "--", name)
     return path
 
 
 def test_all_tracked_scripts_including_hidden_and_spaces_are_checked(project, cli):
     tracked(project, ".hidden/a script.sh", "#!/usr/bin/env bash\nprintf ok\n")
-    (project / "untracked.sh").write_text("#!/bin/sh\nexit 99\n")
+    (project / "untracked.sh").write_text("#!/bin/sh\nexit 99\n", encoding="utf-8")
     result = run(project, cli)
     assert result.returncode == 0, result.stderr
     invoked = calls(cli)
@@ -108,7 +108,7 @@ def test_inventory_needs_no_tools_and_declares_dialects(project, cli):
 @pytest.mark.parametrize("tool", ["shellcheck", "shfmt"])
 def test_actual_violation_is_nonzero_and_both_tools_still_run(project, cli, tool):
     path = tracked(project, "broken.sh", f"#!/bin/sh\n# BAD_{tool.upper()}\ntrue\n")
-    assert f"BAD_{tool.upper()}" in path.read_text()  # side-effect перед реакцией
+    assert f"BAD_{tool.upper()}" in path.read_text(encoding="utf-8")  # side-effect перед реакцией
     before = path.read_bytes()
     result = run(project, cli)
     assert result.returncode == 1
@@ -120,7 +120,7 @@ def test_actual_violation_is_nonzero_and_both_tools_still_run(project, cli, tool
 def test_sources_are_neither_executed_nor_rewritten(project, cli):
     marker = project / "executed"
     path = tracked(project, "danger.sh", f"#!/bin/sh\ntouch '{marker}'\n")
-    assert path.exists() and "touch" in path.read_text()
+    assert path.exists() and "touch" in path.read_text(encoding="utf-8")
     before = {p: p.read_bytes() for p in project.glob("*.sh")}
     result = run(project, cli)
     assert result.returncode == 0
@@ -130,7 +130,7 @@ def test_sources_are_neither_executed_nor_rewritten(project, cli):
 
 
 def test_changed_view_does_not_hide_new_violation_behind_legacy(project, cli):
-    (project / "old.sh").write_text("#!/bin/sh\n# BAD_SHELLCHECK\ntrue\n")
+    (project / "old.sh").write_text("#!/bin/sh\n# BAD_SHELLCHECK\ntrue\n", encoding="utf-8")
     git(project, "add", "old.sh")
     git(project, "commit", "-qm", "test: legacy debt")
     base = git(project, "rev-parse", "HEAD")
@@ -144,7 +144,7 @@ def test_changed_view_does_not_hide_new_violation_behind_legacy(project, cli):
 def test_changed_view_includes_unstaged_changes_and_renames(project, cli):
     base = git(project, "rev-parse", "HEAD")
     git(project, "mv", "old.sh", "renamed.sh")
-    (project / "renamed.sh").write_text("#!/bin/sh\n# BAD_SHELLCHECK\ntrue\n")
+    (project / "renamed.sh").write_text("#!/bin/sh\n# BAD_SHELLCHECK\ntrue\n", encoding="utf-8")
     result = run(project, cli, "--changed", base)
     assert result.returncode == 1
     assert {args[-1] for _, args in calls(cli)} == {"./renamed.sh"}
@@ -195,7 +195,7 @@ def test_tool_failure_is_incomplete_even_when_other_tool_reports_debt(project, c
 def test_git_inventory_failure_is_not_empty_success(project, cli):
     git_stub = cli[0] / "git"
     git_stub.unlink()
-    git_stub.write_text("#!/bin/sh\nexit 9\n")
+    git_stub.write_text("#!/bin/sh\nexit 9\n", encoding="utf-8")
     git_stub.chmod(0o755)
     result = run(project, cli)
     assert result.returncode == 2 and not calls(cli)
@@ -221,7 +221,7 @@ def test_posix_uses_posix_parser_and_bash_uses_bash_parser(project, cli):
 
 
 def test_workflow_keeps_full_debt_separate_and_advisory():
-    workflow = yaml.safe_load((ROOT / ".github/workflows/shell-quality.yml").read_text())
+    workflow = yaml.safe_load((ROOT / ".github/workflows/shell-quality.yml").read_text(encoding="utf-8"))
     job = workflow["jobs"]["shell-quality"]
     assert job["continue-on-error"] is True
     steps = job["steps"]
@@ -245,6 +245,6 @@ def test_extensionless_root_entrypoint_is_in_all_and_changed_inventory(project, 
 
 
 def test_shell_workflow_also_triggers_for_extensionless_entrypoint():
-    workflow = yaml.load((ROOT / ".github/workflows/shell-quality.yml").read_text(), Loader=yaml.BaseLoader)
+    workflow = yaml.load((ROOT / ".github/workflows/shell-quality.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     for event in ("pull_request", "push"):
         assert "ai-ops" in workflow["on"][event]["paths"]

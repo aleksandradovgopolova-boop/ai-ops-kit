@@ -89,7 +89,7 @@ def test_automatic_busy_is_known_not_started_then_partial_retry_calls_models_onc
     for result in first['package_results'].values():
         assert result['status'] == 'fail' and result['sha'] is None
         assert result['package_capacity']['status'] == 'not-started'
-    receipt = json.loads(Path(first['package_artifacts']['receipt']).read_text())
+    receipt = json.loads(Path(first['package_artifacts']['receipt']).read_text(encoding="utf-8"))
     assert all(p['package_capacity']['status'] == 'not-started' for p in receipt['packages'])
     retried = dsp.run_parallel_live('write work', signals, tmp_path, feature='work', provider='mock',
         run_fn=provider, **dict(auto, budget=Budget.from_dict(auto['budget'].limits())))
@@ -105,7 +105,7 @@ def test_resource_admission_failure_never_enters_callback_or_changes_other_owner
     target = tmp_path / 'untouched';target.mkdir()
     if damage == 'directory-symlink':directory.symlink_to(target, target_is_directory=True)
     elif damage == 'lock-symlink':
-        directory.mkdir();(target / 'lock').write_text('do not modify')
+        directory.mkdir();(target / 'lock').write_text('do not modify', encoding="utf-8")
         (directory / 'callback-0.lock').symlink_to(target / 'lock')
     elif damage == 'lock-open-error':
         original = os.open
@@ -117,14 +117,14 @@ def test_resource_admission_failure_never_enters_callback_or_changes_other_owner
         assert aw.register(aw.shared_registry_path(tmp_path), 'work', 'ai-ops/work', ['aa.txt', 'bb.txt'], 'rescue',
             child_root=tmp_path, takeover=True, takeover_reason='explicit test recovery') == 0
     else:
-        path = tmp_path / 'features/aa/run-settings.yaml';path.write_text(path.read_text() + '\n# drift\n')
+        path = tmp_path / 'features/aa/run-settings.yaml';path.write_text(path.read_text(encoding="utf-8") + '\n# drift\n', encoding="utf-8")
     before = aw.shared_registry_path(tmp_path).read_bytes()
     called = []
     error = aw.ActiveWorkCorrupt if damage in ('owner', 'input') else claims.PackageCapacityUnavailable
     with pytest.raises(error):
         with claims.automatic_package_slot(tmp_path, 'work', admission):called.append('provider')
     assert called == [] and aw.shared_registry_path(tmp_path).read_bytes() == before
-    if (target / 'lock').exists():assert (target / 'lock').read_text() == 'do not modify'
+    if (target / 'lock').exists():assert (target / 'lock').read_text(encoding="utf-8") == 'do not modify'
 
 
 def test_callback_exception_releases_only_own_slot(tmp_path):

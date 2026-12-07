@@ -209,10 +209,10 @@ def _tiny_scope_script(tmp_path):
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(PKG / relative, target)
-    (root / "scripts/warn-path-belt.sh").write_text("#!/bin/sh\nexit 0\n")
+    (root / "scripts/warn-path-belt.sh").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     (root / "scripts/warn-path-belt.sh").chmod(0o755)
-    (root / "pyproject.toml").write_text('[project]\nname="fixture"\nversion="0.0.0"\nrequires-python=">=3.12"\n')
-    (root / "pytest.ini").write_text('[pytest]\naddopts=-m "not release_gate"\nmarkers=\n slow: slow\n nightly: nightly\n release_gate: release\n')
+    (root / "pyproject.toml").write_text('[project]\nname="fixture"\nversion="0.0.0"\nrequires-python=">=3.12"\n', encoding="utf-8")
+    (root / "pytest.ini").write_text('[pytest]\naddopts=-m "not release_gate"\nmarkers=\n slow: slow\n nightly: nightly\n release_gate: release\n', encoding="utf-8")
     (root / "tests").mkdir()
     (root / "tests/test_fixture.py").write_text('''import os
 from pathlib import Path
@@ -230,13 +230,13 @@ def test_nightly(): record("nightly")
 @pytest.mark.slow
 @pytest.mark.release_gate
 def test_release(): record("release")
-''')
+''', encoding="utf-8")
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "ruff").write_text("#!/bin/sh\nexit 0\n")
+    (bindir / "ruff").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     (bindir / "ruff").chmod(0o755)
     wrapper = bindir / "logged-python"
-    wrapper.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$PYTHON_CALLS"\nexec ' + shlex.quote(sys.executable) + ' "$@"\n')
+    wrapper.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$PYTHON_CALLS"\nexec ' + shlex.quote(sys.executable) + ' "$@"\n', encoding="utf-8")
     wrapper.chmod(0o755)
     env = {**os.environ, "PATH": str(bindir) + os.pathsep + os.environ["PATH"],
            "PYTHON": str(wrapper), "PYTEST_XDIST_AUTO_NUM_WORKERS": "1",
@@ -260,7 +260,7 @@ def _run_tiny_scope(root, env, *args):
 
 def _scope_ids(env):
     path = Path(env["SCOPE_LOG"])
-    return sorted(path.read_text().splitlines()) if path.exists() else []
+    return sorted(path.read_text(encoding="utf-8").splitlines()) if path.exists() else []
 
 
 @pytest.mark.parametrize("args,ids,scope", [
@@ -272,7 +272,7 @@ def test_real_script_dispatches_exact_named_scope(tmp_path, args, ids, scope):
     result = _run_tiny_scope(root, env, *args)
     assert _scope_ids(env) == ids, result.stdout + result.stderr
     assert result.returncode == 0 and f"ЗЕЛЁНЫЙ ОХВАТ: {scope}" in result.stdout
-    assert "-m pytest" in Path(env["PYTHON_CALLS"]).read_text()
+    assert "-m pytest" in Path(env["PYTHON_CALLS"]).read_text(encoding="utf-8")
 
 
 def test_pr_profile_executes_and_refuses_red_ordinary_slow_test(tmp_path):
@@ -328,7 +328,7 @@ def test_pr_scope_is_declared_and_cannot_replace_exact_release_gate(claims):
     assert "pr-current-python" in vrc.REQUIRED_SCOPES
     scoped = claims["evidence_scopes"]["pr-current-python"]
     assert "nightly" in scoped["does_not_cover"] and "release" in scoped["does_not_cover"]
-    release = yaml.safe_load((PKG / ".github/workflows/release.yml").read_text())
+    release = yaml.safe_load((PKG / ".github/workflows/release.yml").read_text(encoding="utf-8"))
     job = release["jobs"]["release"]
     steps = job["steps"]
     mutation = next(i for i, step in enumerate(steps) if "test_mutation_probe.py" in step.get("run", ""))
@@ -344,7 +344,7 @@ def test_pr_scope_is_declared_and_cannot_replace_exact_release_gate(claims):
 @pytest.mark.parametrize("mutation_exit", [0, 7])
 def test_actual_release_commands_never_tag_after_mutation_failure(tmp_path, mutation_exit):
     """Реальные run-блоки workflow; внешние tools заменены записью действий, сеть не нужна."""
-    steps = yaml.safe_load((PKG / ".github/workflows/release.yml").read_text())["jobs"]["release"]["steps"]
+    steps = yaml.safe_load((PKG / ".github/workflows/release.yml").read_text(encoding="utf-8"))["jobs"]["release"]["steps"]
     first = next(i for i, step in enumerate(steps) if "test_mutation_probe.py" in step.get("run", ""))
     last = next(i for i, step in enumerate(steps) if "gh release create" in step.get("run", ""))
     bindir = tmp_path / "bin"
@@ -359,9 +359,9 @@ name="mutation" if any("test_mutation_probe.py" in v for v in a) else "release_g
 with Path(os.environ["EVENTS"]).open("a") as stream: stream.write(name+"\\n")
 if name=="mutation": raise SystemExit(int(os.environ["MUTATION_EXIT"]))
 if name=="notes": print("fixture owner notes")
-''')
+''', encoding="utf-8")
     fake_python.chmod(0o755)
-    (bindir / "pip").write_text("#!/bin/sh\nexit 0\n")
+    (bindir / "pip").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     (bindir / "pip").chmod(0o755)
     fake_gh = bindir / "gh"
     fake_gh.write_text(f'''#!{sys.executable}
@@ -370,7 +370,7 @@ from pathlib import Path
 assert sys.argv[1:3]==["release","create"]
 assert sys.argv[sys.argv.index("--target")+1]==os.environ["HEAD_SHA"]
 with Path(os.environ["EVENTS"]).open("a") as stream: stream.write("tag\\n")
-''')
+''', encoding="utf-8")
     fake_gh.chmod(0o755)
     # Окно «готов» на пульте (#1446) ничего не решает и ходит в сеть — вне этой проверки гейтов.
     commands = "\n".join(step.get("run", "") for step in steps[first:last+1] if step.get("id") != "ready_window")
@@ -381,13 +381,13 @@ with Path(os.environ["EVENTS"]).open("a") as stream: stream.write("tag\\n")
            "GITHUB_REPOSITORY": "fixture/repo"}
     result = subprocess.run(["bash", "-euo", "pipefail", "-c", commands], cwd=tmp_path,
                             env=env, capture_output=True, text=True, timeout=20)
-    actual = events.read_text().splitlines()
+    actual = events.read_text(encoding="utf-8").splitlines()
     assert actual[0] == "mutation", result.stdout + result.stderr
     if mutation_exit:
         assert actual == ["mutation"] and result.returncode == mutation_exit
     else:
         assert actual == ["mutation", "release_gate", "release_gate", "notes", "tag"]
-        assert result.returncode == 0 and (tmp_path / "notes.md").read_text().strip()
+        assert result.returncode == 0 and (tmp_path / "notes.md").read_text(encoding="utf-8").strip()
 
 
 @pytest.mark.parametrize("args", [("-x",), ("--maxfail", "1"), ("--maxfail=1",)])

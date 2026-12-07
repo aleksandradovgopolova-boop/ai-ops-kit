@@ -45,7 +45,7 @@ def _next(root, admission, *, inputs=None):
 
 def test_new_runtime_uses_goal_anchor_and_partial_retry_preserves_counter(tmp_path, monkeypatch):
     signals, auto, original, path = _runtime(tmp_path, monkeypatch, partial=True)
-    record = json.loads(path.read_text());binding = record['binding']
+    record = json.loads(path.read_text(encoding="utf-8"));binding = record['binding']
     assert binding['kind'] == 'GoalBudgetBinding' and record['model_calls'] == 2
     expected = {'.ai-ops.yaml', *[f'features/work/{n}.yaml' for n in ('workitem', 'run-plan', 'run-settings')]}
     assert set(binding['inputs']) == expected and 'work-graph.yaml' not in binding['inputs']
@@ -55,7 +55,7 @@ def test_new_runtime_uses_goal_anchor_and_partial_retry_preserves_counter(tmp_pa
     result = dsp.run_parallel_live('write work', signals, tmp_path, feature='work', provider='mock',
         run_fn=callback, **dict(auto, budget=Budget.from_dict(auto['budget'].limits())))
     assert result['proceed'] and calls == ['bb'] and result['budget']['model_calls'] == 3
-    assert json.loads(path.read_text())['binding'] == binding
+    assert json.loads(path.read_text(encoding="utf-8"))['binding'] == binding
     assert aw.load(aw.shared_registry_path(tmp_path))['active'][0]['budget_binding'] == binding
     assert original['budget']['model_calls'] == 2
 
@@ -63,16 +63,16 @@ def test_new_runtime_uses_goal_anchor_and_partial_retry_preserves_counter(tmp_pa
 def test_adding_generated_frozen_inputs_at_admission_boundary_cannot_reset_spend(tmp_path):
     admission = _claim(tmp_path)
     budget, path = _bind(tmp_path, admission);budget.charge_call()
-    binding = json.loads(path.read_text())['binding']
+    binding = json.loads(path.read_text(encoding="utf-8"))['binding']
     generated = tmp_path / 'features/new-package/generated-plan.yaml'
-    generated.parent.mkdir();generated.write_text('schema_version: 1\nkind: controlled-generated-plan\n')
+    generated.parent.mkdir();generated.write_text('schema_version: 1\nkind: controlled-generated-plan\n', encoding="utf-8")
     inputs = dict(admission['inputs'], **{str(generated.relative_to(tmp_path)): hashlib.sha256(generated.read_bytes()).hexdigest()})
     new = _next(tmp_path, admission, inputs=inputs)
     assert aw.load(aw.shared_registry_path(tmp_path))['active'][0]['budget_binding'] == binding
     rebound, _ = _bind(tmp_path, new)
     assert rebound.model_calls == 1 and rebound.remaining_calls() == 29
     rebound.charge_call()
-    assert json.loads(path.read_text())['model_calls'] == 2 and json.loads(path.read_text())['binding'] == binding
+    assert json.loads(path.read_text(encoding="utf-8"))['model_calls'] == 2 and json.loads(path.read_text(encoding="utf-8"))['binding'] == binding
 
 
 @pytest.mark.parametrize('name', ['.ai-ops.yaml', 'features/work/workitem.yaml',
@@ -138,12 +138,12 @@ def test_anchor_pin_failure_never_reaches_ledger_or_callback(tmp_path, monkeypat
     assert not list((registry.parent / 'budgets').glob('*.json'))
     # No reservation/callback could run; retrying the pin adopts persisted metadata if needed.
     rebound, path = _bind(tmp_path, admission)
-    assert rebound.model_calls == 0 and json.loads(path.read_text())['model_calls'] == 0
+    assert rebound.model_calls == 0 and json.loads(path.read_text(encoding="utf-8"))['model_calls'] == 0
 
 
 def test_stable_goal_anchor_does_not_weaken_full_runtime_execution_snapshot(tmp_path, monkeypatch):
     signals, auto, original, path = _runtime(tmp_path, monkeypatch, partial=True)
-    changed = tmp_path / 'features/aa/run-settings.yaml';changed.write_text(changed.read_text() + '\n# new generated snapshot\n')
+    changed = tmp_path / 'features/aa/run-settings.yaml';changed.write_text(changed.read_text(encoding="utf-8") + '\n# new generated snapshot\n', encoding="utf-8")
     fresh = cmd._automatic_roots(tmp_path, 'work', signals, None, session_identity=auto['admission']['identity'])
     signals['_auto_package_signals'] = fresh.pop('package_signals')
     calls, before = [], path.read_bytes()

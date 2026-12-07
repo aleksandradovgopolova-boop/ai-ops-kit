@@ -170,7 +170,7 @@ def test_applied_result_offers_dashboard_in_all_existing_outputs(tmp_path, monke
     assert res["dashboard_offer"]["request"] == "Создай пульт продукта"
     assert "пульт продукта" in " ".join(PF.from_first_hour(res)["next"])
     FH.write_result(tmp_path, res)
-    assert "Создай пульт продукта" in (tmp_path / FH.RESULT_REL).read_text()
+    assert "Создай пульт продукта" in (tmp_path / FH.RESULT_REL).read_text(encoding="utf-8")
     assert not (tmp_path / "dashboard").exists()
     assert not (tmp_path / ".github/workflows/status-dashboard.yml").exists()
 
@@ -200,12 +200,12 @@ def test_real_bootstrap_and_repeat_do_not_create_or_overwrite_dashboard(tmp_path
 
     marker = tmp_path / "dashboard/index.html"
     marker.parent.mkdir()
-    marker.write_text("existing product dashboard")
+    marker.write_text("existing product dashboard", encoding="utf-8")
     boot.apply(tmp_path, understanding=_und())
     plan = tmp_path / "planning/plan.yaml"
     roadmap = tmp_path / "ROADMAP.md"
-    plan.write_text(plan.read_text() + "\n# existing owner note\n")
-    roadmap.write_text(roadmap.read_text() + "\n<!-- existing owner note -->\n")
+    plan.write_text(plan.read_text(encoding="utf-8") + "\n# existing owner note\n", encoding="utf-8")
+    roadmap.write_text(roadmap.read_text(encoding="utf-8") + "\n<!-- existing owner note -->\n", encoding="utf-8")
     before = {p: p.read_bytes() for p in (plan, roadmap)}
     before_files = {p.relative_to(tmp_path): p.read_bytes()
                     for p in tmp_path.rglob("*") if p.is_file()}
@@ -215,13 +215,13 @@ def test_real_bootstrap_and_repeat_do_not_create_or_overwrite_dashboard(tmp_path
         assert not res["next"].get("plan_errors")
         assert res["dashboard_offer"] is None
         rel = FH.write_result(tmp_path, res)
-        assert "Создай пульт продукта" not in (tmp_path / rel).read_text()
+        assert "Создай пульт продукта" not in (tmp_path / rel).read_text(encoding="utf-8")
         assert {p: p.read_bytes() for p in before} == before
         after_files = {p.relative_to(tmp_path): p.read_bytes()
                        for p in tmp_path.rglob("*") if p.is_file()}
         assert set(after_files) == set(before_files) | {Path(FH.RESULT_REL)}
         assert all(after_files[p] == data for p, data in before_files.items())
-    assert marker.read_text() == "existing product dashboard"
+    assert marker.read_text(encoding="utf-8") == "existing product dashboard"
     assert not (tmp_path / ".github").exists()
 
 
@@ -253,8 +253,8 @@ def test_real_model_cli_exposes_offer_in_json_file_and_rendered_output(tmp_path)
         assert result.returncode == 0, result.stderr
         return result.stdout
 
-    (tmp_path / "README.md").write_text("# Bonus calculator\n\nCalculates employee bonuses.\n")
-    (tmp_path / "main.py").write_text("def bonus(amount):\n    return amount * 0.1\n")
+    (tmp_path / "README.md").write_text("# Bonus calculator\n\nCalculates employee bonuses.\n", encoding="utf-8")
+    (tmp_path / "main.py").write_text("def bonus(amount):\n    return amount * 0.1\n", encoding="utf-8")
     answers = tmp_path / ".ai/project/onboarding-answers.yaml"
     answers.parent.mkdir(parents=True)
     answers.write_text(yaml.safe_dump({"answers": {
@@ -263,10 +263,10 @@ def test_real_model_cli_exposes_offer_in_json_file_and_rendered_output(tmp_path)
         "main_goal_now": "Make bonus reports reliable",
         "next_outcome": "Analyst sees one correct bonus report",
         "forbidden_without_approval": "Delete data or publish externally",
-        "protected_paths": "production/"}}))
+        "protected_paths": "production/"}}), encoding="utf-8")
     res = json.loads(cli("--json"))
     assert res["stage"] == "ready", res.get("blocking_questions")
     assert res["dashboard_offer"]["request"] == "Создай пульт продукта"
-    assert "Создай пульт продукта" in (tmp_path / FH.RESULT_REL).read_text()
+    assert "Создай пульт продукта" in (tmp_path / FH.RESULT_REL).read_text(encoding="utf-8")
     assert "Создай пульт продукта" in cli()
     assert not (tmp_path / "dashboard").exists()

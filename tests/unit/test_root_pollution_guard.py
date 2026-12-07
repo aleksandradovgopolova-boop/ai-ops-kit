@@ -72,7 +72,7 @@ def test_clean_root_passes_teardown(rg, fake_repo):
     lambda r: (r / ".ai" / "managed").mkdir(parents=True),
     lambda r: (r / ".ai-ops").mkdir(),
     lambda r: ((r / ".github" / "workflows").mkdir(parents=True),
-               (r / ".github" / "workflows" / "ai-ops-validate.yml").write_text("on: push\n")),
+               (r / ".github" / "workflows" / "ai-ops-validate.yml").write_text("on: push\n", encoding="utf-8")),
 ])
 def test_each_delivery_artifact_in_root_fails_and_is_cleaned(rg, fake_repo, make):
     make(fake_repo)
@@ -269,8 +269,8 @@ def test_real_pytest_hook_restores_before_next_test_or_stops(tmp_path, unsafe, f
     root = tmp_path / "isolated-kit"
     (root / "tests/unit").mkdir(parents=True)
     (root / "installer").mkdir()
-    (root / "installer/ai_ops.py").write_text("# fixture\n")
-    (root / "VERSION").write_text("0.0.0\n")
+    (root / "installer/ai_ops.py").write_text("# fixture\n", encoding="utf-8")
+    (root / "VERSION").write_text("0.0.0\n", encoding="utf-8")
     target = root / "CLAUDE.md"
     target.write_bytes(b"owner bytes")
     (root / "outside").write_bytes(b"outside bytes")
@@ -294,7 +294,7 @@ def test_real_pytest_hook_restores_before_next_test_or_stops(tmp_path, unsafe, f
         '    assert p.read_bytes() != b"owner bytes"\n'
         'def test_next():\n'
         '    Path("next-ran").write_text("ran")\n'
-        '    assert Path("CLAUDE.md").read_bytes() == b"owner bytes"\n')
+        '    assert Path("CLAUDE.md").read_bytes() == b"owner bytes"\n', encoding="utf-8")
     env = {k: v for k, v in os.environ.items()
            if k not in ("PYTHONPATH", "PYTEST_ADDOPTS", "CODEX_HOME")}
     result = subprocess.run([sys.executable, "-m", "pytest", "tests/unit/test_probe.py", "-q"],

@@ -14,7 +14,7 @@ from test_project_session import complete_prepared_spec, project as project_fixt
 @pytest.fixture
 def research(tmp_path, monkeypatch, capsys):
     root = project_fixture.__wrapped__(tmp_path, monkeypatch)
-    (root / ".gitignore").write_text(".ai/runtime/\n__pycache__/\n")
+    (root / ".gitignore").write_text(".ai/runtime/\n__pycache__/\n", encoding="utf-8")
     sessions.git(root, "add", ".gitignore")
     sessions.git(root, "commit", "-qm", "test environment")
     task = sessions.begin(root, "codex", "research", "Проверь вывод по коду", "turn-one")
@@ -51,12 +51,12 @@ def test_dirty_research_returns_scoped_recovery_without_mutation(research, capsy
     if case == "link":
         proposal.symlink_to(root / "AGENTS.md")
     else:
-        proposal.write_text("Вывод и источник — AGENTS.md, строка 1.\n")
+        proposal.write_text("Вывод и источник — AGENTS.md, строка 1.\n", encoding="utf-8")
     foreign = None
     if case in ("external", "adjacent"):
         directory = root if case == "external" else proposal.parent
         foreign = directory / "чужой файл\nс переносом.md"
-        foreign.write_text("other writer")
+        foreign.write_text("other writer", encoding="utf-8")
         if case == "external":
             sessions.git(root, "add", "--", str(foreign))
     head = sessions.git(root, "rev-parse", "HEAD")
@@ -91,7 +91,7 @@ def test_dirty_research_returns_scoped_recovery_without_mutation(research, capsy
 def test_research_checkpoint_refuses_changed_controller_artifact(research, capsys):
     root, task, args = research
     path = root / task["host_actions"]["plan"]
-    path.write_text(path.read_text() + "# replaced\n")
+    path.write_text(path.read_text(encoding="utf-8") + "# replaced\n", encoding="utf-8")
     assert cli.main(["finalize", *args]) == 2
     out = capsys.readouterr()
     assert not out.out and "подготовленный артефакт изменён" in out.err
@@ -101,8 +101,8 @@ def test_research_checkpoint_refuses_changed_controller_artifact(research, capsy
 def test_checkpointed_research_requests_independent_review(research, capsys):
     root, task, args = research
     outputs = task["host_actions"]["after_plan"]["research_outputs"]
-    (root / outputs["proposal"]).write_text("Вывод: инструкции проекта в AGENTS.md. Источник: AGENTS.md:1.\n")
-    (root / outputs["verification"]).write_text("Проверено наличие AGENTS.md в дереве HEAD через git ls-tree.\n")
+    (root / outputs["proposal"]).write_text("Вывод: инструкции проекта в AGENTS.md. Источник: AGENTS.md:1.\n", encoding="utf-8")
+    (root / outputs["verification"]).write_text("Проверено наличие AGENTS.md в дереве HEAD через git ls-tree.\n", encoding="utf-8")
     assert cli.main(["finalize", *args]) == 2
     recovery = json.loads(capsys.readouterr().out)["recovery"]
     assert recovery["status"] == "uncommitted_research" and recovery["missing_outputs"] == []
@@ -169,7 +169,7 @@ def test_cyclic_research_outputs_return_json_without_mutation(research, capsys, 
     proposal.symlink_to(verification.name)
     verification.symlink_to(proposal.name)
     if ignored:
-        with (root / ".git/info/exclude").open("a") as stream:
+        with (root / ".git/info/exclude").open("a", encoding="utf-8") as stream:
             for relative in outputs.values():
                 stream.write(f"/{relative}\n")
     directory = sessions.session_dir(root, "codex", "research")

@@ -22,7 +22,7 @@ def handle(control, payload):
         stream.write(json.dumps(payload, ensure_ascii=False) + '\n')
     if event == 'SessionStart':
         output = json.loads((control / 'context.json').read_text(encoding='utf-8'))
-        (control / 'ack.json').write_text(json.dumps({'output_sha256': digest(output)}))
+        (control / 'ack.json').write_text(json.dumps({'output_sha256': digest(output)}), encoding="utf-8")
         return output
     if event == 'PreToolUse':
         return {'hookSpecificOutput': {'hookEventName': 'PreToolUse',

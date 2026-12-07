@@ -27,12 +27,12 @@ def evidence(tmp_path, monkeypatch):
     monkeypatch.setattr(mod.subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess(a, 0, SHA))
     (tmp_path / "quality").mkdir()
     (tmp_path / "quality/premerge-checks.json").write_text(json.dumps({
-        "package-quality.yml": ["lint", "security-scan"], "docs.yml": ["build"]}))
+        "package-quality.yml": ["lint", "security-scan"], "docs.yml": ["build"]}), encoding="utf-8")
     (tmp_path / ".github/workflows").mkdir(parents=True)
     (tmp_path / ".github/workflows/package-quality.yml").write_text(
-        "jobs:\n  lint: {}\n  security-scan:\n    if: github.event_name == 'pull_request'\n")
+        "jobs:\n  lint: {}\n  security-scan:\n    if: github.event_name == 'pull_request'\n", encoding="utf-8")
     for name, job in (("nightly-quality.yml", "heavy-gates"), ("nightly-coverage.yml", "coverage")):
-        (tmp_path / f".github/workflows/{name}").write_text(f"jobs:\n  {job}: {{}}\n")
+        (tmp_path / f".github/workflows/{name}").write_text(f"jobs:\n  {job}: {{}}\n", encoding="utf-8")
     names = [("package-quality.yml", "lint"), ("docs.yml", "build"),
              ("nightly-quality.yml", "heavy-gates"), ("nightly-coverage.yml", "coverage")]
     runs, jobs = [], {}
@@ -155,16 +155,16 @@ def test_actual_readout_and_written_snapshot_keep_cohorts_separate(tmp_path):
     observations = mod.metric_observations(KIT)
     assert observations["aggregate"]["n"] == 4
     page = tmp_path / "index.html"
-    page.write_text("/* SNAPSHOT:BEGIN */\nold\n/* SNAPSHOT:END */")
+    page.write_text("/* SNAPSHOT:BEGIN */\nold\n/* SNAPSHOT:END */", encoding="utf-8")
     assert mod.sync_snapshot(page, {"field": field, "observations": observations}) == 1
-    written = page.read_text()
+    written = page.read_text(encoding="utf-8")
     assert '"repositories": 3' in written and '"n": 4' in written
     assert "итог не снят" in written
 
 
 def test_committed_json_and_embedded_snapshot_have_identical_facts():
-    html = (KIT / "dashboard/index.html").read_text()
+    html = (KIT / "dashboard/index.html").read_text(encoding="utf-8")
     payload = re.search(r"const SNAPSHOT = (.*?);\n\s*/\* SNAPSHOT:END", html, re.S).group(1)
-    assert json.loads(payload) == json.loads((KIT / "dashboard/data.json").read_text())
+    assert json.loads(payload) == json.loads((KIT / "dashboard/data.json").read_text(encoding="utf-8"))
     assert 'data-modal="panel:state"' not in html
     assert 'id="state-full"' not in html

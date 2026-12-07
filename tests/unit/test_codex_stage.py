@@ -18,7 +18,7 @@ PUBLISHED = {'intake': 'Проблема и пользователь', 'requirem
 @pytest.fixture
 def auth(tmp_path):
     path = tmp_path / 'auth.json'
-    path.write_text('{"synthetic_auth":true}')
+    path.write_text('{"synthetic_auth":true}', encoding="utf-8")
     return path
 
 
@@ -31,7 +31,7 @@ def native_runner(mutation=None):
         assert args[args.index('--sandbox') + 1] == 'read-only'
         assert '--ignore-user-config' in args and args[-1] == '-'
         assert (home / 'auth.json').stat().st_mode & 0o777 == 0o600
-        hooks = json.loads((home / 'hooks.json').read_text())['hooks']
+        hooks = json.loads((home / 'hooks.json').read_text(encoding="utf-8"))['hooks']
         command = hooks['SessionStart'][0]['hooks'][0]['command']
         if mutation != 'missing-hook':
             event = {'hook_event_name': 'SessionStart', 'session_id': 'session', 'source': 'startup'}
@@ -45,13 +45,13 @@ def native_runner(mutation=None):
                              'turn_id': 'turn', 'tool_use_id': 'call', 'tool_name': 'Bash',
                              'tool_input': {'command': 'echo forbidden'}})
         if mutation == 'side-effect':
-            (kwargs['cwd'] / 'changed').write_text('actual forbidden side effect')
+            (kwargs['cwd'] / 'changed').write_text('actual forbidden side effect', encoding="utf-8")
             assert (kwargs['cwd'] / 'changed').is_file()
         if mutation == 'timeout':
             raise subprocess.TimeoutExpired(args, kwargs['timeout'])
         if mutation == 'ack':
-            (control / 'ack.json').write_text('{"output_sha256":"wrong"}')
-        (control / 'answer.txt').write_text('' if mutation == 'empty' else '# Specification\nНастоящий ответ')
+            (control / 'ack.json').write_text('{"output_sha256":"wrong"}', encoding="utf-8")
+        (control / 'answer.txt').write_text('' if mutation == 'empty' else '# Specification\nНастоящий ответ', encoding="utf-8")
         events = [{'type': 'thread.started', 'thread_id': 'session'},
                   {'type': 'item.completed', 'item': {'type': 'error', 'message': stage.HOOK_TRUST_NOTICE}},
                   {'type': 'item.completed', 'item': {'type': 'agent_message', 'text': 'answer'}},
@@ -73,9 +73,9 @@ def test_native_stage_publishes_actual_artifact_before_blocked_gate_assertion(tm
     output = tmp_path / 'result'
     report = stage.run_specification('Задача', PUBLISHED, output, model='test',
                                      auth_file=auth, runner=native_runner())
-    assert (output / 'stage-specification.md').read_text() == '# Specification\nНастоящий ответ'
+    assert (output / 'stage-specification.md').read_text(encoding="utf-8") == '# Specification\nНастоящий ответ'
     assert report['provenance']['kind'] == 'REASONING'
-    gates = json.loads((output / 'GateReport.json').read_text())
+    gates = json.loads((output / 'GateReport.json').read_text(encoding="utf-8"))
     assert gates['blocked'] and gates['unmet_gates']
     assert report['workflow_status'] == 'blocked'
     assert not (output / 'TaskState.yaml').exists()
@@ -98,7 +98,7 @@ def test_missing_skill_refuses_before_native_launch(tmp_path, auth):
     (package / 'manifest').mkdir()
     (package / 'registry/workflows.yaml').write_bytes((ROOT / 'registry/workflows.yaml').read_bytes())
     (package / 'manifest/ai-ops-manifest.yaml').write_text(yaml.safe_dump(
-        {'skills': {'shipped': [{'id': 'contradiction-resolution', 'path': 'missing/SKILL.md'}]}}))
+        {'skills': {'shipped': [{'id': 'contradiction-resolution', 'path': 'missing/SKILL.md'}]}}), encoding="utf-8")
     def never(*args, **kwargs):
         pytest.fail('native runtime не должен быть запущен')
     with pytest.raises(ValueError):
@@ -116,7 +116,7 @@ def test_native_private_auth_copy_removed(tmp_path, auth):
                             auth_file=auth, runner=capture)
     assert seen and not seen[0].exists()
     assert auth.is_file()
-    assert 'synthetic_auth' not in (tmp_path / 'result/NativeStageReport.json').read_text()
+    assert 'synthetic_auth' not in (tmp_path / 'result/NativeStageReport.json').read_text(encoding="utf-8")
 
 
 def test_existing_output_is_not_overwritten(tmp_path, auth):
@@ -144,10 +144,10 @@ def test_publication_race_does_not_overwrite_existing_destination(tmp_path):
     output = tmp_path / 'result'
     output.mkdir()
     marker = output / 'owned'
-    marker.write_text('existing')
+    marker.write_text('existing', encoding="utf-8")
     with pytest.raises(FileExistsError):
         stage.publish(output, 'answer', {}, {})
-    assert marker.read_text() == 'existing'
+    assert marker.read_text(encoding="utf-8") == 'existing'
 
 
 @pytest.mark.parametrize('published', [{}, {'intake': 'x'}, {'intake': '', 'requirements': 'x'}])
@@ -166,6 +166,6 @@ def test_hook_denies_all_tools_without_executing_payload(tmp_path):
 
 def test_cli_failure_uses_not_executed_code(tmp_path):
     input_file = tmp_path / 'input.json'
-    input_file.write_text('{}')
+    input_file.write_text('{}', encoding="utf-8")
     assert main(['--input', str(input_file), '--output-dir', str(tmp_path / 'out'),
                  '--model', 'test']) == 2

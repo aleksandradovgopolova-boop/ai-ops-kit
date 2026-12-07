@@ -249,7 +249,7 @@ def assess(child_root):
     confirmed = []
     for name in records:
         try:
-            if confirmation(json.loads((root / name).read_text()))[0] == "PASS":
+            if confirmation(json.loads((root / name).read_text(encoding="utf-8")))[0] == "PASS":
                 confirmed.append(name)
         except (OSError, ValueError):
             continue

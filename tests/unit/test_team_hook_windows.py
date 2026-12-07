@@ -34,7 +34,13 @@ def invoke(project, event, *, configured=False, cwd=None, **extra):
         settings = json.loads((project / ".claude/settings.json").read_text(encoding="utf-8"))
         script = settings["hooks"][event][0]["hooks"][0]["command"]
         # Windows System32/bash.exe может указывать на WSL. Нужен Bash установленного Git.
-        bash = Path(shutil.which("git")).resolve().parents[1] / "bin/bash.exe" if os.name == "nt" else "bash"
+        # Корень Git ищется от найденного git.exe: cmd\git.exe -> на 1 вверх,
+        # mingw64\bin\git.EXE или usr\bin\git.exe -> на 2 (зависит от того, чем запущен pytest).
+        bash = "bash"
+        if os.name == "nt":
+            git = Path(shutil.which("git")).resolve()
+            bash = next(git.parents[up] / "bin/bash.exe" for up in (1, 2)
+                        if (git.parents[up] / "bin/bash.exe").is_file())
         command = [str(bash), "-c", script]
         env["CLAUDE_PROJECT_DIR"] = str(project)
         env.pop("PYTHONPATH", None)
