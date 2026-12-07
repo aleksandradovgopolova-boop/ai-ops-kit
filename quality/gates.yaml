@@ -845,6 +845,12 @@ required_checks_lifecycle:
   "package-quality / quality (selftests-m, .github/ci-groups/selftests-m.sh)":
     responsible_role: final-verifier
     retirement_condition: "Набор quality (selftests-m, .github/ci-groups/selftests-m.sh) полностью перенесён в другие обязательные группы без потери применимых тестов."
+  "package-quality / quality (selftests-p, .github/ci-groups/selftests-p.sh)":
+    responsible_role: final-verifier
+    retirement_condition: "Тесты tests/unit/test_prepared_session_update.py снова укладываются в общую группу selftests-m без возврата её длительности к 25 мин, либо перенесены в другую обязательную группу без потери применимых тестов."
+  "package-quality / quality (selftests-u, .github/ci-groups/selftests-u.sh)":
+    responsible_role: final-verifier
+    retirement_condition: "Тесты tests/unit/test_upgrade_from_released_versions.py снова укладываются в общую группу selftests-m без возврата её длительности к 25 мин, либо перенесены в другую обязательную группу без потери применимых тестов."
   "package-quality / security-scan":
     responsible_role: security-reviewer
     retirement_condition: "Риски диффа проверяет эквивалентный обязательный сканер; замену согласовал владелец безопасности."

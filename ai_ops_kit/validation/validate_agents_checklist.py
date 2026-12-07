@@ -91,6 +91,10 @@ ALLOWED = (
     # Показ CRAP-находок в сводке ночного покрытия (#1387): рекомендательный отчёт по готовому
     # замеру, вердикт не блокирует прогон. Логика — tests/unit/test_crap_score.py.
     re.compile(r"^python3?\s+-m\s+ai_ops_kit\.devtools\.crap_score\s+--coverage\b"),
+    # Решение выпуска «брать ли полный набор из PR» (2026-12-07): не проверка кода, а сверка дерева
+    # main с деревом PR и чтение итогов уже прошедшего прогона через API. Сам набор гоняет pytest;
+    # логика решения — tests/unit/test_release_pr_gate.py.
+    re.compile(r"^python3?\s+-m\s+ai_ops_kit\.devtools\.release_pr_gate\s"),
 )
 
 # Workflow целиком операционный: ручной замер, который ПРОИЗВОДИТ сырые данные (артефакты прогона),

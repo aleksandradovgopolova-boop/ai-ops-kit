@@ -11,6 +11,12 @@
 # и выполняется лишь при его успехе. ЖЁСТКИЙ ИНВАРИАНТ: тег/Release не появляются, если полный
 # обязательный набор не прошёл на точном итоговом SHA. На обычных merge (без новой версии) полный
 # набор НЕ запускается — только дешёвый `check`.
+# 2026-12-07: ПОВТОР НА ТОМ ЖЕ ДЕРЕВЕ СНЯТ. Если коммит main пришёл из PR и его дерево файлов совпадает
+# с деревом головы PR, а последний PR-прогон package-quality на этой голове зелёный ЦЕЛИКОМ (каждая
+# джоба success, все группы quality на месте), `check` выдаёт reused=true и full-gate не запускается:
+# тот же набор уже прошёл на том же содержимом. Иначе — полный прогон, как прежде. Правило и разбор —
+# ai_ops_kit/devtools/release_pr_gate.py. Инвариант прежний по сути: тег только после зелёного полного набора на
+# ЭТОМ содержимом.
 # Идемпотентен: если тег/Release уже существуют — `check` ставит needed=false, выпуск пропускается.
 name: release
 on:
@@ -28,6 +34,7 @@ jobs:
       needed: ${{ steps.check_release.outputs.needed }}
       version: ${{ steps.check_release.outputs.version }}
       tag: ${{ steps.check_release.outputs.tag }}
+      reused: ${{ steps.pr_gate.outputs.reuse }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,6 +61,14 @@ jobs:
             echo "needed=true" >> $GITHUB_OUTPUT
             echo "Тег $TAG отсутствует — release нужен"
           fi
+      - name: Проверено ли это дерево полным набором в PR
+        id: pr_gate
+        if: ${{ steps.check_release.outputs.needed == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m ai_ops_kit.devtools.release_pr_gate "$GITHUB_REPOSITORY" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
+          { echo "### Полный набор для выпуска"; grep '^reason=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2-; } >> "$GITHUB_STEP_SUMMARY"
 
   # ФИНАЛЬНЫЙ ПОЛНЫЙ ГЕЙТ НА ТОЧНОМ РЕЛИЗНОМ SHA (#1376/#1321). Вызывает ТОТ ЖЕ package-quality,
   # что отдаёт обязательные контексты на PR, как reusable (`workflow_call`) — поэтому релизный гейт
@@ -61,7 +76,7 @@ jobs:
   # merge-коммит) и ТОЛЬКО когда выпуск нужен: обычные merge полный набор не платят.
   full-gate:
     needs: check
-    if: ${{ needs.check.outputs.needed == 'true' }}
+    if: ${{ needs.check.outputs.needed == 'true' && needs.check.outputs.reused != 'true' }}
     uses: ./.github/workflows/package-quality.yml
     with:
       skip_advisory_macos: true   # наблюдательная джоба; невыданная машина macOS не держит тег
@@ -92,7 +107,8 @@ jobs:
     # Явная проверка `full-gate.result == 'success'` намеренна: при падении полного набора эта джоба
     # не выполнится и тег не выйдет; при скипе full-gate (needed=false) условие тоже ложно.
     needs: [check, full-gate, field-rehearsal]
-    if: ${{ needs.check.outputs.needed == 'true' && needs.full-gate.result == 'success' && needs.field-rehearsal.result == 'success' }}
+    # Полный набор засчитан, если он прошёл здесь ИЛИ в PR на том же дереве (reused, см. шапку).
+    if: ${{ !cancelled() && needs.check.outputs.needed == 'true' && (needs.full-gate.result == 'success' || (needs.check.outputs.reused == 'true' && needs.full-gate.result == 'skipped')) && needs.field-rehearsal.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write   # тег и Release

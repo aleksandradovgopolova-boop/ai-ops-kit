@@ -79,6 +79,12 @@ jobs:
             script: .github/ci-groups/selftests-a.sh
           - group: selftests-m
             script: .github/ci-groups/selftests-m.sh
+          # 2026-12-07: два тяжёлых файла selftests-m — отдельными джобами с поштучной раздачей тестов
+          # (группа шла 22–26 мин из-за одного файла на одном ядре). Подробности — в selftests-m.sh.
+          - group: selftests-u
+            script: .github/ci-groups/selftests-u.sh
+          - group: selftests-p
+            script: .github/ci-groups/selftests-p.sh
           - group: contracts
             script: .github/ci-groups/contracts.sh
     env:
