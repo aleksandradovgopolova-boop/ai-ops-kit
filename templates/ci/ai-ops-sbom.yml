@@ -21,7 +21,7 @@
 # ПОДСТАВЬТЕ ПУТИ. `subject-path`/артефакты ниже — пример: замените на то, что реально собирает ваш
 # релиз (wheel, tarball, образ). Без подписываемого артефакта шаг provenance просто пропускается.
 #
-# ПИНЫ. Действия по мажорному тегу; для Pinned-Dependencies закрепите на commit SHA (см. SUPPLY-CHAIN.md).
+# ПИНЫ. Действия закреплены на commit SHA (тег рядом в комментарии) — см. SUPPLY-CHAIN.md.
 name: ai-ops-sbom
 on:
   release:

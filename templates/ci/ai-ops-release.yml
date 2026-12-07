@@ -26,6 +26,8 @@ concurrency:
 
 jobs:
   release:
+    # Тег ставится только с ветки по умолчанию: ручной запуск с другой ветки выпуск не выпустит.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     permissions:
       contents: write      # тег и Release
     runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
