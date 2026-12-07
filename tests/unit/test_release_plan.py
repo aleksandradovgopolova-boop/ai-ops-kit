@@ -724,3 +724,54 @@ def test_source_identity_failure_still_blocks_release_with_legacy_work(release_c
     report = _selection_case(root, snap)
     assert not report["composition_available"] and "source_unknown_or_invalid" in report["blockers"]
     assert "selection" not in report and not report["release_ready"]
+
+
+def _git_policy_repo(tmp_path):
+    import subprocess
+
+    tmp_path = tmp_path / "repo"
+    tmp_path.mkdir()
+
+    def git(*a):
+        return subprocess.run(["git", *a], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "user.name", "fixture")
+    (tmp_path / "quality").mkdir()
+    path = tmp_path / "quality/premerge-checks.json"
+    path.write_text(json.dumps({"package-quality.yml": ["quality (fast-1)", "quality (fast-2)"]}), encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-qm", "two fast groups")
+    old = git("rev-parse", "HEAD")
+    path.write_text(json.dumps({"package-quality.yml": ["quality (fast-1)", "quality (fast-2)",
+                                                        "quality (fast-3)"]}), encoding="utf-8")
+    git("commit", "-qam", "three fast groups")
+    return tmp_path, old, json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_pr_is_checked_against_the_policy_of_its_own_commit(tmp_path):
+    """2026-12-07: PR, проверенный до деления группы, сверяется со списком из своего коммита —
+    иначе он навсегда «без полных проверок», и пульт не подтверждает готовность выпуска."""
+    repo, old, current = _git_policy_repo(tmp_path)
+    assert rp._policy_at(repo, old, current) == {"package-quality.yml": ["quality (fast-1)", "quality (fast-2)"]}
+
+
+@pytest.mark.parametrize("case", ["unknown_sha", "not_a_sha", "no_git", "invalid_file"])
+def test_policy_lookup_falls_back_to_the_current_strict_list(tmp_path, case):
+    repo, old, current = _git_policy_repo(tmp_path)
+    root, sha = repo, old
+    if case == "unknown_sha":
+        sha = "f" * 40
+    elif case == "not_a_sha":
+        sha = "HEAD"
+    elif case == "no_git":
+        root = tmp_path / "elsewhere"   # рядом с репозиторием, не внутри
+        root.mkdir()
+    else:
+        import subprocess
+        (repo / "quality/premerge-checks.json").write_text("[]", encoding="utf-8")
+        subprocess.run(["git", "commit", "-qam", "broken"], cwd=repo, check=True)
+        sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True,
+                             capture_output=True, text=True).stdout.strip()
+    assert rp._policy_at(root, sha, current) is current
