@@ -327,7 +327,8 @@ def test_storybook_preview_template_gates_on_ui_paths_and_build_script():
         assert name.startswith(("actions/", "github/")), f"сторонний экшен запрещён границей: {ref}"
         assert "@" in ref and not ref.endswith("@main"), f"экшен не закреплён версией: {ref}"
     # комментарий в PR со ссылкой на артефакт (наименьшие права: pull-requests: write)
-    assert doc["permissions"].get("pull-requests") == "write"
+    assert doc["permissions"] == {"contents": "read"}
+    assert doc["jobs"]["storybook-preview"]["permissions"].get("pull-requests") == "write"
     assert "createComment" in src or "comment" in src.lower()
 
 
@@ -484,5 +485,5 @@ def test_storybook_preview_caches_npm_only_with_lockfile():
     ключ кэша нестабилен, а setup-node cache и вовсе падает. Гейт по hashFiles защищает проекты
     без lock-файла от поломки (полевая находка ии-среда, часть про кэш)."""
     tpl = (KIT / "templates" / "ci" / "ai-ops-storybook-preview.yml").read_text(encoding="utf-8")
-    assert "actions/cache@v4" in tpl, "нет кэша npm — установка зависимостей не ускоряется"
+    assert "actions/cache@" in tpl, "нет кэша npm — установка зависимостей не ускоряется"
     assert "hashFiles('**/package-lock.json'" in tpl, "кэш npm должен включаться только при lock-файле"

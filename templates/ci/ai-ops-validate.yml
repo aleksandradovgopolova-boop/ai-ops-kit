@@ -36,12 +36,12 @@ jobs:
     # Обкатано на живом self-hosted стенде ии-среды, а не придумано.
     runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: {fetch-depth: 0}   # нужна история для git diff PR (проверка параллельной безопасности)
       # Python ставим ТОЛЬКО на раннерах GitHub. На своей машине `setup-python` уходит в
       # tool cache по пути раннеров GitHub (`/Users/runner`), которого там нет, а `pip install`
       # в системный python Ubuntu 24.04 запрещён (PEP 668, externally-managed-environment).
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         if: ${{ !vars.CI_RUNNER_LINUX }}
         with: {python-version: "3.12"}
       - run: pip install pyyaml
@@ -145,7 +145,7 @@ jobs:
       # артефактом прогона, чтобы его можно было сравнить с прошлым и обсудить на PR.
       - name: Сохранить governance-отчёт (артефакт прогона, история PR)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ai-ops-governance-report
           path: .ai/generated/governance-report.json

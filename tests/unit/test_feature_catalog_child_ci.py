@@ -204,7 +204,8 @@ def test_applicability_optimization_keeps_workflow_events_and_check_names():
     assert "default_branch" in record["jobs"]["record"]["if"]
     assert catalog["name"] == "ai-ops-feature-catalog" and set(catalog["jobs"]) == {"feature-catalog"}
     assert catalog["on"] == {"pull_request": {}, "push": {"branches": ["main"]}, "workflow_dispatch": {}}
-    assert record["permissions"] == catalog["permissions"] == {"contents": "write"}
+    assert record["permissions"] == catalog["permissions"] == {"contents": "read"}
+    assert record["jobs"]["record"]["permissions"] == catalog["jobs"]["feature-catalog"]["permissions"] == {"contents": "write"}
     assert record["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
     assert catalog["concurrency"] == record["concurrency"]
 

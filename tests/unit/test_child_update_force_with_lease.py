@@ -35,11 +35,11 @@ def test_force_with_lease_used() -> None:
 
 
 def test_permissions_declared() -> None:
-    """Permissions задекларированы явно на верхнем уровне."""
+    """Permissions задекларированы явно: весь workflow читает, запись — у джобы обновления."""
     doc = yaml.safe_load(TEMPLATE_PATH.read_text(encoding="utf-8"))
-    perms = doc.get("permissions")
-    assert perms is not None, "permissions не задекларированы на верхнем уровне"
-    assert isinstance(perms, dict), "permissions должны быть словарём"
+    assert doc.get("permissions") == {"contents": "read"}, "на уровне workflow — только чтение"
+    perms = doc["jobs"]["update"].get("permissions")
+    assert isinstance(perms, dict), "permissions джобы update должны быть словарём"
 
     # Проверяем, что contents и pull-requests явно указаны
     assert "contents" in perms, "contents не указан в permissions"

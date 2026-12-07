@@ -153,8 +153,29 @@ def north_star(root: Path):
         for p in d.get("principles", []) or []:
             if isinstance(p, dict) and p.get("id") == "dp-005":
                 return " ".join(str(p.get("principle", "")).split())
-    m = re.search(r"id:\s*dp-005.*?principle:\s*>\s*\n((?:\s+.*\n)+?)\s+\w+:", text, re.DOTALL)
-    return " ".join(m.group(1).split()) if m else None
+    return _north_star_lines(text)
+
+
+def _north_star_lines(text: str):
+    """Запасной путь без yaml: построчно, без регекса с вложенными повторами (ReDoS, CodeQL py/redos)."""
+    lines = text.splitlines()
+    inside = False
+    for i, line in enumerate(lines):
+        s = line.strip().removeprefix("- ").strip()
+        key, _, value = s.partition(":")
+        if key == "id":
+            inside = value.strip() == "dp-005"
+            continue
+        if not inside or key != "principle" or value.strip() != ">":
+            continue
+        indent = len(line) - len(line.lstrip())
+        body = []
+        for nxt in lines[i + 1:]:
+            if nxt.strip() and len(nxt) - len(nxt.lstrip()) <= indent:
+                break
+            body.append(nxt)
+        return " ".join(" ".join(body).split()) or None
+    return None
 
 
 def passport(root: Path, *, authored_only=False):
