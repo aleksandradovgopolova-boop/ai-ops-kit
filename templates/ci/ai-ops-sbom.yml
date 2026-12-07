@@ -45,18 +45,18 @@ jobs:
       id-token: write     # keyless-подпись Sigstore (OIDC)
       attestations: write # запись аттестаций provenance/SBOM
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # SBOM всего дерева в формате SPDX-JSON.
       - name: Сгенерировать SBOM
-        uses: anchore/sbom-action@v0
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
           format: spdx-json
           output-file: sbom.spdx.json
 
       # Подписать SBOM keyless-подписью (аттестация Sigstore).
       - name: Подписать SBOM
-        uses: actions/attest-sbom@v1
+        uses: actions/attest-sbom@5026d3663739160db546203eeaffa6aa1c51a4d6 # v1
         with:
           subject-path: sbom.spdx.json
           sbom-path: sbom.spdx.json
@@ -65,7 +65,7 @@ jobs:
       # ← ЗАМЕНИТЕ subject-path на реальный артефакт вашего релиза (например, dist/*.whl).
       - name: Build provenance для артефактов релиза
         if: hashFiles('dist/**') != ''
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@ef244123eb79f2f7a7e75d99086184180e6d0018 # v1
         with:
           subject-path: "dist/**"
 

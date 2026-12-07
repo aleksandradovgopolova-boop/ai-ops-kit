@@ -102,7 +102,9 @@ def test_workflow_is_delivered_and_tags_only_after_checks_and_ready():
     assert "ai-ops-release.yml" in asset_ops.CI_TEMPLATES
     assert "ai-ops-release.yml" not in asset_ops.CONDITIONAL_CI_TEMPLATES
     wf = yaml.safe_load(TEMPLATE.read_text(encoding="utf-8"))
-    assert wf["permissions"] == {"contents": "write"}
+    # запись — только у джобы выпуска; весь workflow читает (контракт цепочки поставки дочек)
+    assert wf["permissions"] == {"contents": "read"}
+    assert wf["jobs"]["release"]["permissions"] == {"contents": "write"}
     steps = wf["jobs"]["release"]["steps"]
     order = [next(i for i, s in enumerate(steps) if key in s.get("run", "")) for key in
              ("child_release.py checks", "child_release.py notes", "--stage ready", "gh release create")]

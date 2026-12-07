@@ -84,7 +84,7 @@ def test_coverage_workflow_cannot_write_protected_main():
     steps = workflow['jobs']['feature-coverage']['steps']
     commands = '\n'.join(step.get('run', '') for step in steps)
     assert not re.search(r'\bgit\s+(push|commit|add)\b', commands)
-    artifact = next(s for s in steps if s.get('uses') == 'actions/upload-artifact@v4')
+    artifact = next(s for s in steps if str(s.get('uses', '')).startswith('actions/upload-artifact@'))
     assert artifact['if'] == 'always()'
     assert artifact['with']['path'] == '.ai/feature-coverage-baseline.yaml'
     assert artifact['with']['include-hidden-files'] is True

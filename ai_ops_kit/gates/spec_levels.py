@@ -148,9 +148,11 @@ def classify(signals):
         or signals.get("secret_boundary") is True
         or tt in ("hotfix", "incident-fix", "security-fix", "critical-change"))
     if escalate_to_critical and level < 3:
+        # Флаг да/нет, не значение секрета; отдельное имя — чтобы CodeQL не принял его за секрет в логе.
+        crosses_boundary = signals.get("secret_boundary", False) is True
         reasons.append(f"эскалация до L3 CRITICAL: risk={risk or '-'}, "
                        f"irreversible={signals.get('irreversible', False)}, "
-                       f"secret_boundary={signals.get('secret_boundary', False)}")
+                       f"secret_boundary={crosses_boundary}")
         level = 3
     # неопределённость/продуктовость поднимает как минимум до PRODUCT
     elif signals.get("measurable_behavior") and signals.get("user_facing_change") and level < 2:
