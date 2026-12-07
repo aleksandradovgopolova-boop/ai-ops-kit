@@ -337,31 +337,40 @@ def _process_timeout(timeout):
     return seconds
 
 
+def _spawn_with_retry(command, root, out, err, *, env, timeout, started, progress):
+    """Запуск с одной повторной попыткой: возвращает (процесс, job) или бросает исключение.
+
+    Отдельной функцией, чтобы у вызывающего процесс всегда был определён (CodeQL
+    py/uninitialized-local-variable не видел, что цикл без break заканчивается raise).
+    """
+    for attempt in range(2):
+        remaining = timeout - (time.monotonic() - started)
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(command, timeout)
+        try:
+            return process_group.spawn(command, cwd=root, stdout=out, stderr=err, env=env)
+        except OSError as exc:
+            # Только отказ создания/exec ДО возврата Popen; ни wait, ни exit,
+            # ни неизвестный исход уже запущенного процесса сюда не попадают.
+            if attempt or exc.errno not in (errno.EAGAIN, errno.ETXTBSY):
+                raise
+            message = f"AI Ops: запуск не состоялся (errno={exc.errno}); одна повторная попытка"
+            err.write((message + "\n").encode())
+            err.flush()
+            if progress:
+                progress(message)
+            time.sleep(min(0.1, max(0, timeout - (time.monotonic() - started))))
+    raise AssertionError("недостижимо: вторая попытка возвращает процесс или бросает исключение")
+
+
 def run_process(command, root, directory, *, timeout=300, progress=None, env=None):
     """Ограниченный процесс с видимым прогрессом и диагностикой на диске."""
     timeout = _process_timeout(timeout)
     stdout, stderr = directory / "process.stdout.log", directory / "process.stderr.log"
     started = time.monotonic()
     with stdout.open("wb") as out, stderr.open("wb") as err, termination_guard():
-        for attempt in range(2):
-            remaining = timeout - (time.monotonic() - started)
-            if remaining <= 0:
-                raise subprocess.TimeoutExpired(command, timeout)
-            try:
-                process, windows_job = process_group.spawn(command, cwd=root, stdout=out, stderr=err,
-                                                           env=env)
-                break
-            except OSError as exc:
-                # Только отказ создания/exec ДО возврата Popen; ни wait, ни exit,
-                # ни неизвестный исход уже запущенного процесса сюда не попадают.
-                if attempt or exc.errno not in (errno.EAGAIN, errno.ETXTBSY):
-                    raise
-                message = f"AI Ops: запуск не состоялся (errno={exc.errno}); одна повторная попытка"
-                err.write((message + "\n").encode())
-                err.flush()
-                if progress:
-                    progress(message)
-                time.sleep(min(0.1, max(0, timeout - (time.monotonic() - started))))
+        process, windows_job = _spawn_with_retry(command, root, out, err, env=env, timeout=timeout,
+                                                 started=started, progress=progress)
         with process:
             try:
                 while True:
