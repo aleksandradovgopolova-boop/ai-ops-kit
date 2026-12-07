@@ -289,6 +289,8 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "live: live tests (require external services)")
     config.addinivalue_line("markers", "regression: regression tests for known bugs")
     config.addinivalue_line("markers", "slow: tests that take >10 seconds")
+    if not config.pluginmanager.has_plugin("ai-ops-ci-shard"):
+        config.pluginmanager.register(_CiShard(), "ai-ops-ci-shard")
 
 
 def pytest_collection_modifyitems(config, items):
@@ -312,6 +314,43 @@ def pytest_collection_modifyitems(config, items):
         tier = DIR_TIER.get(rel.parts[0]) if rel.parts else None
         if tier:
             item.add_marker(getattr(pytest.mark, tier))
+
+
+
+def pytest_addoption(parser):
+    parser.addoption("--ci-shard", default=None, metavar="K/N",
+                     help="оставить группу K из N (по файлам, ровно по времени; ai_ops_kit/devtools/ci_shard.py)")
+
+
+class _CiShard:
+    """Делит набор ПОСЛЕ фильтров -m/-k (trylast): в раскладку входят только реально идущие тесты."""
+
+    @pytest.hookimpl(trylast=True)
+    def pytest_collection_modifyitems(self, config, items):
+        spec = config.getoption("--ci-shard", default=None)
+        if spec:
+            _keep_ci_shard(config, items, spec)
+
+
+def _keep_ci_shard(config, items, spec):
+    """Группа CI быстрого набора: только файлы группы K/N, остальные — deselected."""
+    from ai_ops_kit.devtools import ci_shard
+
+    k, n = ci_shard.parse(spec)
+    root = Path(str(config.rootpath)).resolve()
+
+    def rel(item):
+        try:
+            return Path(str(item.path)).resolve().relative_to(root).as_posix()
+        except ValueError:
+            return str(item.path)
+
+    groups = ci_shard.assign({rel(i) for i in items}, ci_shard.load_weights(), n)
+    keep = [i for i in items if groups[rel(i)] == k]
+    dropped = [i for i in items if groups[rel(i)] != k]
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+        items[:] = keep
 
 
 

@@ -522,18 +522,22 @@ class TestMutationGateIsAPreconditionOfRelease:
     джобе `release` на том же релизном коммите. Вся джоба условна на нужде выпуска, поэтому per-step
     `if` на мутационном шаге больше не нужен — 6 минут не тратятся на обычных merge.
 
-    Проверяется СТРУКТУРА workflow (какой шаг с каким `if` и в каком порядке), а не текст файла:
-    достаточно, чтобы снятие условия или самого шага поймал хотя бы один assert."""
+    2026-12-07: гейт вынесен из `release` в джобу `mutation-gate` (3 части реестра параллельно, ~3.5 мин
+    вместо ~10.5 мин после full-gate). Предусловие держится зависимостью: `release` ждёт `mutation-gate`
+    и требует его success.
 
-    def _release_job(self):
+    Проверяется СТРУКТУРА workflow (какая джоба, с каким `if`, от чего зависит), а не текст файла:
+    достаточно, чтобы снятие условия, зависимости или самого шага поймал хотя бы один assert."""
+
+    def _jobs(self):
         wf = yaml.safe_load((KIT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))
-        return wf["jobs"]["release"]
+        return wf["jobs"]
 
-    def _steps(self):
-        return self._release_job()["steps"]
+    def _gate(self):
+        return self._jobs()["mutation-gate"]
 
     def _mutation_step(self):
-        for s in self._steps():
+        for s in self._gate()["steps"]:
             if "pytest" in str(s.get("run", "")) and "test_mutation_probe" in str(s.get("run", "")):
                 return s
         raise AssertionError("в release.yml нет шага, вызывающего мутационный гейт")
@@ -546,26 +550,26 @@ class TestMutationGateIsAPreconditionOfRelease:
             f"гейт зовётся не тем маркером, что в nightly-quality — гарантии синхронности нет: {run}")
 
     def test_the_mutation_gate_is_conditional_on_need_release(self):
-        """6 минут не тратятся, когда выпуск не нужен: вся джоба release условна на нужде выпуска
-        (#1376: per-step `if` заменён условием джобы, под которым стоит и создание тега)."""
-        assert "needs.check.outputs.needed == 'true'" in str(self._release_job().get("if")), \
-            self._release_job().get("if")
+        """Минуты не тратятся, когда выпуск не нужен: джоба гейта условна на нужде выпуска."""
+        assert "needs.check.outputs.needed == 'true'" in str(self._gate().get("if")), self._gate().get("if")
 
-    def test_the_mutation_gate_runs_before_the_tag_is_created(self):
-        """ПОРЯДОК — суть предусловия: гейт обязан стоять ДО создания тега/Release, иначе выпуск уже
-        опубликован к моменту проверки и падение ничего не предотвращает."""
-        steps = self._steps()
-        mut_idx = steps.index(self._mutation_step())
-        tag_idx = next(i for i, s in enumerate(steps)
-                       if "CHANGELOG" in str(s.get("name", "")) and s.get("run")
-                       and "gh release create" in str(s.get("run", "")))
-        assert mut_idx < tag_idx, (
-            "мутационный гейт стоит ПОСЛЕ создания тега — тег вышел бы до проверки")
+    def test_the_tag_waits_for_every_shard_of_the_gate(self):
+        """ПОРЯДОК — суть предусловия: тег создаёт `release`, а она ждёт гейт и требует его success.
+        Результат матричной джобы — success, только если прошли ВСЕ части."""
+        release = self._jobs()["release"]
+        assert "mutation-gate" in release["needs"], release["needs"]
+        assert "needs.mutation-gate.result == 'success'" in str(release["if"]), release["if"]
+
+    def test_shards_cover_the_whole_registry(self):
+        """Части матрицы — 1..N одного N: ни одна треть реестра не выпала."""
+        shards = self._gate()["strategy"]["matrix"]["shard"]
+        n = int(shards[0].split("/")[1])
+        assert sorted(shards) == [f"{k}/{n}" for k in range(1, n + 1)], shards
+        assert self._mutation_step()["env"]["AI_OPS_MUTATION_SHARD"] == "${{ matrix.shard }}"
 
     def test_the_gate_shares_the_release_commit(self):
-        """Гейт гонится на релизном SHA: та же джоба, тот же `checkout` на `github.sha` — релизный
-        merge-коммит (#1376: больше не `workflow_run.head_sha`, т.к. триггер теперь push в main)."""
-        checkout = next(s for s in self._steps() if "checkout" in str(s.get("uses", "")))
+        """Гейт гонится на релизном SHA: checkout на `github.sha` — релизный merge-коммит."""
+        checkout = next(s for s in self._gate()["steps"] if "checkout" in str(s.get("uses", "")))
         assert "github.sha" in str(checkout.get("with", {}).get("ref", "")), checkout
 
 

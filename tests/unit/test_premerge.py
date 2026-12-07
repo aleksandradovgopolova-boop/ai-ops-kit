@@ -207,7 +207,7 @@ def test_policy_matches_every_current_pr_workflow_job():
 
     root = Path(__file__).resolve().parents[2]
     policy = json.loads((root / 'quality/premerge-checks.json').read_text(encoding="utf-8"))
-    assert sum(map(len, policy.values())) == 20   # 2026-12-07: +selftests-u, +selftests-p (selftests-m разбита)
+    assert sum(map(len, policy.values())) == 22   # 2026-12-07: +selftests-u, +selftests-p (selftests-m разбита); +fast-3, +fast-4
     for filename, names in policy.items():
         workflow = yaml.safe_load((root / '.github/workflows' / filename).read_text(encoding="utf-8"))
         expanded = []

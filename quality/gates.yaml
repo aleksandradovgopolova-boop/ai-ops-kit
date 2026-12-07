@@ -839,6 +839,12 @@ required_checks_lifecycle:
   "package-quality / quality (fast-2, .github/ci-groups/fast-2.sh)":
     responsible_role: final-verifier
     retirement_condition: "Набор quality (fast-2, .github/ci-groups/fast-2.sh) полностью перенесён в другие обязательные группы без потери применимых тестов."
+  "package-quality / quality (fast-3, .github/ci-groups/fast-3.sh)":
+    responsible_role: final-verifier
+    retirement_condition: "Набор quality (fast-3, .github/ci-groups/fast-3.sh) полностью перенесён в другие обязательные группы без потери применимых тестов."
+  "package-quality / quality (fast-4, .github/ci-groups/fast-4.sh)":
+    responsible_role: final-verifier
+    retirement_condition: "Набор quality (fast-4, .github/ci-groups/fast-4.sh) полностью перенесён в другие обязательные группы без потери применимых тестов."
   "package-quality / quality (selftests-a, .github/ci-groups/selftests-a.sh)":
     responsible_role: final-verifier
     retirement_condition: "Набор quality (selftests-a, .github/ci-groups/selftests-a.sh) полностью перенесён в другие обязательные группы без потери применимых тестов."

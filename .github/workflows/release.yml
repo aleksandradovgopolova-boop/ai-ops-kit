@@ -102,13 +102,48 @@ jobs:
           pip install 'pyyaml==6.*' 'pytest==9.*' 'hypothesis==6.*'
           python3 -m pytest tests/unit/test_fleet_release_gate.py -q -m release_gate
 
+  # МУТАЦИОННЫЙ ГЕЙТ — ПРЕДУСЛОВИЕ ВЫПУСКА (работа `mutation-gate-on-release`).
+  # `test_every_declared_probe_of_the_kit_kills_its_mutant` доказывает, что тесты кита ЛОВЯТ
+  # регрессии (применяет объявленные мутации и проверяет, что охрана краснеет). В nightly-quality он
+  # идёт по расписанию и может лечь на ДРУГОЙ SHA, поэтому здесь он гонится на релизном коммите тем же
+  # маркером `-m nightly`, и `release` ждёт его успеха: падение любой части = тег/Release НЕ создаются.
+  # 2026-12-07: был шагом внутри `release` и шёл ~10.5 мин ПОСЛЕ full-gate. Теперь — отдельная джоба,
+  # реестр проб поделен на 3 части (AI_OPS_MUTATION_SHARD, mutation_probe.shard_ids: вместе — весь
+  # реестр, без пересечений), части идут параллельно друг другу и full-gate/field-rehearsal.
+  mutation-gate:
+    needs: check
+    if: ${{ needs.check.outputs.needed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/3", "2/3", "3/3"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version-file: .python-version}
+      - name: Мутационный гейт на релизном коммите (предусловие выпуска)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          AI_OPS_MUTATION_SHARD: ${{ matrix.shard }}
+        run: |
+          pip install 'pyyaml==6.*' 'pytest==9.*' 'pytest-xdist==3.*' 'hypothesis==6.*'
+          python3 -m pytest tests/unit/test_mutation_probe.py -q -m nightly
+
   release:
     # ИНВАРИАНТ: тег/Release создаются, только если выпуск нужен И полный набор ЗЕЛЁНЫЙ на этом SHA.
     # Явная проверка `full-gate.result == 'success'` намеренна: при падении полного набора эта джоба
     # не выполнится и тег не выйдет; при скипе full-gate (needed=false) условие тоже ложно.
-    needs: [check, full-gate, field-rehearsal]
+    needs: [check, full-gate, field-rehearsal, mutation-gate]
+    # Мутационный гейт (джоба mutation-gate, все части) обязан пройти: иначе тег не выходит.
     # Полный набор засчитан, если он прошёл здесь ИЛИ в PR на том же дереве (reused, см. шапку).
-    if: ${{ !cancelled() && needs.check.outputs.needed == 'true' && (needs.full-gate.result == 'success' || (needs.check.outputs.reused == 'true' && needs.full-gate.result == 'skipped')) && needs.field-rehearsal.result == 'success' }}
+    if: ${{ !cancelled() && needs.check.outputs.needed == 'true' && (needs.full-gate.result == 'success' || (needs.check.outputs.reused == 'true' && needs.full-gate.result == 'skipped')) && needs.field-rehearsal.result == 'success' && needs.mutation-gate.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write   # тег и Release
@@ -117,26 +152,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-      # МУТАЦИОННЫЙ ГЕЙТ — ПРЕДУСЛОВИЕ ВЫПУСКА, И ИМЕННО СИНХРОННОЕ (работа `mutation-gate-on-release`).
-      # `test_every_declared_probe_of_the_kit_kills_its_mutant` доказывает, что тесты кита ЛОВЯТ
-      # регрессии (применяет объявленные мутации и проверяет, что охрана краснеет). Раньше он жил
-      # только в nightly-quality.yml — на cron ~03:37 UTC и на push в main, — а выпуск триггерился по
-      # `workflow_run` от package-quality и НЕ дожидался его. Итог: тег/Release могли выйти на коммите,
-      # для которого этот гейт не прогонялся вовсе (ночь идёт по расписанию и может лечь на ДРУГОЙ
-      # SHA). Ждать nightly здесь нельзя: расписание не гарантирует прогон ИМЕННО релизного коммита.
-      # Поэтому гейт гонится ЗДЕСЬ, синхронно, на релизном SHA (тот же checkout), тем же маркером
-      # `-m nightly`, что и nightly-quality. Падение гейта = падение джобы: тег/Release НЕ создаются.
-      - name: Установить Python для мутационного гейта
+      - name: Установить Python для гейтов выпуска
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: {python-version-file: .python-version}
-      - name: Мутационный гейт на релизном коммите (предусловие выпуска)
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-        run: |
-          pip install 'pyyaml==6.*' 'pytest==9.*' 'pytest-xdist==3.*' 'hypothesis==6.*'
-          # Тот же маркер, что в nightly-quality.yml; область сужена до самого мутационного гейта,
-          # чтобы выпуск ждал ровно доказательство «тесты ловят регрессии», а не агрегатный bench.
-          python3 -m pytest tests/unit/test_mutation_probe.py -q -m nightly
+      - name: Зависимости гейтов выпуска
+        run: pip install 'pyyaml==6.*' 'pytest==9.*' 'hypothesis==6.*'
 
       # ГЕЙТ ДРЕНАЖА ОЧЕРЕДИ ЗАЯВЛЕНИЙ (работа `release-drains-the-changelog-queue`, аудит A2).
       # Релиз собирает CHANGELOG из newsfragments/ и очищает очередь (сборка towncrier в release_bump

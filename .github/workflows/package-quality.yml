@@ -75,6 +75,13 @@ jobs:
             script: .github/ci-groups/fast-1.sh
           - group: fast-2
             script: .github/ci-groups/fast-2.sh
+          # 2026-12-07: набор `fast` вырос до 11 400 тестов, две группы шли по 9+ мин. Теперь четыре
+          # группы ПО ФАЙЛАМ, ровно по замеренному времени (`--ci-shard K/4`, ai_ops_kit/devtools/ci_shard.py);
+          # партиция полная и непересекающаяся по построению (tests/unit/test_ci_shard.py).
+          - group: fast-3
+            script: .github/ci-groups/fast-3.sh
+          - group: fast-4
+            script: .github/ci-groups/fast-4.sh
           - group: selftests-a
             script: .github/ci-groups/selftests-a.sh
           - group: selftests-m

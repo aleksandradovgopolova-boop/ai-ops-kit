@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -70,9 +71,15 @@ def test_every_declared_probe_of_the_kit_kills_its_mutant():
     Это не про аккуратность автора: выживший мутант означает, что механизм держится на честном слове
     и его можно молча снести, оставив контур зелёным. Ровно тот класс, который 11 джоб CI не видят.
     """
-    rep = mp.run(PKG_ROOT, workers=4)
+    # Выпуск делит реестр между машинами: AI_OPS_MUTATION_SHARD=K/N (2026-12-07). Без переменной —
+    # весь реестр, как в nightly-quality.
+    probes = mp.load_probes(PKG_ROOT)
+    spec = os.environ.get("AI_OPS_MUTATION_SHARD", "")
+    ids = mp.shard_ids(probes, *map(int, spec.split("/"))) if spec else [p["id"] for p in probes]
+    assert ids, f"часть {spec} пуста — проверять нечего"
+    rep = mp.run(PKG_ROOT, only=ids, workers=4)
 
-    assert rep["checked"] == len(mp.load_probes(PKG_ROOT)), "часть реестра потеряна при распределении"
+    assert rep["checked"] == len(ids), "часть реестра потеряна при распределении"
     assert rep["checked"] > 0, "реестр проб пуст — контур ничего не охраняет"
     assert rep["survived"] == [], (
         f"мутанты ВЫЖИЛИ (охрана не проверяется ничем): {rep['survived']}")
@@ -445,3 +452,19 @@ def test_missing_item_kind_evidence_is_not_silently_accepted(tmp_path):
         "    for item in items:\n        item.user_properties.clear()\n", encoding="utf-8")
     result = mp.run(root)
     assert result["not_verified"] == ["guard-refuses-none"], result
+
+
+@pytest.mark.parametrize("n", [1, 2, 3, 5])
+def test_release_shards_cover_the_registry_exactly_once(n):
+    """Части выпуска вместе дают весь реестр проб, ни одна проба не теряется и не идёт дважды."""
+    probes = mp.load_probes(PKG_ROOT)
+    parts = [mp.shard_ids(probes, k, n) for k in range(1, n + 1)]
+    flat = [i for part in parts for i in part]
+    assert sorted(flat) == sorted(p["id"] for p in probes)
+    assert len(flat) == len(set(flat))
+
+
+@pytest.mark.parametrize("k, n", [(0, 3), (4, 3), (1, 0)])
+def test_release_shard_out_of_range_is_refused(k, n):
+    with pytest.raises(ValueError):
+        mp.shard_ids(mp.load_probes(PKG_ROOT), k, n)

@@ -206,6 +206,14 @@ def _run_serial(root, probes, python=None, timeout=900) -> dict:
             "survived": survived, "not_verified": not_verified, "probes": out}
 
 
+def shard_ids(probes: list, k: int, n: int) -> list:
+    """Пробы части K из N (с единицы): каждая N-я по порядку реестра. Части вместе = весь реестр,
+    без пересечений. Выпуск гоняет части на разных машинах одновременно (2026-12-07)."""
+    if not (n >= 1 and 1 <= k <= n):
+        raise ValueError(f"часть {k}/{n} вне 1..N")
+    return [p["id"] for p in probes][k - 1::n]
+
+
 def run(root=None, only=None, python=None, timeout=900, workers=1) -> dict:
     """Bounded opt-in parallelism; every worker owns a private disposable repository copy.
 

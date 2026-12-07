@@ -17,7 +17,8 @@ _CI_INPUTS = ("quality/premerge-checks.json", ".github/workflows/package-quality
               ".github/workflows/docs.yml", ".github/workflows/pr-smoke.yml",
               "pyproject.toml", "pytest.ini", "scripts/check-full.sh",
               *[".github/ci-groups/" + n + ".sh" for n in
-                ("fast-1", "fast-2", "selftests-a", "selftests-m", "contracts")])
+                ("fast-1", "fast-2", "fast-3", "fast-4", "selftests-a", "selftests-m",
+                 "selftests-u", "selftests-p", "contracts")])
 _INPUTS = ("VERSION", "planning/plan.yaml", "quality/premerge-checks.json",
            "registry/release-claims.yaml", ".github/workflows/release.yml",
            ".github/workflows/package-quality.yml", "history/plan-history.yaml",
@@ -478,6 +479,28 @@ def _release_job_results(root, policy):
     return expected
 
 
+FULL_GATE = "full-gate"
+PR_GATE_STEP = "Проверено ли это дерево полным набором в PR"
+REUSED_RELEASE_CLAUSE = "(needs.check.outputs.reused == 'true' && needs.full-gate.result == 'skipped')"
+
+
+def _full_gate_reused(workflow, jobs) -> bool:
+    """Прогон выпуска засчитал полный набор из PR (2026-12-07). Доказательство — сам прогон:
+    все записи full-gate пропущены, шаг сверки с PR в `check` прошёл, а `release` запущена. При
+    пропущенном full-gate её условие истинно только по ветке reused (её наличие сверяется с
+    release.yml) — иначе пропуск означал бы «выпуск не нужен» и `release` не стартовала бы."""
+    if REUSED_RELEASE_CLAUSE not in str(workflow.get("jobs", {}).get("release", {}).get("if", "")):
+        return False
+    gate = [j for j in jobs if j.get("name") == FULL_GATE or str(j.get("name", "")).startswith(FULL_GATE + " / ")]
+    if not gate or any(j.get("conclusion") != "skipped" for j in gate):
+        return False
+    check = [j for j in jobs if j.get("name") == "check"]
+    if len(check) != 1 or check[0].get("conclusion") != "success":
+        return False
+    steps = [s for s in check[0].get("steps") or [] if s.get("name") == PR_GATE_STEP]
+    return len(steps) == 1 and steps[0].get("status") == "completed" and steps[0].get("conclusion") == "success"
+
+
 def final_release_observed(root, snapshot, policy, target):
     """Наблюдает actual stock release SHA/attempt/jobs/шаги; не даёт прав публикации."""
     if snapshot["source"]["version"] != target or release_assembly.pending_fragments(Path(root)):
@@ -499,7 +522,14 @@ def final_release_observed(root, snapshot, policy, target):
     jobs = run.get("jobs", [])
     if type(run.get("total_jobs")) is not int or run["total_jobs"] != len(jobs):
         return False
-    for name, conclusion in _release_job_results(root, policy).items():
+    workflow = yaml.safe_load((Path(root) / ".github/workflows/release.yml").read_text(encoding="utf-8"))
+    expected_jobs = _release_job_results(root, policy)
+    if _full_gate_reused(workflow, jobs):
+        # 2026-12-07: full-gate не повторялся — то же дерево прошло полный набор в PR (release_pr_gate).
+        expected_jobs = {n: c for n, c in expected_jobs.items() if not n.startswith(FULL_GATE + " / ")}
+    for shard in workflow["jobs"].get("mutation-gate", {}).get("strategy", {}).get("matrix", {}).get("shard", []):
+        expected_jobs[f"mutation-gate ({shard})"] = "success"
+    for name, conclusion in expected_jobs.items():
         found = [j for j in jobs if j.get("name") == name]
         if len(found) != 1:
             return False
@@ -508,10 +538,9 @@ def final_release_observed(root, snapshot, policy, target):
         publishing = name == "release" and job.get("status") == "in_progress" and job.get("conclusion") is None
         if not (success or publishing):
             return False
-    workflow = yaml.safe_load((Path(root) / ".github/workflows/release.yml").read_text(encoding="utf-8"))
     expected = [s.get("name") for s in workflow["jobs"]["release"]["steps"]
-                if "pytest" in s.get("run", "")]
-    if len(expected) < 3 or any(not n for n in expected):
+                if "python3 -m pytest" in s.get("run", "")]
+    if len(expected) < 2 or any(not n for n in expected):
         return False
     steps = next(j["steps"] for j in jobs if j["name"] == "release")
     return all(len([s for s in steps if s.get("name") == name and s.get("status") == "completed"
