@@ -331,9 +331,13 @@ def test_pr_scope_is_declared_and_cannot_replace_exact_release_gate(claims):
     release = yaml.safe_load((PKG / ".github/workflows/release.yml").read_text(encoding="utf-8"))
     job = release["jobs"]["release"]
     steps = job["steps"]
-    mutation = next(i for i, step in enumerate(steps) if "test_mutation_probe.py" in step.get("run", ""))
-    tag = next(i for i, step in enumerate(steps) if "gh release create" in step.get("run", ""))
-    assert mutation < tag and "-m nightly" in steps[mutation]["run"]
+    # 2026-12-07: мутационный гейт — отдельная джоба `mutation-gate` (части параллельно); тег ставит
+    # `release`, которая ждёт её и требует success. Порядок «гейт до тега» держит зависимость джоб.
+    gate = release["jobs"]["mutation-gate"]
+    mutation = next(s for s in gate["steps"] if "test_mutation_probe.py" in s.get("run", ""))
+    assert "-m nightly" in mutation["run"]
+    assert "mutation-gate" in job["needs"] and "needs.mutation-gate.result == 'success'" in str(job["if"])
+    assert gate["steps"][0]["with"]["ref"] == "${{ github.sha }}"
     # #1376: финальный полный гейт перенесён в release (триггер push в main, а не workflow_run);
     # гейты гонятся на ТОЧНОМ релизном SHA — github.sha, т.е. merge-коммите. Вся джоба release
     # условна на нужде выпуска, поэтому per-step `if` заменён условием джобы.
@@ -344,8 +348,10 @@ def test_pr_scope_is_declared_and_cannot_replace_exact_release_gate(claims):
 @pytest.mark.parametrize("mutation_exit", [0, 7])
 def test_actual_release_commands_never_tag_after_mutation_failure(tmp_path, mutation_exit):
     """Реальные run-блоки workflow; внешние tools заменены записью действий, сеть не нужна."""
-    steps = yaml.safe_load((PKG / ".github/workflows/release.yml").read_text(encoding="utf-8"))["jobs"]["release"]["steps"]
-    first = next(i for i, step in enumerate(steps) if "test_mutation_probe.py" in step.get("run", ""))
+    jobs = yaml.safe_load((PKG / ".github/workflows/release.yml").read_text(encoding="utf-8"))["jobs"]
+    steps = jobs["release"]["steps"]
+    gate_run = next(s["run"] for s in jobs["mutation-gate"]["steps"] if "test_mutation_probe.py" in s.get("run", ""))
+    first = next(i for i, step in enumerate(steps) if step.get("run"))
     last = next(i for i, step in enumerate(steps) if "gh release create" in step.get("run", ""))
     bindir = tmp_path / "bin"
     bindir.mkdir()
@@ -373,7 +379,11 @@ with Path(os.environ["EVENTS"]).open("a") as stream: stream.write("tag\\n")
 ''', encoding="utf-8")
     fake_gh.chmod(0o755)
     # Окно «готов» на пульте (#1446) ничего не решает и ходит в сеть — вне этой проверки гейтов.
-    commands = "\n".join(step.get("run", "") for step in steps[first:last+1] if step.get("id") != "ready_window")
+    # Гейт — своя джоба (2026-12-07): её run-блок исполняется первым, и `release` стартует только
+    # после её success (needs + if, проверено выше и в test_release_gates) — здесь это `&&`.
+    commands = gate_run + "\n" + "\n".join(
+        step.get("run", "") for step in steps[first:last+1] if step.get("id") != "ready_window")
+    assert "needs.mutation-gate.result == 'success'" in str(jobs["release"]["if"])
     commands = commands.replace("/tmp/notes.md", str(tmp_path / "notes.md"))
     env = {**os.environ, "PATH": str(bindir) + os.pathsep + os.environ["PATH"],
            "EVENTS": str(events), "MUTATION_EXIT": str(mutation_exit), "VERSION": "0.0.1",

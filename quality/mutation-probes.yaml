@@ -1029,7 +1029,7 @@ probes:
   covers:
   - .github/workflows/release.yml
   file: .github/workflows/release.yml
-  find: "    if: ${{ !cancelled() && needs.check.outputs.needed == 'true' && (needs.full-gate.result == 'success' || (needs.check.outputs.reused == 'true' && needs.full-gate.result == 'skipped')) && needs.field-rehearsal.result == 'success' }}"
+  find: "    if: ${{ !cancelled() && needs.check.outputs.needed == 'true' && (needs.full-gate.result == 'success' || (needs.check.outputs.reused == 'true' && needs.full-gate.result == 'skipped')) && needs.field-rehearsal.result == 'success' && needs.mutation-gate.result == 'success' }}"
   replace_with: "    if: ${{ true }}"
   tests:
   - tests/unit/test_release_gates.py

@@ -33,8 +33,14 @@ contexts:
   # после слияния не отчитается никогда и, оставшись в required, повесит очередь.
   - package-quality / quality (fast-1)
   - package-quality / quality (fast-2)
+  # 2026-12-07: `fast` — четыре группы по файлам (fast-1..fast-4, ai_ops_kit/devtools/ci_shard.py);
+  # из selftests-m вынесены два тяжёлых файла в selftests-u/selftests-p. Все обязаны блокировать мёрж.
+  - package-quality / quality (fast-3)
+  - package-quality / quality (fast-4)
   - package-quality / quality (selftests-a)
   - package-quality / quality (selftests-m)
+  - package-quality / quality (selftests-u)
+  - package-quality / quality (selftests-p)
   - package-quality / quality (contracts)
   # coverage снят с обязательных 2026-09-03: держал стену ~10.8 мин на каждом PR, за окно прогонов
   # не поймал ничего. Owner убрал его из branch protection; джоба переехала в nightly-coverage.yml

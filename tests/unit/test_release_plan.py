@@ -259,12 +259,19 @@ def test_semantic_transition_ignores_run_ids_but_not_ready_or_policy_failure(rel
     assert before["semantic_fingerprint"] != rp.build(root, snap)["semantic_fingerprint"]
 
 
-def release_run(root, *, publishing=True):
+def release_run(root, *, publishing=True, reused=False):
     workflow = yaml.safe_load((root / ".github/workflows/release.yml").read_text(encoding="utf-8"))
     policy = json.loads((root / "quality/premerge-checks.json").read_text(encoding="utf-8"))
-    expected = [s["name"] for s in workflow["jobs"]["release"]["steps"] if "pytest" in s.get("run", "")]
+    expected = [s["name"] for s in workflow["jobs"]["release"]["steps"] if "python3 -m pytest" in s.get("run", "")]
     jobs = [{"name": name, "status": "completed", "conclusion": "success"} for name in
             ["check", *["full-gate / " + n for n in policy["package-quality.yml"]]]]
+    jobs[0]["steps"] = [{"name": rp.PR_GATE_STEP, "status": "completed", "conclusion": "success"}]
+    jobs += [{"name": f"mutation-gate ({s})", "status": "completed", "conclusion": "success"}
+             for s in workflow["jobs"]["mutation-gate"]["strategy"]["matrix"]["shard"]]
+    if reused:
+        # Так GitHub показывает пропущенный вызов reusable workflow: одна джоба `full-gate`, skipped.
+        jobs = [j for j in jobs if not j["name"].startswith("full-gate / ")]
+        jobs.insert(1, {"name": "full-gate", "status": "completed", "conclusion": "skipped"})
     # Фактический профиль stock release run 41065592704: две PR-only jobs неприменимы; наблюдательный
     # smoke-macos в релизе не запускается (skip_advisory_macos: true — невыданная машина держала тег 4.16.1).
     for job in jobs:
@@ -351,6 +358,49 @@ def test_changed_release_applicability_invalidates_old_snapshot(release_case):
     path = root / ".github/workflows/package-quality.yml"
     path.write_text(path.read_text(encoding="utf-8") + "\n# changed applicability input\n", encoding="utf-8")
     assert "source_unknown_or_invalid" in rp.build(root, snap)["blockers"]
+
+
+def _final_case(root, snap):
+    (root / "VERSION").write_text("4.12.0\n", encoding="utf-8")
+    snap["source"]["version"] = "4.12.0"
+    (root / "newsfragments/new.feat.md").unlink()
+    snap["input_digests"] = rp.input_digests(root)
+
+
+def test_release_reusing_the_pr_full_gate_is_observed_as_ready(release_case):
+    """2026-12-07: full-gate не повторялся (то же дерево прошло его в PR) — пульт видит «готов»."""
+    root, snap = release_case
+    _final_case(root, snap)
+    snap["release_ci"] = [release_run(root, reused=True)]
+    result = rp.build(root, snap)
+    assert result["release_ready"] and result["final_release_checks_observed"], result.get("blockers")
+
+
+@pytest.mark.parametrize("gap", ["gate_ran_partly", "no_pr_gate_step", "pr_gate_step_failed",
+                                 "mutation_shard_failed", "mutation_shard_missing", "workflow_without_reuse"])
+def test_reuse_needs_every_proof(release_case, gap):
+    """Переиспользование — не лазейка: без любого из доказательств «готов» не показывается."""
+    root, snap = release_case
+    _final_case(root, snap)
+    run = release_run(root, reused=True)
+    if gap == "gate_ran_partly":
+        run["jobs"].insert(2, {"name": "full-gate / lint", "status": "completed", "conclusion": "success"})
+        run["total_jobs"] = len(run["jobs"])
+    elif gap == "no_pr_gate_step":
+        run["jobs"][0]["steps"] = []
+    elif gap == "pr_gate_step_failed":
+        run["jobs"][0]["steps"][0]["conclusion"] = "failure"
+    elif gap == "mutation_shard_failed":
+        next(j for j in run["jobs"] if j["name"].startswith("mutation-gate"))["conclusion"] = "failure"
+    elif gap == "mutation_shard_missing":
+        run["jobs"] = [j for j in run["jobs"] if j["name"] != "mutation-gate (3/3)"]
+        run["total_jobs"] = len(run["jobs"])
+    else:
+        path = root / ".github/workflows/release.yml"
+        path.write_text(path.read_text(encoding="utf-8").replace(rp.REUSED_RELEASE_CLAUSE, "false"), encoding="utf-8")
+        snap["input_digests"] = rp.input_digests(root)
+    snap["release_ci"] = [run]
+    assert not rp.build(root, snap)["release_ready"]
 
 
 @pytest.mark.parametrize("failure", ["old_sha", "cancelled", "failed", "skipped_gate", "mutation_pending", "wrong_attempt", "truncated"])

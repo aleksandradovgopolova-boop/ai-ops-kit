@@ -17,6 +17,8 @@
     "quality (contracts, .github/ci-groups/contracts.sh)",
     "quality (fast-1, .github/ci-groups/fast-1.sh)",
     "quality (fast-2, .github/ci-groups/fast-2.sh)",
+    "quality (fast-3, .github/ci-groups/fast-3.sh)",
+    "quality (fast-4, .github/ci-groups/fast-4.sh)",
     "quality (selftests-a, .github/ci-groups/selftests-a.sh)",
     "quality (selftests-m, .github/ci-groups/selftests-m.sh)",
     "quality (selftests-p, .github/ci-groups/selftests-p.sh)",

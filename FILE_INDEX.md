@@ -830,7 +830,7 @@ workflow (release.yml: VERSION в main -> тег + Release; идемпотент
 - `.github/workflows/pr-smoke.yml`
 - `.github/workflows/uv-pilot.yml` — пилот воспроизводимого dev-окружения parent (advisory)
 - `.github/workflows/release.yml`
-- `.github/ci-groups/{fast-1,fast-2,contracts,selftests-a,selftests-m}.sh` — разбиение полного контура на группы
+- `.github/ci-groups/{fast-1,fast-2,fast-3,fast-4,contracts,selftests-a,selftests-m,selftests-u,selftests-p}.sh` — разбиение полного контура на группы
 
 - `qualification/decision-plane/` — фиксированный smoke-корпус, локальный baseline JSON/Markdown и инструкция живого сравнения current / LLM / Jev; ограничения и незавершённые прогоны объявлены явно
 - `ai_ops_kit/providers/skill_context.py` — разрешение объявленных skills до вызова executor; unavailable блокирует стадию (#1251)
