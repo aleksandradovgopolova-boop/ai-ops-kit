@@ -19,6 +19,8 @@
     "quality (fast-2, .github/ci-groups/fast-2.sh)",
     "quality (selftests-a, .github/ci-groups/selftests-a.sh)",
     "quality (selftests-m, .github/ci-groups/selftests-m.sh)",
+    "quality (selftests-p, .github/ci-groups/selftests-p.sh)",
+    "quality (selftests-u, .github/ci-groups/selftests-u.sh)",
     "security-scan",
     "smoke-macos",
     "upgrade-path"
