@@ -22,8 +22,8 @@
 # JSON-массив поддерживаемых CodeQL language id. Пустой/ошибочный override — ошибка, не пропуск.
 # Без подходящих исходников анализ явно пропускается; это не доказательство SAST.
 #
-# ПИНЫ ДЕЙСТВИЙ. Здесь действия закреплены по МАЖОРНОМУ тегу. Для OpenSSF Pinned-Dependencies закрепите
-# их на commit SHA (см. SUPPLY-CHAIN.md); Dependabot (github-actions) будет двигать SHA за вас.
+# ПИНЫ ДЕЙСТВИЙ. Действия закреплены на commit SHA (тег рядом в комментарии) — OpenSSF
+# Pinned-Dependencies засчитан; Dependabot (github-actions) двигает SHA за вас (см. SUPPLY-CHAIN.md).
 name: ai-ops-codeql
 on:
   push:

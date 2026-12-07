@@ -44,3 +44,28 @@ def test_workflow_level_token_never_writes(path):
         return
     writes = [k for k, v in perms.items() if v == "write"]
     assert not writes, f"{path.name}: запись на весь workflow ({writes}) — выдайте её джобе, которой она нужна"
+
+
+def test_secret_scan_does_not_flag_kit_checksums():
+    """gitleaks в дочке не принимает суммы файлов кита за ключи (поле 4.18.0: ai-ops-cockpit, 8 ложных).
+
+    Без своего `.gitleaks.toml` у проекта шаблон собирает настройку: правила по умолчанию +
+    исключение ровно `.ai/managed/.checksums.json`. Чужой файл не исключается.
+    """
+    import tomllib
+
+    wf = yaml.safe_load((PKG / "templates" / "ci" / "ai-ops-secret-scan.yml").read_text(encoding="utf-8"))
+    steps = wf["jobs"]["gitleaks"]["steps"]
+    cfg_step = next(i for i, s in enumerate(steps) if "GITLEAKS_CONFIG" in s.get("run", ""))
+    scan_step = next(i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("gitleaks/"))
+    assert cfg_step < scan_step
+    run = steps[cfg_step]["run"]
+    assert "if [ -f .gitleaks.toml ]" in run, "свой .gitleaks.toml проекта не перезаписывается"
+    toml_text = run.split("<<'TOML'\n", 1)[1].split("\nTOML\n", 1)[0]
+    cfg = tomllib.loads(toml_text)
+    assert cfg["extend"] == {"useDefault": True}
+    (pattern,) = cfg["allowlist"]["paths"]
+    assert re.search(pattern, ".ai/managed/.checksums.json")
+    for other in (".ai/managed/ai_ops_kit/shared/secret_formats.py", "src/.ai/managed/.checksums.json",
+                  ".ai/managed/.checksums.json.bak", "config/secrets.json"):
+        assert not re.search(pattern, other), other
