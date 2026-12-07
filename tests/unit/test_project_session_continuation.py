@@ -64,7 +64,7 @@ def test_actual_new_user_turn_resumes_finalizes_and_next_request_is_distinct(pro
     paths = list(saved["input_receipts"])
     assert len(paths) == 1 and paths[0] in context
     receipt_path = project / paths[0]
-    receipt = json.loads(receipt_path.read_text())
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     assert receipt["identity_scope"] == ("reliable" if turn else "unreliable")
     assert receipt["request_id"] == task["request_id"] and receipt["turn_id"] == turn
     assert "approved" in receipt["prompt"] and receipt_path.stat().st_mode & 0o777 == 0o600
@@ -108,14 +108,14 @@ def test_invalid_handoff_never_records_input_or_replaces_task(project, monkeypat
     elif damage == "missing-claim":
         claim.unlink()
     elif damage == "claim-content":
-        claim.write_text("unknown outcome")
+        claim.write_text("unknown outcome", encoding="utf-8")
     elif damage == "symlink-claim":
         claim.unlink()
         other = directory / "other-claim"
-        other.write_text("")
+        other.write_text("", encoding="utf-8")
         claim.symlink_to(other)
     elif damage == "plan":
-        (project / f"features/session-{task['request_id']}/run-plan.yaml").write_text("tampered")
+        (project / f"features/session-{task['request_id']}/run-plan.yaml").write_text("tampered", encoding="utf-8")
     elif damage == "binding":
         task["binding"]["managed_sha256"] = "0" * 64
     elif damage == "empty-files":
@@ -149,11 +149,11 @@ def test_input_receipt_tamper_fails_closed(project, monkeypatch, damage):
     task = sessions.load(project, "codex", "complete")
     receipt = project / next(iter(task["input_receipts"]))
     if damage == "edit":
-        receipt.write_text("{}")
+        receipt.write_text("{}", encoding="utf-8")
     elif damage == "delete":
         receipt.unlink()
     else:
-        (receipt.parent / "foreign.json").write_text("{}")
+        (receipt.parent / "foreign.json").write_text("{}", encoding="utf-8")
     assert shell_hook(project, "codex", turn="turn-three")["continue"] is False
     assert cli.main(["finalize", *args]) == 2
     assert sessions.load(project, "codex", "complete")["status"] != "accepted"
@@ -195,13 +195,13 @@ def test_input_during_real_check_invalidates_worker_scope(project, monkeypatch):
     verify = project / "verify.py"
     payload = dict(cwd=str(project), session_id="complete", hook_event_name="UserPromptSubmit",
                    turn_id="during-verification", prompt="Уточнение во время проверки")
-    verify.write_text(verify.read_text() + '\nimport subprocess, sys, os, json\n'
+    verify.write_text(verify.read_text(encoding="utf-8") + '\nimport subprocess, sys, os, json\n'
         + "marker = Path('.ai/runtime/input-during-check')\n"
         + 'if not marker.exists():\n'
         + '    marker.write_text("once")\n'
         + f'    env = dict(os.environ, PYTHONPATH={str(KIT)!r})\n'
         + f'    p = subprocess.run([sys.executable, "-m", "ai_ops_kit.cli.project_session", "hook", "--runtime", "claude-code"], input={json.dumps(payload)!r}, text=True, capture_output=True, env=env, check=True)\n'
-        + '    assert json.loads(p.stdout).get("continue") is not False\n')
+        + '    assert json.loads(p.stdout).get("continue") is not False\n', encoding="utf-8")
     sessions.git(project, "add", "verify.py")
     sessions.git(project, "commit", "-qm", "actual check with concurrent input fixture")
     assert cli.main(["finalize", *args]) == 1
@@ -215,7 +215,7 @@ def test_input_during_real_check_invalidates_worker_scope(project, monkeypatch):
 
 def test_runtime_payload_must_be_ignored_before_recording(project, monkeypatch):
     task, _ = prepared(project, monkeypatch, "codex")
-    (project / ".gitignore").write_text("__pycache__/\n")
+    (project / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
     assert shell_hook(project, "codex")["continue"] is False
     assert sessions.load(project, "codex", "complete") == task
     assert not list(sessions.session_dir(project, "codex", "complete").glob("*.inputs"))
@@ -267,16 +267,16 @@ def test_requested_pending_intake_answer_preserves_original_and_supplied_signals
     bootstrap = project / ".ai/managed/templates/runtime/team_hook.py"
     bootstrap.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(KIT / "templates/runtime/team_hook.py", bootstrap)
-    (project / ".gitignore").write_text(".ai/runtime/\n__pycache__/\n")
+    (project / ".gitignore").write_text(".ai/runtime/\n__pycache__/\n", encoding="utf-8")
     cfgpath = project / ".ai-ops.yaml"
-    cfg = yaml.safe_load(cfgpath.read_text())
+    cfg = yaml.safe_load(cfgpath.read_text(encoding="utf-8"))
     cfg["verification"] = {"commands": {"test": "python3 verify.py"}}
-    cfgpath.write_text(yaml.safe_dump(cfg))
-    (project / "pyproject.toml").write_text('[project]\nname="fixture"\nversion="1.0.0"\n')
-    (project / "result.py").write_text("VALUE = 0\n")
+    cfgpath.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    (project / "pyproject.toml").write_text('[project]\nname="fixture"\nversion="1.0.0"\n', encoding="utf-8")
+    (project / "result.py").write_text("VALUE = 0\n", encoding="utf-8")
     (project / "verify.py").write_text("from pathlib import Path\n"
         "Path('.ai/runtime/check-ran').write_text('real pending flow check')\n"
-        "assert Path('result.py').read_text() == 'VALUE = 7\\n'\n")
+        "assert Path('result.py').read_text() == 'VALUE = 7\\n'\n", encoding="utf-8")
     sessions.git(project, "add", "-A")
     sessions.git(project, "commit", "-qm", "pending intake fixture")
     assert shell_hook(project, runtime, "Исследуй архитектуру", "turn-one").get("continue") is not False
@@ -306,7 +306,7 @@ def test_requested_pending_intake_answer_preserves_original_and_supplied_signals
     assert len(final["input_receipts"]) == 2
     assert len(list(sessions.session_dir(project, runtime, "complete").glob("*.execution-claim"))) == 1
     assert not sessions.verify(project, runtime, "complete")["accepted"]
-    (project / "result.py").write_text("VALUE = 7\n")
+    (project / "result.py").write_text("VALUE = 7\n", encoding="utf-8")
     sessions.git(project, "add", "-A")
     sessions.git(project, "commit", "-qm", "real result of continued pending task")
     assert cli.main(["finalize", *args]) == 1  # обязательное независимое acceptance ещё отсутствует
@@ -316,7 +316,7 @@ def test_requested_pending_intake_answer_preserves_original_and_supplied_signals
     assert cli.main(["finalize", *args, "--review-digests", json.dumps(digests)]) == 0
     assert cli.main(["reconcile", *args]) == 0
     assert sessions.verify(project, runtime, "complete")["accepted"]
-    assert (project / ".ai/runtime/check-ran").read_text() == "real pending flow check"
+    assert (project / ".ai/runtime/check-ran").read_text(encoding="utf-8") == "real pending flow check"
     assert shell_hook(project, runtime, "Следующая настоящая задача", "next-real-request").get("continue") is not False
     assert sessions.load(project, runtime, "complete")["request_id"] != original["request_id"]
     assert len(list(sessions.session_dir(project, runtime, "complete").glob("*.execution-claim"))) == 1

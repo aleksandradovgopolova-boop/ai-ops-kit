@@ -141,9 +141,9 @@ class TestValidatorCatchesDesync:
 def repo(tmp_path):
     workflows = tmp_path / '.github' / 'workflows'
     workflows.mkdir(parents=True)
-    (workflows / 'test.yml').write_text('jobs:\n  real-job:\n    runs-on: ubuntu-latest\n')
+    (workflows / 'test.yml').write_text('jobs:\n  real-job:\n    runs-on: ubuntu-latest\n', encoding="utf-8")
     (tmp_path / 'quality').mkdir()
-    (tmp_path / 'quality' / 'required-contexts.yaml').write_text('contexts: [test / real-job]\n')
+    (tmp_path / 'quality' / 'required-contexts.yaml').write_text('contexts: [test / real-job]\n', encoding="utf-8")
     return tmp_path
 
 
@@ -181,8 +181,8 @@ def test_snapshot_mutation_proves_missing_required(validator, repo):
 
 
 def test_required_job_removed_from_workflow_is_detected(validator, repo):
-    (repo / '.github/workflows/test.yml').write_text('jobs:\n  other-job: {}\n')
-    assert 'real-job' not in (repo / '.github/workflows/test.yml').read_text()
+    (repo / '.github/workflows/test.yml').write_text('jobs:\n  other-job: {}\n', encoding="utf-8")
+    assert 'real-job' not in (repo / '.github/workflows/test.yml').read_text(encoding="utf-8")
     result = validator.validate(repo, github_snapshot=snapshot(['real-job']))
     assert not result['workflow_ok'] and not result['ok']
     assert result['missing_jobs'] == ['test / real-job']
@@ -190,7 +190,7 @@ def test_required_job_removed_from_workflow_is_detected(validator, repo):
 
 
 def test_undeclared_required_job_is_drift(validator, repo):
-    with (repo / '.github/workflows/test.yml').open('a') as output:
+    with (repo / '.github/workflows/test.yml').open('a', encoding="utf-8") as output:
         output.write('  extra-job: {}\n')
     result = validator.validate(repo, github_snapshot=snapshot(['real-job', 'extra-job']))
     assert result['protection']['unexpected_required'] == ['test / extra-job']
@@ -238,7 +238,7 @@ def test_disagreeing_api_reads_are_unknown(validator, repo):
 @pytest.mark.parametrize('content', ['', 'contexts: []', 'contexts: nope', 'contexts: [12]',
                                      'contexts: [test / real-job, test / real-job]', '[invalid'])
 def test_bad_declaration_is_not_success(validator, repo, content):
-    (repo / 'quality/required-contexts.yaml').write_text(content)
+    (repo / 'quality/required-contexts.yaml').write_text(content, encoding="utf-8")
     result = validator.validate(repo, github_snapshot=snapshot(['real-job']))
     assert result['status'] == 'fail' and not result['workflow_ok'] and not result['ok']
 
@@ -256,8 +256,8 @@ def test_matrix_full_name_resolves_legacy_group_without_losing_script(validator,
         include:
           - group: contracts
             script: .github/ci-groups/contracts.sh
-''')
-    (repo / 'quality/required-contexts.yaml').write_text('contexts: [test / quality (contracts)]')
+''', encoding="utf-8")
+    (repo / 'quality/required-contexts.yaml').write_text('contexts: [test / quality (contracts)]', encoding="utf-8")
     context = 'quality (contracts, .github/ci-groups/contracts.sh)'
     result = validator.validate(repo, github_snapshot=snapshot([context]))
     assert result['actual'] == [f'test / {context}']
@@ -279,20 +279,20 @@ def test_explicit_job_name_and_multiaxis_matrix(validator, repo):
         exclude:
           - os: macos
             python: '3.13'
-''')
+''', encoding="utf-8")
     assert validator.extract_jobs_from_workflows(repo / '.github/workflows') == {
         'renamed': ['check macos / 3.12', 'check ubuntu / 3.12', 'check ubuntu / 3.13']}
 
 
 def test_ambiguous_bare_protection_context_fails(validator, repo):
-    (repo / '.github/workflows/other.yml').write_text('jobs:\n  real-job: {}\n')
+    (repo / '.github/workflows/other.yml').write_text('jobs:\n  real-job: {}\n', encoding="utf-8")
     result = validator.validate(repo, github_snapshot=snapshot(['real-job']))
     assert result['protection']['unresolved_required'] == ['real-job']
     assert not result['ok']
 
 
 def test_unresolved_workflow_is_not_silently_skipped(validator, repo):
-    (repo / '.github/workflows/test.yml').write_text('jobs:\n  real-job:\n    name: ${{ needs.x.outputs.name }}\n')
+    (repo / '.github/workflows/test.yml').write_text('jobs:\n  real-job:\n    name: ${{ needs.x.outputs.name }}\n', encoding="utf-8")
     result = validator.validate(repo, github_snapshot=snapshot(['real-job']))
     assert result['workflow_errors'] and not result['ok']
 
@@ -340,7 +340,7 @@ def test_cli_native_saved_evidence_exit_codes(validator, repo, tmp_path, evidenc
     command = [sys.executable, str(Path(validator.__file__)), '--root', str(repo), '--json']
     if evidence is not None:
         path = tmp_path / 'snapshot.json'
-        path.write_text(json.dumps(snapshot(evidence)))
+        path.write_text(json.dumps(snapshot(evidence)), encoding="utf-8")
         command.extend(['--github-snapshot', str(path)])
     completed = subprocess.run(command, capture_output=True, text=True, timeout=10)
     assert completed.returncode == exit_code, completed.stderr
@@ -385,8 +385,8 @@ def test_ambiguous_legacy_matrix_declaration_fails(validator, repo):
         include:
           - {group: contracts, script: one.sh}
           - {group: contracts, script: two.sh}
-''')
-    (repo / 'quality/required-contexts.yaml').write_text('contexts: [test / quality (contracts)]')
+''', encoding="utf-8")
+    (repo / 'quality/required-contexts.yaml').write_text('contexts: [test / quality (contracts)]', encoding="utf-8")
     result = validator.validate(repo, github_snapshot=snapshot(['quality (contracts, one.sh)']))
     assert result['ambiguous_jobs'] == ['test / quality (contracts)']
     assert not result['workflow_ok'] and not result['ok']
@@ -397,7 +397,7 @@ def test_cli_wrong_branch_snapshot_is_unknown(validator, repo, monkeypatch, caps
     path = repo / 'snapshot.json'
     evidence = snapshot(['real-job'])
     evidence['branch'] = 'other'
-    path.write_text(json.dumps(evidence))
+    path.write_text(json.dumps(evidence), encoding="utf-8")
     monkeypatch.setattr(sys, 'argv', ['validator', '--root', str(repo), '--github-snapshot',
                                      str(path), '--json'])
     assert validator.main() == 2
@@ -425,8 +425,8 @@ def test_qualified_api_aliases_cannot_pass_current_repository(validator):
 
 
 def test_literal_separator_in_emitted_job_name_is_preserved(validator, repo):
-    (repo / '.github/workflows/test.yml').write_text('jobs:\n  real-job:\n    name: literal / context\n')
-    (repo / 'quality/required-contexts.yaml').write_text('contexts: [test / literal / context]\n')
+    (repo / '.github/workflows/test.yml').write_text('jobs:\n  real-job:\n    name: literal / context\n', encoding="utf-8")
+    (repo / 'quality/required-contexts.yaml').write_text('contexts: [test / literal / context]\n', encoding="utf-8")
     result = validator.validate(repo, github_snapshot=snapshot(['literal / context']))
     assert result['actual'] == ['test / literal / context']
     assert result['ok']

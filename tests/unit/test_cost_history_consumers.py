@@ -19,7 +19,7 @@ def _history(root, records):
     path = root / ".ai/usage/product-ledger.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     # Воспроизведение уже существовавшего нестрогого формата, не новый writer.
-    path.write_text("\n".join(json.dumps(r) for r in records) + "\n")
+    path.write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), -1, True, "0.1", 10**400])

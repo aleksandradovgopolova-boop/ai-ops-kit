@@ -33,22 +33,22 @@ def test_open_agent_gets_real_controller_plan_without_nested_provider(project, m
     command = saved["execution"]["command"]
     assert "--execute" not in command and "--provider" not in command
     feature = project / "features" / ("session-" + task["request_id"])
-    workitem = yaml.safe_load((feature / "workitem.yaml").read_text())
-    plan = yaml.safe_load((feature / "run-plan.yaml").read_text())
+    workitem = yaml.safe_load((feature / "workitem.yaml").read_text(encoding="utf-8"))
+    plan = yaml.safe_load((feature / "run-plan.yaml").read_text(encoding="utf-8"))
     assert workitem["task"] == task["prompt"] and plan["base_workflow"] == "RESEARCH"
-    report = json.loads((feature / "run-report.json").read_text())
+    report = json.loads((feature / "run-report.json").read_text(encoding="utf-8"))
     assert report["execution"] == "planned" and plan["gates"]
     assert not sessions.verify(project, runtime, "open-agent")["accepted"]
     assert hook(runtime, {"cwd": str(project), "session_id": "open-agent", "hook_event_name": "Stop"})["continue"] is False
     before = (sessions.session_dir(project, runtime, "open-agent") / "process.stderr.log").read_bytes()
     # Реальная правка продукта/коммит ожидаема при исполнении текущим агентом.
-    (project / "result.md").write_text("research result")
+    (project / "result.md").write_text("research result", encoding="utf-8")
     sessions.git(project, "add", "result.md")
     sessions.git(project, "commit", "-qm", "research result")
     assert cli.main(args) == 1
     assert sessions.load(project, runtime, "open-agent")["request_id"] == task["request_id"]
     assert (sessions.session_dir(project, runtime, "open-agent") / "process.stderr.log").read_bytes() == before
-    (feature / "run-plan.yaml").write_text("foreign plan")
+    (feature / "run-plan.yaml").write_text("foreign plan", encoding="utf-8")
     assert cli.main(args) == 2
     assert len(list(sessions.session_dir(project, runtime, "open-agent").glob("*.execution-claim"))) == 1
 

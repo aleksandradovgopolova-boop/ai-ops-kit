@@ -551,7 +551,7 @@ class TestPipelineRunCost:
             assert report["cost"]["latency_s"] == expected
             assert report["cost"]["cost_usd_est"] is None
             assert report["cost"]["calls"] == len(values)
-            event = json.loads(journal.read_text().splitlines()[0])
+            event = json.loads(journal.read_text(encoding="utf-8").splitlines()[0])
             assert event["latency_s"] == expected
             rows = usage_ledger.load_task(tmp_path, "actual-record")
             assert [row["latency"] for row in rows] == values
@@ -603,6 +603,6 @@ class TestPipelineRunCost:
             assert report["cost"]["input_tokens"] == tokens
             assert report["cost"]["latency_s"] == 0.25
             assert report["cost"]["cost_usd_est"] is None
-        persisted_error = json.loads((roots["failed"] / "features/failed/run-report.json").read_text())
+        persisted_error = json.loads((roots["failed"] / "features/failed/run-report.json").read_text(encoding="utf-8"))
         assert persisted_error["status"] == "error"
         assert persisted_error["cost"] == failed["cost"]

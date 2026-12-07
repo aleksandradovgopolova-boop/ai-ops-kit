@@ -57,7 +57,7 @@ class TestCollect:
                 "scripts": {"ui-evidence": "bash scripts/ui-evidence.sh"},
                 "devDependencies": {"@storybook/react-vite": "^8"}}), encoding="utf-8")
             collect(root, "abc123def", run_npm=False)
-            meta = json.loads((root / ".ai" / "ui-evidence" / "meta.json").read_text())
+            meta = json.loads((root / ".ai" / "ui-evidence" / "meta.json").read_text(encoding="utf-8"))
             assert meta["commit_sha"] == "abc123def"
 
     def test_collect_without_commit_sha_skipped(self):

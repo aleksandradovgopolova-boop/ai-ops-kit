@@ -68,7 +68,7 @@ def test_real_copy_has_compact_checksum_executes_and_no_update_diff(tmp_path, in
     monkeypatch.setattr(installer, 'MANAGED', managed)
     monkeypatch.setattr(installer._core()._load('delivery_ops'), 'managed_set', lambda: [(source, rel)])
     installer.write_checksums(managed)
-    recorded = json.loads((managed / '.checksums.json').read_text())['files'][rel]
+    recorded = json.loads((managed / '.checksums.json').read_text(encoding="utf-8"))['files'][rel]
     assert recorded == hashlib.sha256(target.read_bytes()).hexdigest()
     assert installer.detect_drift(managed) == []
     assert installer.build_diff() == []
@@ -116,13 +116,13 @@ def test_legacy_raw_install_updates_and_second_diff_is_empty(tmp_path, installer
     installer.write_checksums(managed)
     legacy_size = sum(p.stat().st_size for p in managed.rglob('*') if p.is_file())
     custom = child / '.ai' / 'custom' / 'owner.md'
-    custom.write_text('Owner instructions\n')
+    custom.write_text('Owner instructions\n', encoding="utf-8")
     result = _run_cli(child, 'update', '--in-place', timeout=240)
     assert result.returncode == 0, result.stdout + result.stderr
     compact_size = sum(p.stat().st_size for p in managed.rglob('*') if p.is_file())
     assert compact_size < legacy_size
-    assert custom.read_text() == 'Owner instructions\n'
-    checksums = json.loads((managed / '.checksums.json').read_text())['files']
+    assert custom.read_text(encoding="utf-8") == 'Owner instructions\n'
+    checksums = json.loads((managed / '.checksums.json').read_text(encoding="utf-8"))['files']
     assert all(hashlib.sha256((managed / rel).read_bytes()).hexdigest() == digest
                for rel, digest in checksums.items())
     diff = _run_cli(child, 'diff')

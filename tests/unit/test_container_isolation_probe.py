@@ -96,7 +96,7 @@ def fake_docker(tmp_path, monkeypatch):
     bindir = tmp_path / "bin"
     bindir.mkdir()
     script = bindir / "docker"
-    script.write_text(f"#!{sys.executable}\n{FAKE_DOCKER}")
+    script.write_text(f"#!{sys.executable}\n{FAKE_DOCKER}", encoding="utf-8")
     script.chmod(0o755)
     log = tmp_path / "docker.log"
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
@@ -111,7 +111,7 @@ def built(args, timeout):
 
 def test_real_wrapper_runs_probe_offline_without_foreign_env_and_cleans_up(fake_docker):
     assert probe.probe_isolation(PKG, built, "base:tag", "probe:tag") == []
-    calls = [json.loads(line) for line in fake_docker.read_text().splitlines()]
+    calls = [json.loads(line) for line in fake_docker.read_text(encoding="utf-8").splitlines()]
     run = next(c for c in calls if c[0] == "run")
     assert run[run.index("--network") + 1] == "none"
     assert run[run.index("--user") + 1] == f"{os.getuid()}:{os.getgid()}"

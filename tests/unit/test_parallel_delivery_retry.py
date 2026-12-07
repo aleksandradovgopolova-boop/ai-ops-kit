@@ -95,21 +95,21 @@ def test_invalid_or_foreign_ready_result_never_delivers_or_overwrites_claim(tmp_
     registry = aw.shared_registry_path(tmp_path)
     source = Path(original['integration_source']['integration_clone'])
     if damage == 'corrupt-report':
-        report.write_text('{broken')
+        report.write_text('{broken', encoding="utf-8")
     elif damage in ('malformed-evidence', 'source-escape'):
-        value = json.loads(report.read_text())
+        value = json.loads(report.read_text(encoding="utf-8"))
         if damage == 'malformed-evidence':
             value['integration_source'] = ['invalid']
         else:
             value['integration_source']['integration_clone'] = str(tmp_path.parent)
-        report.write_text(json.dumps(value))
+        report.write_text(json.dumps(value), encoding="utf-8")
     elif damage in ('dirty-source', 'advanced-source'):
-        (source / 'aa.txt').write_text('changed source\n')
+        (source / 'aa.txt').write_text('changed source\n', encoding="utf-8")
         if damage == 'advanced-source':
             assert gitio.git(source, 'add', 'aa.txt')[0] == 0
             assert gitio.git(source, 'commit', '-qm', 'changed')[0] == 0
     elif damage == 'base-moved':
-        (tmp_path / 'new.txt').write_text('new base\n')
+        (tmp_path / 'new.txt').write_text('new base\n', encoding="utf-8")
         assert gitio.git(tmp_path, 'add', 'new.txt')[0] == 0
         assert gitio.git(tmp_path, 'commit', '-qm', 'move base')[0] == 0
     elif damage == 'frozen-input':
@@ -118,7 +118,7 @@ def test_invalid_or_foreign_ready_result_never_delivers_or_overwrites_claim(tmp_
     elif damage == 'corrupt-outbox':
         outbox = tmp_path / 'features/work/delivery-outbox'
         outbox.mkdir()
-        (outbox / 'bad.intent.yaml').write_text('kind: wrong\n')
+        (outbox / 'bad.intent.yaml').write_text('kind: wrong\n', encoding="utf-8")
     else:
         data = aw.load(registry)
         entry = data['active'][0]
@@ -185,7 +185,7 @@ def test_takeover_during_post_cannot_overwrite_new_owner_artifacts(tmp_path, mon
                            'rescue', child_root=tmp_path, takeover=True, takeover_reason='explicit recovery') == 0
         for name in ('parallel-report.json', 'run-report.json', 'run-handoff.yaml'):
             path = tmp_path / 'features/work' / name
-            path.write_text('new-owner\n')
+            path.write_text('new-owner\n', encoding="utf-8")
             expected[path] = path.read_bytes()
         expected[aw.shared_registry_path(tmp_path)] = aw.shared_registry_path(tmp_path).read_bytes()
         posts.append(original['integration_sha'])
@@ -225,7 +225,7 @@ def test_takeover_during_unknown_reconciliation_cannot_overwrite_new_receipt(tmp
     def reconcile(*args):
         assert aw.register(aw.shared_registry_path(tmp_path), 'work', 'ai-ops/work', ['aa.txt'],
                            'rescue', child_root=tmp_path, takeover=True, takeover_reason='explicit recovery') == 0
-        receipt.write_text('new-owner receipt\n')
+        receipt.write_text('new-owner receipt\n', encoding="utf-8")
         expected[receipt] = receipt.read_bytes()
         expected[aw.shared_registry_path(tmp_path)] = aw.shared_registry_path(tmp_path).read_bytes()
         return _remote(original)

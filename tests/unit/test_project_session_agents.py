@@ -113,7 +113,7 @@ def test_retry_probe_leaves_large_and_nonregular_verdicts_to_their_native_limits
 
 
 def test_specialist_only_wait_names_external_owner_even_with_local_verdict(project, pending_specialist):
-    saved = json.loads((project / pending_specialist["verification"]["report"]).read_text())["agent_handoff"]
+    saved = json.loads((project / pending_specialist["verification"]["report"]).read_text(encoding="utf-8"))["agent_handoff"]
     job, = saved["model_jobs"]
     action = agents.review_jobs(project, pending_specialist, saved["scope"], [project / job["request"]])
     path = project / job["verdict"]
@@ -126,7 +126,7 @@ def test_specialist_only_wait_names_external_owner_even_with_local_verdict(proje
 
 
 def test_new_revision_restarts_verification_when_host_is_missing(project, pending_specialist):
-    (project / "followup.md").write_text("Updated research observation.\n")
+    (project / "followup.md").write_text("Updated research observation.\n", encoding="utf-8")
     sessions.git(project, "add", "followup.md")
     sessions.git(project, "commit", "-qm", "update observation")
     result = agents.finalize(project, "codex", "complete", {})
@@ -172,7 +172,7 @@ def test_native_job_reaches_existing_acceptance_without_nested_provider(project,
     assert cli.main([*handoff["resume"]["argv"][3:], "--review-digests", json.dumps(digests)]) == 0
     accepted = json.loads(capsys.readouterr().out)
     assert accepted["status"] == "accepted" and "host_actions" not in accepted
-    assert (project / ".ai/runtime/check-ran").read_text() == "real check"
+    assert (project / ".ai/runtime/check-ran").read_text(encoding="utf-8") == "real check"
     assert sessions.verify(project, "codex", "complete")["accepted"]
 
 
@@ -192,12 +192,12 @@ def test_changed_inputs_do_not_dispatch_old_review(project, monkeypatch, capsys,
     _, args, output = pending_review(project, monkeypatch, capsys)
     task = sessions.load(project, "codex", "complete")
     if damage == "revision":
-        (project / "new-result.txt").write_text("changed")
+        (project / "new-result.txt").write_text("changed", encoding="utf-8")
         sessions.git(project, "add", "new-result.txt")
         sessions.git(project, "commit", "-qm", "changed result")
         assert sessions.git(project, "rev-parse", "HEAD") != output["host_actions"]["scope"]["reviewed_revision"]
     elif damage == "artifact":
-        (project / "features" / ("session-" + task["request_id"]) / "new-review-artifact.md").write_text("changed")
+        (project / "features" / ("session-" + task["request_id"]) / "new-review-artifact.md").write_text("changed", encoding="utf-8")
         assert (project / "features" / ("session-" + task["request_id"]) / "new-review-artifact.md").is_file()
     else:
         task["input_events"] = ["new-input"]
@@ -228,7 +228,7 @@ def test_resume_rejects_redirected_verdict(project, monkeypatch, capsys, tmp_pat
     verdict = project / output["host_actions"]["jobs"][0]["verdict"]
     outside = tmp_path / "outside-verdict.json" if target == "outside" else project / "result.py"
     if target == "outside":
-        outside.write_text("untouched")
+        outside.write_text("untouched", encoding="utf-8")
     before = outside.read_bytes()
     if target == "directory":
         import shutil
@@ -249,7 +249,7 @@ def test_known_failed_verification_can_be_fixed_without_reconcile_loop(project, 
     task, args = start(project, monkeypatch, "codex", "research")
     capsys.readouterr()
     cache = project / ".ai" / ("reevaluate-evidence-session-" + task["request_id"] + ".json")
-    cache.write_text("{}")
+    cache.write_text("{}", encoding="utf-8")
     sessions.git(project, "add", str(cache))
     sessions.git(project, "commit", "-qm", "stale evaluation cache")
     assert cli.main(["finalize", *args]) == 1

@@ -28,16 +28,16 @@ def test_real_generated_output_then_repeat_reuses_post_bound_result(tmp_path, co
                       lambda: {"status": "PASS", "exit_code": subprocess.call(command, cwd=tmp_path)},
                       lambda: context, output_contract=vr.PYTEST_OUTPUTS)
     first, repeat = run(), run()
-    assert (tmp_path / ".ai/runtime/count").read_text() == "1"
-    assert (tmp_path / CACHE).read_text() == "derived"
+    assert (tmp_path / ".ai/runtime/count").read_text(encoding="utf-8") == "1"
+    assert (tmp_path / CACHE).read_text(encoding="utf-8") == "derived"
     assert first["status"] == repeat["status"] == "PASS" and repeat["reused"]
     observed = first["input_observation"]
     assert observed["before"]["tree"] != observed["after"]["tree"]
     assert observed["changed_paths"][0]["role"] == "output"
     assert first["inputs"] == observed["after"]
-    (tmp_path / CACHE).write_text("tampered after PASS")
+    (tmp_path / CACHE).write_text("tampered after PASS", encoding="utf-8")
     assert not run()["reused"]
-    assert (tmp_path / ".ai/runtime/count").read_text() == "2"
+    assert (tmp_path / ".ai/runtime/count").read_text(encoding="utf-8") == "2"
 
 
 @pytest.mark.parametrize("name", ["source.py", "requirements.lock", "pytest.ini", ".env",
@@ -46,7 +46,7 @@ def test_semantic_mutation_during_run_stays_blocked(tmp_path, context, name):
     def execute():
         p = tmp_path / name
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text("changed")
+        p.write_text("changed", encoding="utf-8")
         return {"status": "PASS", "exit_code": 0}
     result = vr.run(tmp_path, "test", "pytest", execute, lambda: context,
                     output_contract=vr.PYTEST_OUTPUTS)
@@ -70,11 +70,11 @@ def test_without_contract_new_cache_is_blocked_and_keeps_both_fingerprints(tmp_p
     def execute():
         p = tmp_path / CACHE
         p.parent.mkdir(parents=True)
-        p.write_text("cache")
+        p.write_text("cache", encoding="utf-8")
         return {"status": "PASS", "exit_code": 0}
     result = vr.run(tmp_path, "test", "pytest", execute, lambda: context)
     assert result["status"] == "BLOCKED" and result["inputs"] is None
-    saved = json.loads(open(result["source"]).read())
+    saved = json.loads(open(result["source"], encoding="utf-8").read())
     assert saved["input_observation"]["before"]["tree"] != saved["input_observation"]["after"]["tree"]
     assert saved["input_observation"]["changed_paths"][0]["path"] == CACHE
 
@@ -85,11 +85,11 @@ def test_tracked_cache_path_is_always_an_input(tmp_path, context):
     git("init", "-q")
     p = tmp_path / CACHE
     p.parent.mkdir(parents=True)
-    p.write_text("tracked source")
+    p.write_text("tracked source", encoding="utf-8")
     git("add", CACHE)
     git("-c", "user.name=fixture", "-c", "user.email=f@f", "commit", "-qm", "base")
     def execute():
-        p.write_text("mutation")
+        p.write_text("mutation", encoding="utf-8")
         return {"status": "PASS", "exit_code": 0}
     result = vr.run(tmp_path, "test", "pytest", execute, lambda: context,
                     output_contract=vr.PYTEST_OUTPUTS)
@@ -121,7 +121,7 @@ def test_git_ref_change_is_reported_separately_from_generated_output(tmp_path, c
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=tmp_path).decode().strip()
     git("init", "-q")
-    (tmp_path / "source.py").write_text("source")
+    (tmp_path / "source.py").write_text("source", encoding="utf-8")
     git("add", "source.py")
     git("-c", "user.name=fixture", "-c", "user.email=f@f", "commit", "-qm", "base")
     def execute():
@@ -161,5 +161,5 @@ def test_extracted_receipts_import_first_and_use_current_main_durable_io(tmp_pat
             "p=Path(sys.argv[2]); assert l.durable_create_batch(p,{'input':'value'})['ok']; "
             "r.atomic_json(p/'receipt.json',{'kind':'fixture','value':1})")
     subprocess.run([sys.executable, "-I", "-c", code, str(root), str(tmp_path)], check=True, timeout=10)
-    assert (tmp_path / "input").read_text() == "value"
-    assert json.loads((tmp_path / "receipt.json").read_text()) == {"kind": "fixture", "value": 1}
+    assert (tmp_path / "input").read_text(encoding="utf-8") == "value"
+    assert json.loads((tmp_path / "receipt.json").read_text(encoding="utf-8")) == {"kind": "fixture", "value": 1}

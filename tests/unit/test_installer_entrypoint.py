@@ -6,6 +6,7 @@
 
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -18,6 +19,53 @@ KIT = Path(__file__).resolve().parents[2]
 INSTALLER = KIT / "installer" / "ai_ops.py"
 
 pytestmark = pytest.mark.unit
+
+
+def _git_root():
+    """Корень установленного Git (там bin\\sh.exe и usr\\bin) | None.
+
+    От найденного git.exe вверх: cmd\\git.exe -> 1, mingw64\\bin\\git.EXE / usr\\bin\\git.exe -> 2
+    (какой нашёлся — зависит от того, чем запущен pytest)."""
+    git = shutil.which("git")
+    if not git:
+        return None
+    exe = Path(git).resolve()
+    for up in (1, 2):
+        if len(exe.parents) > up and (exe.parents[up] / "bin" / "sh.exe").is_file():
+            return exe.parents[up]
+    return None
+
+
+def _wrapper_argv(entry: Path) -> list:
+    """Как запустить POSIX-обёртку `./ai-ops`: на Windows — через sh из Git (#1641).
+
+    Прямой запуск sh-скрипта CreateProcess не умеет (WinError 193); владелец на Windows зовёт
+    обёртку из Git Bash, и тест повторяет ровно этот путь. System32\\bash.exe может указывать
+    на WSL (см. test_team_hook_windows), поэтому sh берётся от установленного Git."""
+    if os.name != "nt":
+        return [str(entry)]
+    root = _git_root()
+    if root is not None:
+        return [str(root / "bin" / "sh.exe"), str(entry)]
+    if shutil.which("sh"):
+        return [shutil.which("sh"), str(entry)]
+    pytest.skip("на Windows нет sh (Git Bash) — POSIX-обёртку ./ai-ops запустить нечем")
+
+
+def _minimal_env(installed: Path, **extra) -> dict:
+    """Окружение «PATH без python»: на Windows процессам нужны системные переменные, кодировка
+    дочернего python обязана совпадать с кодировкой чтения в тесте (PYTHONUTF8 наследуется),
+    а sh нужны coreutils (dirname, pwd) — usr\\bin Git, где python нет."""
+    env = {"PATH": str(installed / "no-python-here"),
+           "HOME": os.environ.get("HOME") or str(installed), **extra}
+    if os.name == "nt":
+        for var in ("SYSTEMROOT", "COMSPEC", "TEMP", "TMP", "PATHEXT", "PYTHONUTF8"):
+            if os.environ.get(var):
+                env[var] = os.environ[var]
+        root = _git_root()
+        if root is not None:
+            env["PATH"] += os.pathsep + str(root / "usr" / "bin")
+    return env
 
 
 def _load_installer():
@@ -49,8 +97,12 @@ def test_child_gets_a_runnable_entry_point(installed):
     entry = installed / "ai-ops"
     assert entry.is_file(), "в репозиторий не положена запускаемая точка входа"
     assert os.access(entry, os.X_OK), "точка входа не исполняемая"
-    r = subprocess.run([str(entry), "status"], cwd=str(installed),
-                       capture_output=True, text=True, timeout=120)
+    # Кодировка фиксируется с обеих сторон: без этого на Windows дочерний python пишет той
+    # кодировкой, какую продиктует его окружение (локаль/PYTHONIOENCODING/PYTHONUTF8), а тест
+    # читает своей — и русский ответ то бился, то ронял поток чтения (#1641).
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    r = subprocess.run([*_wrapper_argv(entry), "status"], cwd=str(installed), env=env,
+                       capture_output=True, timeout=120, encoding="utf-8", errors="replace")
     assert r.returncode in (0, 1), f"./ai-ops status не работает: {r.returncode} {r.stderr[:300]}"
     # `status` — ПРОДУКТОВЫЙ вопрос («что идёт прямо сейчас»), а не отчёт о слое кита: у владельца
     # это первое значение слова. Состояние самого кита спрашивают реже и зовут `kit-status`.
@@ -68,8 +120,8 @@ def test_entry_point_without_usable_python_says_what_to_do(installed):
     """
     import subprocess
     entry = installed / "ai-ops"
-    env = {"PATH": str(installed / "no-python-here"), "HOME": os.environ.get("HOME", "/tmp")}
-    r = subprocess.run([str(entry), "status"], cwd=str(installed), env=env,
+    env = _minimal_env(installed)
+    r = subprocess.run([*_wrapper_argv(entry), "status"], cwd=str(installed), env=env,
                        capture_output=True, text=True, timeout=120)
     assert r.returncode == 2, f"ожидался fail-closed rc=2, получено {r.returncode}"
     err = r.stderr
@@ -90,8 +142,7 @@ def test_entry_point_honours_explicit_interpreter(installed):
     entry = installed / "ai-ops"
     # PYTHONDONTWRITEBYTECODE в env НЕ передаём намеренно — так запускает владелец, и именно так
     # был найден дефект: успешная команда роняла 11 `.pyc` в checksummed managed-слой.
-    env = {"PATH": str(installed / "no-python-here"), "HOME": os.environ.get("HOME", "/tmp"),
-           "AI_OPS_PYTHON": sys.executable}
+    env = _minimal_env(installed, AI_OPS_PYTHON=sys.executable)
 
     # side-effect proof: кит не сорит в чужом репозитории. `.gitignore` установщик в дочку не
     # пишет, поэтому байткод в managed уехал бы в коммит владельца по `git add -A`.
@@ -102,7 +153,7 @@ def test_entry_point_honours_explicit_interpreter(installed):
         return {str(p.relative_to(installed)) for p in (installed / ".ai" / "managed").rglob("*.pyc")}
 
     before = _pyc()
-    r = subprocess.run([str(entry), "status"], cwd=str(installed), env=env,
+    r = subprocess.run([*_wrapper_argv(entry), "status"], cwd=str(installed), env=env,
                        capture_output=True, text=True, timeout=120)
     assert r.returncode in (0, 1), (
         f"AI_OPS_PYTHON={sys.executable} не был использован: rc={r.returncode}\n{r.stderr[:400]}")

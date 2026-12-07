@@ -18,7 +18,7 @@ FIXTURE = Path(__file__).parents[1] / "fixtures/delivery_reuse/verified_release.
 
 @pytest.fixture
 def record():
-    return json.loads(FIXTURE.read_text())
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))
 
 
 @pytest.fixture
@@ -32,7 +32,7 @@ def delivery(repo, record):
     calls = []
     def deploy():
         calls.append("deploy")
-        (repo / ".ai/runtime/published").write_text(record["expected"]["version"])
+        (repo / ".ai/runtime/published").write_text(record["expected"]["version"], encoding="utf-8")
         return 0
     kwargs = {"owner": record["owner"], "expected": record["expected"],
               "recovery": record["recovery"], "checks": lambda: copy.deepcopy(record["checks"]),
@@ -66,8 +66,8 @@ def test_missing_release_proof_is_blocked(record, field):
 
 
 def test_empty_deploy_json_is_not_verified(repo):
-    (repo / "deploy.sh").write_text("exit 0")
-    (repo / "rollback.sh").write_text("exit 0")
+    (repo / "deploy.sh").write_text("exit 0", encoding="utf-8")
+    (repo / "rollback.sh").write_text("exit 0", encoding="utf-8")
     path = repo / ".ai/runtime/deploy/old.json"
     vr.atomic_json(path, {"environment": "production"})
     result = deploy_readiness.assess(repo)
@@ -78,12 +78,12 @@ def test_empty_deploy_json_is_not_verified(repo):
 def test_deploy_occurs_once_and_records_full_identity(repo, delivery):
     kwargs, calls = delivery
     first = rd.deliver(repo, **kwargs)
-    assert (repo / ".ai/runtime/published").read_text() == first["expected"]["version"]
+    assert (repo / ".ai/runtime/published").read_text(encoding="utf-8") == first["expected"]["version"]
     assert first["status"] == "PASS" and len(calls) == 1
     second = rd.deliver(repo, **kwargs)
     assert second["status"] == "PASS" and second["action"] == "reconcile"
     assert len(calls) == 1
-    saved = json.loads(Path(second["path"]).read_text())
+    saved = json.loads(Path(second["path"]).read_text(encoding="utf-8"))
     assert saved["owner"] and saved["recovery"]["automatic_rollback"] is False
     assert saved["runtime"] == saved["public"] | {"source": "runtime:fixture"}
 
@@ -94,14 +94,14 @@ def test_exit_zero_with_public_failure_is_recorded_as_failure(repo, delivery):
     result = rd.deliver(repo, **kwargs)
     assert len(calls) == 1 and result["deploy_exit_code"] == 0
     assert result["status"] == "FAIL"
-    assert json.loads(Path(result["path"]).read_text())["status"] == "FAIL"
+    assert json.loads(Path(result["path"]).read_text(encoding="utf-8"))["status"] == "FAIL"
 
 
 def test_unknown_outcome_reconciles_before_any_retry(repo, delivery):
     kwargs, calls = delivery
     def timeout_after_side_effect():
         calls.append("published-before-timeout")
-        (repo / ".ai/runtime/published").write_text("observed")
+        (repo / ".ai/runtime/published").write_text("observed", encoding="utf-8")
         raise TimeoutError("outcome unknown")
     kwargs["deploy"] = timeout_after_side_effect
     first = rd.deliver(repo, **kwargs)
@@ -184,7 +184,7 @@ def test_lock_recovers_after_holder_process_is_killed(repo):
 
 
 def test_worktrees_share_environment_lock(repo, delivery):
-    (repo / "source").write_text("v1")
+    (repo / "source").write_text("v1", encoding="utf-8")
     subprocess.run(["git", "-C", str(repo), "add", "source"], check=True)
     subprocess.run(["git", "-C", str(repo), "-c", "user.name=fixture", "-c", "user.email=f@f",
                     "commit", "-qm", "fixture"], check=True)
@@ -204,8 +204,8 @@ def test_docs_ready_event_does_not_repeat_already_required_build():
     import yaml
     root = Path(__file__).parents[2]
     # BaseLoader сохраняет ключ on без YAML 1.1 преобразования в True.
-    docs = yaml.load((root / ".github/workflows/docs.yml").read_text(), Loader=yaml.BaseLoader)
-    quality = yaml.load((root / ".github/workflows/package-quality.yml").read_text(), Loader=yaml.BaseLoader)
+    docs = yaml.load((root / ".github/workflows/docs.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    quality = yaml.load((root / ".github/workflows/package-quality.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     assert "ready_for_review" not in docs["on"]["pull_request"]["types"]
     assert "opened" in docs["on"]["pull_request"]["types"]
     assert "ready_for_review" in quality["on"]["pull_request"]["types"]
@@ -215,7 +215,7 @@ def test_docs_ready_event_does_not_repeat_already_required_build():
 def test_corrupted_previous_intent_does_not_repeat_deploy(repo, delivery, damage):
     kwargs, calls = delivery
     result = rd.deliver(repo, **kwargs)
-    Path(result["path"]).write_text(damage)
+    Path(result["path"]).write_text(damage, encoding="utf-8")
     with pytest.raises(rd.ReleaseBlocked, match="повреждена"):
         rd.deliver(repo, **kwargs)
     assert len(calls) == 1
@@ -232,7 +232,7 @@ def test_credential_sources_are_not_persisted(repo, delivery):
     checks[0]["output_tail"] = "private-raw-output"
     kwargs["checks"] = lambda: checks
     result = rd.deliver(repo, **kwargs)
-    text = Path(result["path"]).read_text()
+    text = Path(result["path"]).read_text(encoding="utf-8")
     assert result["status"] == "PASS"
     assert "private-" not in text and "secret-value" not in text
     assert "https://example.test/status" in text
@@ -241,7 +241,7 @@ def test_credential_sources_are_not_persisted(repo, delivery):
 def test_required_ci_cannot_be_satisfied_by_local_pass(repo, delivery):
     path = repo / "quality/required-contexts.yaml"
     path.parent.mkdir()
-    path.write_text("contexts: [required-ci]\n")
+    path.write_text("contexts: [required-ci]\n", encoding="utf-8")
     kwargs, calls = delivery
     with pytest.raises(rd.ReleaseBlocked, match="CI"):
         rd.deliver(repo, **kwargs)

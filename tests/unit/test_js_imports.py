@@ -115,7 +115,7 @@ def test_default_path_never_imports_tree_sitter(tmp_path):
     """Регулярный путь (default) не тянет опциональный пакет — его может не быть у дочки."""
     child = tmp_path / "child"
     (child / "src/ui").mkdir(parents=True)
-    (child / "src/ui/a.ts").write_text("import b from '../db/b'\n")
+    (child / "src/ui/a.ts").write_text("import b from '../db/b'\n", encoding="utf-8")
     code = ("import sys; from ai_ops_kit.planning import architecture_invariants as A; "
             f"A.analyze_import_graph({str(child)!r}, {{'ui': ['src/ui/**'], 'db': ['src/db/**']}}); "
             "print(sorted(m for m in sys.modules if m.startswith('tree_sitter')))")

@@ -32,7 +32,7 @@ def test_validator_detects_orphaned_gate_config(tmp_path):
     # Set up a fake package root
     fake_pkg = tmp_path / "pkg"
     fake_pkg.mkdir()
-    (fake_pkg / "VERSION").write_text("0.0.0")
+    (fake_pkg / "VERSION").write_text("0.0.0", encoding="utf-8")
 
     # Copy the validator into the fake package at the same relative path
     validator_src = PKG_ROOT / "ai_ops_kit" / "validation" / "validate_ai_first_config.py"
@@ -43,17 +43,17 @@ def test_validator_detects_orphaned_gate_config(tmp_path):
     # Create config dir with the orphaned file
     fake_config = fake_pkg / "config"
     fake_config.mkdir()
-    (fake_config / "quality-gates.yaml").write_text("version: 1\ngates:\n  analysis: [x]\n")
+    (fake_config / "quality-gates.yaml").write_text("version: 1\ngates:\n  analysis: [x]\n", encoding="utf-8")
     # Write required sibling configs
-    (fake_config / "agents.yaml").write_text("version: 1\nagent_groups: {}\n")
+    (fake_config / "agents.yaml").write_text("version: 1\nagent_groups: {}\n", encoding="utf-8")
     (fake_config / "model-routing.yaml").write_text(
-        "version: 1\nroutes:\n  default:\n    tasks: [x]\n"
+        "version: 1\nroutes:\n  default:\n    tasks: [x]\n", encoding="utf-8"
     )
     (fake_config / "tool-permissions.yaml").write_text(
-        "version: 1\nmodes:\n  default:\n    allowed: []\n    denied: []\n"
+        "version: 1\nmodes:\n  default:\n    allowed: []\n    denied: []\n", encoding="utf-8"
     )
     (fake_config / "protected-paths.yaml").write_text(
-        "version: 1\nprotected_paths:\n  - path: /x\n    approval: true\n"
+        "version: 1\nprotected_paths:\n  - path: /x\n    approval: true\n", encoding="utf-8"
     )
     # Create agents dir
     (fake_pkg / "agents").mkdir()

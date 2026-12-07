@@ -99,7 +99,7 @@ def runner(tmp_path, monkeypatch):
         binary = tmp_path / ("native-" + mode)
         content = STUB.replace("__MODE__", repr(mode)).replace("__LOG__", repr(str(marker))).replace(
             "__DISABLED__", repr(native.DISABLED))
-        binary.write_text(f"#!{sys.executable}\n" + content)
+        binary.write_text(f"#!{sys.executable}\n" + content, encoding="utf-8")
         binary.chmod(0o700)
         return root, str(binary), marker
     yield create
@@ -108,7 +108,7 @@ def runner(tmp_path, monkeypatch):
 
 
 def events(marker):
-    return [json.loads(line) for line in marker.read_text().splitlines()]
+    return [json.loads(line) for line in marker.read_text(encoding="utf-8").splitlines()]
 
 
 def assert_cleaned(marker):
@@ -139,7 +139,7 @@ def test_native_factory_really_sends_turn_and_records_subscription_usage(runner,
     assert rec['cost'] is None and rec['cost_status'] == 'unavailable'
     assert rec['native_turn_id'] == 'turn-fixture' and rec['native_outcome'] == 'completed'
     directory, _ = hook.prepare(root)
-    assert json.loads((directory/'ack.json').read_text())['session_id'] == 'thread-fixture'
+    assert json.loads((directory/'ack.json').read_text(encoding="utf-8"))['session_id'] == 'thread-fixture'
     assert not (root/'forbidden').exists()
     assert_cleaned(marker)
 
@@ -155,7 +155,7 @@ def test_real_workflow_calls_native_factory_and_keeps_missing_gates_blocked(runn
     assert len(state['completed_checks'])==4
     assert state['status']=='blocked' and state['unmet_gates']  # fixtures не закрывают gates
     artifacts=list(run_dir.glob('stage-*.md'))
-    assert artifacts and all('native reply:' in p.read_text() for p in artifacts)
+    assert artifacts and all('native reply:' in p.read_text(encoding="utf-8") for p in artifacts)
     assert sum(e.get('method')=='turn/start' for e in events(marker))==4
     assert len(usage.drain_call_stats())==4
     assert_cleaned(marker)
@@ -245,7 +245,7 @@ def test_native_failure_names_actual_reason_without_claude_or_api_advice(runner)
 
 def test_native_hook_denies_real_tool_attempt_without_executing_it(tmp_path):
     verdict=hook.handle(tmp_path,{'hook_event_name':'PreToolUse','tool_name':'Bash'})
-    assert (tmp_path/'tool-attempt').read_text() == 'denied'
+    assert (tmp_path/'tool-attempt').read_text(encoding="utf-8") == 'denied'
     assert verdict['hookSpecificOutput']['permissionDecision'] == 'deny'
 
 
@@ -282,10 +282,10 @@ def test_modified_workspace_is_not_overwritten(runner):
     root,_,_=runner()
     directory,_=hook.prepare(root)
     target=directory/'.codex/hooks.json'
-    target.write_text('foreign')
+    target.write_text('foreign', encoding="utf-8")
     with pytest.raises(NativeError,match='изменён'):
         hook.prepare(root)
-    assert target.read_text() == 'foreign'
+    assert target.read_text(encoding="utf-8") == 'foreign'
 
 
 def test_native_metadata_matches_canonical_paths_through_tmp_alias(runner, tmp_path, monkeypatch):
@@ -364,7 +364,7 @@ def test_close_kills_own_sigterm_ignoring_descendant_even_after_leader_exits(tmp
         while not marker.exists() and time.monotonic()<end:
             time.sleep(0.01)
         assert marker.exists()
-        child=int(marker.read_text())
+        child=int(marker.read_text(encoding="utf-8"))
         assert process_alive(child)  # потомок реально существует и уже настроил SIGTERM-ignore
         if leader_exit:
             while process_alive(rpc.process.pid) and time.monotonic()<end:

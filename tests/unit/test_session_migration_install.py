@@ -31,7 +31,7 @@ def test_stock_old_source_update_migration_and_state_rollback(tmp_path, outcome)
     old = tmp_path / "old-kit"
     old.mkdir()
     archive = subprocess.run(["git", "archive", OLD], cwd=SOURCE, check=True, capture_output=True).stdout
-    with tarfile.open(fileobj=io.BytesIO(archive)) as package:
+    with tarfile.open(fileobj=io.BytesIO(archive), encoding="utf-8") as package:
         package.extractall(old, filter="data")
     root = _make_child_repo(tmp_path / "child")
     env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "PYTHONDONTWRITEBYTECODE": "1",
@@ -47,12 +47,12 @@ def test_stock_old_source_update_migration_and_state_rollback(tmp_path, outcome)
 
     run([sys.executable, str(old / "installer/ai_ops.py"), "init", str(root)], source=old)
     config = root / ".ai-ops.yaml"
-    cfg = yaml.safe_load(config.read_text())
+    cfg = yaml.safe_load(config.read_text(encoding="utf-8"))
     cfg.setdefault("standard", {})["team_session"] = "required"
-    config.write_text(yaml.safe_dump(cfg, allow_unicode=True))
+    config.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     run([sys.executable, str(old / "installer/ai_ops.py"), "update", "--in-place"], source=old)
     # Own product changes exist before the requests; migration must preserve these bytes.
-    (root / "src/calc.py").write_text("def add(a, b):\n    return a + b  # owner change\n")
+    (root / "src/calc.py").write_text("def add(a, b):\n    return a + b  # owner change\n", encoding="utf-8")
     requests = {}
     for runtime in sorted(sessions.RUNTIMES):
         payload = {"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": runtime + "-fixture",

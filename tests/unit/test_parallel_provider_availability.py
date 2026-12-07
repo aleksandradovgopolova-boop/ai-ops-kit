@@ -12,7 +12,7 @@ def test_missing_local_cli_blocks_before_parallel_dispatch(tmp_path, monkeypatch
     root, _, _ = _real_repo(tmp_path, monkeypatch)
     binary = tmp_path / 'fixture-claude'
     if mode == 'not-executable':
-        binary.write_text('#!/bin/sh\nexit 0\n')
+        binary.write_text('#!/bin/sh\nexit 0\n', encoding="utf-8")
         binary.chmod(0o644)
         assert binary.is_file()
     else:
@@ -23,7 +23,7 @@ def test_missing_local_cli_blocks_before_parallel_dispatch(tmp_path, monkeypatch
     calls = []
 
     def dispatch(*args, **kwargs):
-        dispatch_marker.write_text('actual dispatch reached\n')
+        dispatch_marker.write_text('actual dispatch reached\n', encoding="utf-8")
         return {'proceed': False}
 
     rec = dsp.run_parallel_live('T', {}, root, feature='WG', provider=provider,
@@ -40,7 +40,7 @@ def test_executable_local_cli_reaches_real_isolated_execution_without_native_cal
     root, _, _ = _real_repo(tmp_path, monkeypatch)
     binary = tmp_path / 'fixture-claude'
     native_marker = tmp_path / 'native-was-called'
-    binary.write_text(f'#!/bin/sh\nprintf called > "{native_marker}"\nexit 77\n')
+    binary.write_text(f'#!/bin/sh\nprintf called > "{native_marker}"\nexit 77\n', encoding="utf-8")
     binary.chmod(0o755)
     monkeypatch.setenv('AI_OPS_CLAUDE_BIN', str(binary))
     assert providers.claude_binary() == str(binary)
@@ -87,7 +87,7 @@ def test_retry_after_local_cli_restore_starts_each_package_once(tmp_path, monkey
     assert blocked['stage'] == 'preflight' and 'provider unavailable' in blocked['reason']
     assert starts == [] and not (root / '.git/ai-ops-parallel').exists()
     native_marker = tmp_path / 'native-called'
-    binary.write_text(f'#!/bin/sh\nprintf called > "{native_marker}"\nexit 77\n')
+    binary.write_text(f'#!/bin/sh\nprintf called > "{native_marker}"\nexit 77\n', encoding="utf-8")
     binary.chmod(0o755)
     assert binary.is_file()
     resumed = dsp.run_parallel_live('T', {}, root, feature='WG', provider=provider, run_fn=run)

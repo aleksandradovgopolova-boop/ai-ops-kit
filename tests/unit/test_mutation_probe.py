@@ -254,12 +254,12 @@ def test_only_selected_probes_run_when_asked(tmp_path):
 
 def test_parallel_private_copies_match_serial_outcomes_and_preserve_source(tmp_path):
     root = _probes(_mini_repo(tmp_path))
-    (root / "tests/test_second.py").write_text('from guarded import keep\ndef test_ok(): assert keep(1) == "ок"\n')
+    (root / "tests/test_second.py").write_text('from guarded import keep\ndef test_ok(): assert keep(1) == "ок"\n', encoding="utf-8")
     registry = root / "quality/mutation-probes.yaml"
-    doc = yaml.safe_load(registry.read_text())
+    doc = yaml.safe_load(registry.read_text(encoding="utf-8"))
     doc["probes"].append({"id": "ok-return", "file": "guarded.py", "find": 'return "ок"',
                           "replace_with": 'return "сломано"', "tests": ["tests/test_second.py"], "why": "return"})
-    registry.write_text(yaml.safe_dump(doc, allow_unicode=True))
+    registry.write_text(yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
     before = (root / "guarded.py").read_bytes()
     serial = mp.run(root, python=sys.executable, workers=1)
     parallel = mp.run(root, python=sys.executable, workers=2)
@@ -288,10 +288,10 @@ def test_mutant_timeout_is_unknown_not_killed(tmp_path, monkeypatch):
 def test_mutation_target_cannot_escape_copy(tmp_path):
     root = _probes(_mini_repo(tmp_path / "repo"), file="../external.py")
     external = tmp_path / "external.py"
-    external.write_text(GUARDED)
+    external.write_text(GUARDED, encoding="utf-8")
     result = mp.run(root, workers=2)
     assert result["not_verified"] == ["guard-refuses-none"]
-    assert external.read_text() == GUARDED
+    assert external.read_text(encoding="utf-8") == GUARDED
 
 
 @pytest.mark.parametrize("directory", ["build", "dist"])
@@ -302,14 +302,14 @@ def test_generated_output_does_not_contaminate_mutation_copy(tmp_path, directory
     root = _probes(_mini_repo(tmp_path, test_body=source))
     generated = root / directory / "stale.py"
     generated.parent.mkdir()
-    generated.write_text("stale = 1\n")
+    generated.write_text("stale = 1\n", encoding="utf-8")
     assert generated.is_file()
     result = mp.run(root, python=sys.executable)
     assert result["checked"] == 1
     assert result["not_verified"] == [] and result["survived"] == []
     assert result["probes"][0]["outcome"] == "killed"
-    assert generated.read_text() == "stale = 1\n"
-    assert (root / "guarded.py").read_text() == GUARDED
+    assert generated.read_text(encoding="utf-8") == "stale = 1\n"
+    assert (root / "guarded.py").read_text(encoding="utf-8") == GUARDED
 
 
 @pytest.mark.parametrize("replacement", ["    if (:", "    if False:\n        break"])
@@ -347,9 +347,9 @@ def test_fixture_error_is_not_an_executed_failing_test(tmp_path, phase):
 
 def test_collection_error_with_an_actual_failure_is_not_a_kill(tmp_path):
     root = _probes(_mini_repo(tmp_path), tests=["tests"])
-    (root / "pytest.ini").write_text("[pytest]\naddopts = --continue-on-collection-errors\n")
+    (root / "pytest.ini").write_text("[pytest]\naddopts = --continue-on-collection-errors\n", encoding="utf-8")
     (root / "tests/test_collection.py").write_text(
-        'from guarded import keep\nassert keep(None) == "отказ"\n')
+        'from guarded import keep\nassert keep(None) == "отказ"\n', encoding="utf-8")
     result = mp.run(root)
     assert result["not_verified"] == ["guard-refuses-none"], result
     assert result["probes"][0]["execution"]["failed_tests"]
@@ -368,7 +368,7 @@ def test_pytest_infrastructure_failure_is_not_a_kill(tmp_path, failure):
         'import pytest\nfrom guarded import keep\n'
         'def pytest_collection_modifyitems(items):\n'
         '    if keep(None) != "отказ":\n'
-        f'        {failure}\n')
+        f'        {failure}\n', encoding="utf-8")
     result = mp.run(root)
     assert result["not_verified"] == ["guard-refuses-none"], result
 
@@ -377,7 +377,7 @@ def test_pytest_infrastructure_failure_is_not_a_kill(tmp_path, failure):
 def test_no_executed_baseline_cannot_verify_mutation(tmp_path, addopts):
     body = TEST_SRC if addopts else 'import pytest\ndef test_skip():\n    pytest.skip("skip")\n'
     root = _probes(_mini_repo(tmp_path, test_body=body))
-    (root / "pytest.ini").write_text(f"[pytest]\naddopts = {addopts}\n")
+    (root / "pytest.ini").write_text(f"[pytest]\naddopts = {addopts}\n", encoding="utf-8")
     result = mp.run(root)
     assert result["not_verified"] == ["guard-refuses-none"], result
 
@@ -401,13 +401,13 @@ def test_missing_or_malformed_execution_report_cannot_prove_kill(tmp_path, monke
     root = _probes(_mini_repo(tmp_path))
     original = mp.subprocess.run
     def run(cmd, **kwargs):
-        if 'if False:' not in (Path(kwargs["cwd"]) / "guarded.py").read_text():
+        if 'if False:' not in (Path(kwargs["cwd"]) / "guarded.py").read_text(encoding="utf-8"):
             return original(cmd, **kwargs)
         report_path = Path(cmd[cmd.index("--junitxml") + 1])
         assert not report_path.exists(), "stale baseline report reused"
         assert not report_path.is_relative_to(root), "report writes to original tree"
         if report is not None:
-            report_path.write_text(report)
+            report_path.write_text(report, encoding="utf-8")
         return SimpleNamespace(returncode=1, stdout="1 failed", stderr="")
     monkeypatch.setattr(mp.subprocess, "run", run)
     result = mp.run(root)
@@ -442,6 +442,6 @@ def test_missing_item_kind_evidence_is_not_silently_accepted(tmp_path):
     (root / "conftest.py").write_text(
         "import pytest\n@pytest.hookimpl(trylast=True)\n"
         "def pytest_collection_modifyitems(items):\n"
-        "    for item in items:\n        item.user_properties.clear()\n")
+        "    for item in items:\n        item.user_properties.clear()\n", encoding="utf-8")
     result = mp.run(root)
     assert result["not_verified"] == ["guard-refuses-none"], result

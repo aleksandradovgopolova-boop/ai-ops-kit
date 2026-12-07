@@ -209,7 +209,7 @@ def main(argv=None) -> int:
     md = render_markdown()
     bad = dishonest_rows()
     if "--write" in argv:
-        OUT_MD.write_text(md, encoding="utf-8")
+        OUT_MD.write_text(md, encoding="utf-8", newline="\n")  # LF и на Windows: файлы кита — LF
         print(f"OK: записан {OUT_MD.relative_to(KIT)} ({len(load_rules())} статей)")
     else:
         sys.stdout.write(md)

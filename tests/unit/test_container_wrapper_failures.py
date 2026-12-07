@@ -113,9 +113,9 @@ class WrapperHarness:
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
             if self.record.exists():
-                data = json.loads(self.record.read_text())
+                data = json.loads(self.record.read_text(encoding="utf-8"))
                 assert data["started"]
-                assert (Path(data["clone"]) / "fake-docker-started").read_text() == "own fixture ran"
+                assert (Path(data["clone"]) / "fake-docker-started").read_text(encoding="utf-8") == "own fixture ran"
                 assert proc.poll() is None
                 assert process_exists(data["pid"])
                 return data
@@ -152,7 +152,7 @@ def harness(tmp_path):
             pytest.skip(f"required executable unavailable: {name}")
         (bindir / name).symlink_to(executable)
     docker = bindir / "docker"
-    docker.write_text(f"#!{sys.executable}\n" + FAKE_DOCKER)
+    docker.write_text(f"#!{sys.executable}\n" + FAKE_DOCKER, encoding="utf-8")
     docker.chmod(0o755)
     child = tmp_path / "child with spaces"
     child.mkdir()
@@ -172,11 +172,11 @@ def harness(tmp_path):
     h.git("init", "-q", "--initial-branch=main")
     h.git("config", "maintenance.auto", "false")
     h.git("config", "gc.auto", "0")
-    (child / "tracked.txt").write_text("committed\n")
+    (child / "tracked.txt").write_text("committed\n", encoding="utf-8")
     h.git("add", "tracked.txt")
     h.git("commit", "-qm", "fixture: initial")
-    (child / "tracked.txt").write_text("user dirty work\n")
-    (child / "untracked.txt").write_text("user untracked work\n")
+    (child / "tracked.txt").write_text("user dirty work\n", encoding="utf-8")
+    (child / "untracked.txt").write_text("user untracked work\n", encoding="utf-8")
     try:
         yield h
     finally:
@@ -185,7 +185,7 @@ def harness(tmp_path):
         for proc in h.processes:
             own_docker_alive = False
             if h.record.exists():
-                pid = json.loads(h.record.read_text())["pid"]
+                pid = json.loads(h.record.read_text(encoding="utf-8"))["pid"]
                 try:
                     own_docker_alive = os.getpgid(pid) == proc.pid
                 except ProcessLookupError:
@@ -229,7 +229,7 @@ def test_wrapper_refuses_root_before_clone_or_docker(harness):
     before = harness.child_state()
     fake_id = harness.bindir / "id"
     fake_id.unlink()
-    fake_id.write_text("#!/bin/sh\necho 0\n")
+    fake_id.write_text("#!/bin/sh\necho 0\n", encoding="utf-8")
     fake_id.chmod(0o755)
     result = harness.run()
     assert result.returncode == 2
@@ -252,14 +252,14 @@ def test_clone_failure_cleans_created_disposable_and_preserves_input(harness):
     before = harness.child_state()
     broken = harness.root / "broken child"
     (broken / ".git").mkdir(parents=True)
-    (broken / "keep.txt").write_text("own input")
+    (broken / "keep.txt").write_text("own input", encoding="utf-8")
     result = harness.run([str(broken), "task"])
     assert result.returncode != 0
     assert "одноразовый checkout" in result.stderr  # mktemp succeeded before Git refused.
     assert "repository" in result.stderr
     assert not harness.record.exists()
     assert list(harness.workbase.iterdir()) == []
-    assert (broken / "keep.txt").read_text() == "own input"
+    assert (broken / "keep.txt").read_text(encoding="utf-8") == "own input"
     assert harness.child_state() == before
 
 
@@ -270,7 +270,7 @@ def test_spaces_reach_docker_as_single_arguments_and_only_clone_is_writable(harn
         harness.env["OPENAI_COMPATIBLE_BASE_URL"] = "https://fixture.invalid/provider path"
     task = "задача 'с кавычками' и пробелами; $(do-not-execute)"
     result = harness.run([str(harness.child), task, "--model", "model with spaces"])
-    data = json.loads(harness.record.read_text())
+    data = json.loads(harness.record.read_text(encoding="utf-8"))
     clone = Path(data["clone"])
     args = data["argv"]
     assert data["started"]
@@ -298,7 +298,7 @@ def test_spaces_reach_docker_as_single_arguments_and_only_clone_is_writable(harn
 def test_docker_failure_is_observable_and_clone_is_cleaned(harness, rc):
     before = harness.child_state()
     result = harness.run(rc=rc)
-    data = json.loads(harness.record.read_text())
+    data = json.loads(harness.record.read_text(encoding="utf-8"))
     assert data["started"]
     assert result.returncode == rc
     assert "fake Docker: controlled diagnostic" in result.stderr
@@ -332,7 +332,7 @@ def test_signal_to_wrapper_stops_started_docker_and_cleans_clone(harness, sig):
     proc.communicate(timeout=3)
     assert proc.returncode != 0
     assert_stopped(data["pid"])
-    assert harness.record.with_suffix(".stopped").read_text() == str(sig)
+    assert harness.record.with_suffix(".stopped").read_text(encoding="utf-8") == str(sig)
     assert list(harness.workbase.iterdir()) == [unrelated]
     assert harness.child_state() == before
 
@@ -354,7 +354,7 @@ def test_harness_timeout_terminates_started_run_without_leaking_processes(harnes
 def test_wrapper_delivers_only_run_ai_ops_branch_and_preserves_child_files(harness):
     before = harness.child_state()
     result = harness.run(mode="branches")
-    data = json.loads(harness.record.read_text())
+    data = json.loads(harness.record.read_text(encoding="utf-8"))
     assert data["head"] != before[0]  # The fake actually committed work before delivery.
     assert result.returncode == 0, result.stderr
     assert harness.git("rev-parse", "ai-ops/result") == data["head"]
@@ -370,7 +370,7 @@ def test_failed_delivery_retains_real_run_branch_and_reports_recovery_path(harne
     harness.git("checkout", "-qb", "ai-ops/result")
     before = harness.child_state()
     result = harness.run(mode="branches", rc=37)
-    data = json.loads(harness.record.read_text())
+    data = json.loads(harness.record.read_text(encoding="utf-8"))
     clone = Path(data["clone"])
     assert data["head"] != before[0]
     assert harness.git("rev-parse", "ai-ops/result", repo=clone) == data["head"]
@@ -389,7 +389,7 @@ def test_delivery_rejects_invalid_clone_without_success_message(harness, target)
     if target != "absent":
         clone.mkdir()
     snap = harness.root / "snapshot before"
-    snap.write_text("")
+    snap.write_text("", encoding="utf-8")
     result = harness.run([str(clone), str(harness.child), str(snap)], script=DELIVER)
     assert result.returncode != 0
     assert result.stderr
@@ -402,11 +402,11 @@ def test_delivery_does_not_swallow_ref_enumeration_failure(harness):
     clone = harness.root / "clone with spaces"
     harness.git("clone", "--quiet", "--no-hardlinks", "--local", str(harness.child), str(clone))
     assert (clone / ".git").is_dir()
-    (clone / ".git/packed-refs").write_text("invalid packed refs\n")
+    (clone / ".git/packed-refs").write_text("invalid packed refs\n", encoding="utf-8")
     with pytest.raises(subprocess.CalledProcessError):
         harness.git("for-each-ref", repo=clone)  # Prove Git itself fails before testing helper.
     snap = harness.root / "snapshot before"
-    snap.write_text("")
+    snap.write_text("", encoding="utf-8")
     result = harness.run([str(clone), str(harness.child), str(snap)], script=DELIVER)
     assert result.returncode != 0
     assert "packed-refs" in result.stderr
@@ -421,7 +421,7 @@ def test_delivery_with_valid_unchanged_clone_reports_nothing(harness):
     harness.git("clone", "--quiet", "--no-hardlinks", "--local", str(harness.child), str(clone))
     assert harness.git("rev-parse", "HEAD", repo=clone) == before[0]
     snap = harness.root / "snapshot before"
-    snap.write_text("")
+    snap.write_text("", encoding="utf-8")
     result = harness.run([str(clone), str(harness.child), str(snap)], script=DELIVER)
     assert result.returncode == 0, result.stderr
     assert "DELIVER: nothing" in result.stdout
@@ -440,7 +440,7 @@ def test_delivery_fetch_failure_preserves_created_run_ref(harness, target):
     if target == "nonrepo child":
         child.mkdir()
     snap = harness.root / "snapshot before"
-    snap.write_text("")
+    snap.write_text("", encoding="utf-8")
     result = harness.run([str(clone), str(child), str(snap)], script=DELIVER)
     assert result.returncode != 0
     assert result.stderr
@@ -477,7 +477,7 @@ if is_fetch:
 sys.exit(rc)
 '''
     (harness.bindir / "git").unlink()
-    (harness.bindir / "git").write_text(f"#!{sys.executable}\n" + git_shim)
+    (harness.bindir / "git").write_text(f"#!{sys.executable}\n" + git_shim, encoding="utf-8")
     (harness.bindir / "git").chmod(0o755)
     proc = harness.start(mode="branches")
     started = harness.root / "fetch-started"
@@ -486,18 +486,18 @@ sys.exit(rc)
         if proc.poll() is not None or time.monotonic() >= deadline:
             pytest.fail("own delivery fetch did not reach barrier")
         time.sleep(0.01)
-    data = json.loads(harness.record.read_text())
+    data = json.loads(harness.record.read_text(encoding="utf-8"))
     clone = Path(data["clone"])
     assert clone.is_dir()
     assert data["head"] != before[0]
     assert harness.git("rev-parse", "ai-ops/result", repo=clone) == data["head"]
-    fetch_pid = int(started.read_text())
+    fetch_pid = int(started.read_text(encoding="utf-8"))
     assert process_exists(fetch_pid)
     proc.send_signal(sig)
-    (harness.root / "release-fetch").write_text("release own Git fetch")
+    (harness.root / "release-fetch").write_text("release own Git fetch", encoding="utf-8")
     _, stderr = proc.communicate(timeout=8)
     assert proc.returncode != 0
-    assert int((harness.root / "fetch-stopped").read_text()) != 0
+    assert int((harness.root / "fetch-stopped").read_text(encoding="utf-8")) != 0
     assert "refusing to fetch into branch" in stderr
     assert_stopped(fetch_pid)
     assert_stopped(data["pid"])

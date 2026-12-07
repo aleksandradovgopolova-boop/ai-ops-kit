@@ -243,7 +243,7 @@ def _cli_boundary(tmp_path, kind):
     )
     # Проверяем реальное достижение main раньше оценки кода возврата.
     assert marker.is_file(), proc.stderr
-    assert [json.loads(line) for line in marker.read_text().splitlines()] == [
+    assert [json.loads(line) for line in marker.read_text(encoding="utf-8").splitlines()] == [
         ["run", "synthetic task", str(root)]
     ]
     assert sorted(p.name for p in root.iterdir()) == ["product.txt"]

@@ -36,7 +36,7 @@ def inventory_root(tmp_path):
         "responsible_role": "used", "retirement_condition": "Область проверки снята решением.",
         "stage": "build", "applicability": ["QUICK"], "required_evidence": ["proof"],
         "prevents": "missing-proof"}}})
-    (root / "quality/premerge-checks.json").write_text(json.dumps({"docs.yml": ["build"]}))
+    (root / "quality/premerge-checks.json").write_text(json.dumps({"docs.yml": ["build"]}), encoding="utf-8")
     _yaml(root, "quality/required-contexts.yaml", {"contexts": ["docs / build"]})
     _yaml(root, ".github/workflows/docs.yml", {"jobs": {"build": {}, "new": {}}})
     _yaml(root, "standards/architecture/rules.yaml", {"rules": [
@@ -91,7 +91,7 @@ def test_indentation_and_empty_documents_are_not_false_duplicates(inventory_root
                           ("b", "```python\nif ok:\nrun()\n```\n"), ("c", ""), ("d", "\n")):
         p = root / f"skills/{name}/SKILL.md"
         p.parent.mkdir(parents=True)
-        p.write_text(content)
+        p.write_text(content, encoding="utf-8")
     assert garden.inventory_signals(root)["duplicate_documents"] == []
 
 
@@ -107,7 +107,7 @@ def test_agent_declaration_is_not_its_own_consumer(inventory_root):
 def test_same_validator_in_different_scopes_is_not_a_duplicate(inventory_root):
     root = inventory_root
     p = root / "quality/gates.yaml"
-    doc = yaml.safe_load(p.read_text())
+    doc = yaml.safe_load(p.read_text(encoding="utf-8"))
     doc["gates"]["g2"] = {**doc["gates"]["g1"], "id": "g2", "applicability": ["OTHER"]}
     _yaml(root, "quality/gates.yaml", doc)
     assert garden.inventory_signals(root)["duplicate_checks"] == []
@@ -119,7 +119,7 @@ def test_same_validator_in_different_scopes_is_not_a_duplicate(inventory_root):
 @pytest.mark.parametrize("field", ["required_when", "applies_when", "skip_when"])
 def test_gate_conditions_are_part_of_duplicate_identity(inventory_root, field):
     root = inventory_root
-    doc = yaml.safe_load((root / "quality/gates.yaml").read_text())
+    doc = yaml.safe_load((root / "quality/gates.yaml").read_text(encoding="utf-8"))
     doc["gates"]["g2"] = {**doc["gates"]["g1"], "id": "g2", field: "has-api"}
     doc["gates"]["g1"][field] = "has-ui"
     _yaml(root, "quality/gates.yaml", doc)
@@ -156,7 +156,7 @@ def test_same_rule_id_in_two_files_preserves_both_sources(inventory_root):
 
 def test_retirement_gaps_and_limits_are_visible(inventory_root):
     p = inventory_root / "quality/gates.yaml"
-    doc = yaml.safe_load(p.read_text())
+    doc = yaml.safe_load(p.read_text(encoding="utf-8"))
     doc["gates"]["g1"].pop("responsible_role")
     doc["gates"]["g1"].pop("retirement_condition")
     _yaml(inventory_root, "quality/gates.yaml", doc)
@@ -167,7 +167,7 @@ def test_retirement_gaps_and_limits_are_visible(inventory_root):
 
 
 def test_broken_registry_is_not_a_clean_inventory(inventory_root):
-    (inventory_root / "registry/agents.yaml").write_text("agents: [broken\n")
+    (inventory_root / "registry/agents.yaml").write_text("agents: [broken\n", encoding="utf-8")
     with pytest.raises((ValueError, yaml.YAMLError)):
         garden.inventory_signals(inventory_root)
 
@@ -203,7 +203,7 @@ def test_missing_agents_key_is_not_an_empty_registry(inventory_root):
 
 
 def test_required_ci_check_without_lifecycle_is_a_visible_gap(inventory_root):
-    (inventory_root / "quality/premerge-checks.json").write_text(json.dumps({"docs.yml": ["build", "new"]}))
+    (inventory_root / "quality/premerge-checks.json").write_text(json.dumps({"docs.yml": ["build", "new"]}), encoding="utf-8")
     rows = garden.inventory_signals(inventory_root)["retirement_gaps"]
     assert rows[0]["id"] == "docs / new"
     assert rows[0]["missing"] == ["responsible_role", "retirement_condition"]
@@ -214,7 +214,7 @@ def test_required_context_only_check_has_same_gap_and_is_not_stale_when_owned(in
     _yaml(root, "quality/required-contexts.yaml", {"contexts": ["docs / build", "docs / new"]})
     report = garden.inventory_signals(root)
     assert report["retirement_gaps"][0]["id"] == "docs / new"
-    doc = yaml.safe_load((root / "quality/gates.yaml").read_text())
+    doc = yaml.safe_load((root / "quality/gates.yaml").read_text(encoding="utf-8"))
     doc["required_checks_lifecycle"]["docs / new"] = doc["required_checks_lifecycle"]["docs / build"].copy()
     _yaml(root, "quality/gates.yaml", doc)
     report = garden.inventory_signals(root)
@@ -224,7 +224,7 @@ def test_required_context_only_check_has_same_gap_and_is_not_stale_when_owned(in
 
 def test_symlink_outside_root_is_rejected_before_reading(inventory_root, tmp_path):
     outside = tmp_path / "outside.md"
-    outside.write_text("# Outside\n")
+    outside.write_text("# Outside\n", encoding="utf-8")
     p = inventory_root / "skills/x/SKILL.md"
     p.parent.mkdir(parents=True)
     p.symlink_to(outside)

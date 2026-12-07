@@ -23,11 +23,11 @@ def test_committed_dependency_survives_dirty_file_and_later_head(tmp_path):
     repo = _make_child_repo(tmp_path / "repo")
     manifest = repo / "тест\nнагрузки" / "requirements.txt"
     manifest.parent.mkdir()
-    manifest.write_text("existing==1\n")
+    manifest.write_text("existing==1\n", encoding="utf-8")
     base = commit(repo)
-    manifest.write_text("existing==1\nexample==2\n")
+    manifest.write_text("existing==1\nexample==2\n", encoding="utf-8")
     revision = commit(repo)
-    manifest.write_text("existing==1\n")
+    manifest.write_text("existing==1\n", encoding="utf-8")
     commit(repo)
     manifest.unlink()
     status = git(repo, "status", "--porcelain=v1", "-z")
@@ -42,32 +42,32 @@ def test_committed_dependency_survives_dirty_file_and_later_head(tmp_path):
 def test_deleted_path_is_not_read_from_recreated_local_file(tmp_path):
     repo = _make_child_repo(tmp_path / "repo")
     manifest = repo / "requirements.txt"
-    manifest.write_text("old==1\n")
+    manifest.write_text("old==1\n", encoding="utf-8")
     base = commit(repo)
     manifest.unlink()
     revision = commit(repo)
-    manifest.write_text("local==2\n")
+    manifest.write_text("local==2\n", encoding="utf-8")
     result = security_pack.run_pack(repo, base=base, revision=revision)
     assert not any(f["type"] == "new_dependency" for d in result["results"] for f in d["findings"])
-    assert manifest.read_text() == "local==2\n"
+    assert manifest.read_text(encoding="utf-8") == "local==2\n"
 
 
 def test_changed_symlink_is_not_followed(tmp_path):
     repo = _make_child_repo(tmp_path / "repo")
     base = git(repo, "rev-parse", "HEAD").decode().strip()
     outside = tmp_path / "outside"
-    outside.write_text("private\n")
+    outside.write_text("private\n", encoding="utf-8")
     (repo / "pointer").symlink_to(outside)
     revision = commit(repo)
     with pytest.raises(RuntimeError, match="тип изменённого Git-объекта"):
         security_pack.run_pack(repo, base=base, revision=revision)
-    assert outside.read_text() == "private\n"
+    assert outside.read_text(encoding="utf-8") == "private\n"
 
 
 def test_missing_blob_fails_instead_of_empty_clean_scan(tmp_path):
     repo = _make_child_repo(tmp_path / "repo")
     base = git(repo, "rev-parse", "HEAD").decode().strip()
-    (repo / "new.txt").write_text("unique test fixture\n")
+    (repo / "new.txt").write_text("unique test fixture\n", encoding="utf-8")
     revision = commit(repo)
     oid = git(repo, "rev-parse", revision + ":new.txt").decode().strip()
     (repo / ".git/objects" / oid[:2] / oid[2:]).unlink()
@@ -80,7 +80,7 @@ def test_pipeline_checks_requested_revision_after_checkout_advances(tmp_path):
     repo = _make_child_repo(tmp_path / "repo")
     base = git(repo, "rev-parse", "HEAD").decode().strip()
     manifest = repo / "requirements.txt"
-    manifest.write_text("example==2\n")
+    manifest.write_text("example==2\n", encoding="utf-8")
     revision = commit(repo)
     manifest.unlink()
     commit(repo)

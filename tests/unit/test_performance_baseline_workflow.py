@@ -21,7 +21,7 @@ EVIDENCE = 'qualification/evidence/performance-baseline-1409'
 
 
 def workflow():
-    return yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
+    return yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
 
 
 def steps():
@@ -69,7 +69,7 @@ def test_gate_step_runs_the_pair_under_one_lease_and_keeps_red_red():
 def test_series_shape_matches_the_accepted_memory_baseline():
     """Иначе память всегда «сравнить нельзя» — так и вышло в первом живом прогоне 44286991254."""
     import json
-    accepted = json.loads((ROOT / EVIDENCE / 'accepted-memory-baseline.json').read_text())['metadata']
+    accepted = json.loads((ROOT / EVIDENCE / 'accepted-memory-baseline.json').read_text(encoding="utf-8"))['metadata']
     run = step('База и кандидат на одной машине под одной lease')['run']
     assert f"--iterations {accepted['iterations']} --warmup {accepted['warmup']}" in run
 
@@ -92,7 +92,7 @@ def tagged_repo(tmp_path):
     git(repo, 'config', 'user.email', 't@example.invalid')
     git(repo, 'config', 'user.name', 't')
     for index in range(3):
-        (repo / 'f.txt').write_text(str(index))
+        (repo / 'f.txt').write_text(str(index), encoding="utf-8")
         git(repo, 'add', '.')
         git(repo, 'commit', '-qm', f'c{index}')
         if index == 1:
@@ -102,12 +102,12 @@ def tagged_repo(tmp_path):
 
 def pick(repo, tmp_path, candidate='', base='', head=None):
     output = tmp_path / 'github-output'
-    output.write_text('')
+    output.write_text('', encoding="utf-8")
     env = {**os.environ, 'INPUT_CANDIDATE': candidate, 'INPUT_BASE': base,
            'GITHUB_SHA': head or git(repo, 'rev-parse', 'HEAD'), 'GITHUB_OUTPUT': str(output)}
     result = subprocess.run(['bash', '-c', step('Выбрать базу и кандидата')['run']], cwd=repo, env=env,
                             text=True, capture_output=True)
-    return result.returncode, dict(line.split('=', 1) for line in output.read_text().splitlines())
+    return result.returncode, dict(line.split('=', 1) for line in output.read_text(encoding="utf-8").splitlines())
 
 
 def test_nightly_base_is_the_latest_release_reachable_from_the_candidate(tagged_repo, tmp_path):
@@ -149,11 +149,11 @@ def test_checkout_must_be_on_the_candidate(tagged_repo, tmp_path):
 def test_real_gate_reports_no_lease_without_inherited_lock(tmp_path):
     """Без унаследованного fd настоящей блокировки пара не стартует: переменной окружения мало."""
     lock = tmp_path / 'slot.lock'
-    lock.write_text('')
+    lock.write_text('', encoding="utf-8")
     assert gate.inherited_slot(lock, environment={}) is None
     other = tmp_path / 'other'
-    other.write_text('')
-    with other.open() as handle:
+    other.write_text('', encoding="utf-8")
+    with other.open(encoding="utf-8") as handle:
         assert gate.inherited_slot(lock, environment={'AI_OPS_HOST_SLOT_FD': str(handle.fileno())}) is None
-    with lock.open() as handle:
+    with lock.open(encoding="utf-8") as handle:
         assert gate.inherited_slot(lock, environment={'AI_OPS_HOST_SLOT_FD': str(handle.fileno())}) == handle.fileno()

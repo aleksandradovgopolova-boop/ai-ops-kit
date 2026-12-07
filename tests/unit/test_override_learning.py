@@ -17,7 +17,7 @@ def _write_registry(root: Path, episodes: list[dict]):
     reg = root / REGISTRY_REL
     reg.parent.mkdir(parents=True, exist_ok=True)
     data = {"episodes": episodes}
-    reg.write_text(yaml.dump(data, allow_unicode=True))
+    reg.write_text(yaml.dump(data, allow_unicode=True), encoding="utf-8")
 
 
 def _ai_episode_with_override(

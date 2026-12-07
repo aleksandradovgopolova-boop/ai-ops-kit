@@ -284,7 +284,7 @@ def capture(root, client=None):
         log = _git(root, "log", "--first-parent", "--format=%H %P", f"{baseline['sha']}..{head}")
         commits = [{"sha": line.split()[0], "parents": line.split()[1:]} for line in log.splitlines()]
         inputs = release_plan.input_digests(root)
-        policy = json.loads((root / "quality/premerge-checks.json").read_text())
+        policy = json.loads((root / "quality/premerge-checks.json").read_text(encoding="utf-8"))
         release_plan.validate_policy(policy)
         stage = "open_pr_ci"
         ci_archive, open_queries = _open_ci(client, branch, policy, signatures={})
@@ -308,9 +308,9 @@ def capture(root, client=None):
                 item = _pull(client, number, ci, signatures, policy)
                 if item["merged"] and item["merge_sha"] == commit["sha"]:
                     pulls.append(item)
-        plan = yaml.safe_load((root / "planning/plan.yaml").read_text())
+        plan = yaml.safe_load((root / "planning/plan.yaml").read_text(encoding="utf-8"))
         intent = release_plan._intent(plan)
-        current = (root / "VERSION").read_text().strip()
+        current = (root / "VERSION").read_text(encoding="utf-8").strip()
         target = (current if release_plan._version(current) > release_plan._version(baseline["version"])
                   else release_plan.release_assembly.assemble(root, milestone=intent["milestone"]).get("target_version"))
         stage = "dependencies"
@@ -376,7 +376,7 @@ def capture(root, client=None):
                       "release_signature": _run_signature(release_runs),
                       "release_jobs_digest": release_plan.digest(release_ci)}
         snapshot.update(repository=client.repo, source={"sha": head, "branch": branch,
-                        "version": (root / "VERSION").read_text().strip()}, published=baseline,
+                        "version": (root / "VERSION").read_text(encoding="utf-8").strip()}, published=baseline,
                         commits=commits, issues=issues, pulls=pulls, dependency_pulls=historical,
                         ci=ci, ci_archive=ci_archive, input_digests=inputs,
                         release_ci=release_ci, validation=validation, complete=True, unchanged=True)
@@ -423,7 +423,7 @@ def emit_summary(root):
     from ai_ops_kit.ui.presenter_core import render
     if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("AI_OPS_RELEASE_DEPLOY_CONFIRMED") != "success":
         raise SnapshotError("summary requires confirmed stock Pages deploy")
-    report = json.loads((Path(root) / "dashboard/data.json").read_text())["release_plan"]
+    report = json.loads((Path(root) / "dashboard/data.json").read_text(encoding="utf-8"))["release_plan"]
     publisher = report["publisher"]
     if (publisher["run_id"] != int(os.environ["GITHUB_RUN_ID"])
             or publisher["attempt"] != int(os.environ["GITHUB_RUN_ATTEMPT"])
@@ -459,7 +459,7 @@ def verify_projection(root, report, client):
         raise SnapshotError("projection source changed")
     validation = report["validation"]
     _verify_open(client, repo['default_branch'], validation.get("open_ci_queries", []),
-                 json.loads((Path(root) / "quality/premerge-checks.json").read_text()))
+                 json.loads((Path(root) / "quality/premerge-checks.json").read_text(encoding="utf-8")))
     raw_issues = collection(client, f"{prefix}/issues", params={"state": "all"})
     if release_plan.digest(raw_issues) != validation["issues_digest"]:
         raise SnapshotError("projection issue source changed")

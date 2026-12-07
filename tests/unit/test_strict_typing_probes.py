@@ -217,10 +217,10 @@ PROVIDER_CONTRACTS = ("ai_ops_kit.providers.orchestrator_http", "ai_ops_kit.prov
 
 def _mypy(tmp_path, source):
     probe = tmp_path / "contract_consumer.py"
-    probe.write_text(source)
+    probe.write_text(source, encoding="utf-8")
     # Наличие импортов в файле доказываем до запуска; stderr/код 2 не принимаем за type-error.
-    assert probe.read_text() == source
-    assert "from ai_ops_kit.engine.run_context import RunContext" in probe.read_text()
+    assert probe.read_text(encoding="utf-8") == source
+    assert "from ai_ops_kit.engine.run_context import RunContext" in probe.read_text(encoding="utf-8")
     return subprocess.run(
         [sys.executable, "-m", "mypy", "--config-file", str(ROOT / "pyproject.toml"),
          "--strict", "--no-incremental", "--cache-dir", str(tmp_path / "cache"), str(probe)],

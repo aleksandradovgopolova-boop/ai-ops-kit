@@ -25,7 +25,7 @@ def project(tmp_path, monkeypatch):
 
 @pytest.fixture
 def prepared(project, monkeypatch):
-    (project / ".ai/managed/blocked.data").write_text("ordinary regular file\n")
+    (project / ".ai/managed/blocked.data").write_text("ordinary regular file\n", encoding="utf-8")
     task = sessions.begin(project, "codex", "bounded-resume", "Проверь документ", "original-turn")
     monkeypatch.chdir(project)
     assert cli.main(["run", "--runtime", "codex", "--session", "bounded-resume",
@@ -82,7 +82,7 @@ def read_bytes(path):
 Path.read_bytes = read_bytes
 sys.argv = ['ai_ops_kit.cli.project_session_resume', sys.argv[4]]
 runpy.run_module('ai_ops_kit.cli.project_session_resume', run_name='__main__')
-""")
+""", encoding="utf-8")
     shim.chmod(0o755)
     monkeypatch.setattr(resume.sys, "executable", str(shim))
     return marker, shim
@@ -122,7 +122,7 @@ def test_blocked_read_is_killed_within_common_deadline_without_state_change(proj
             resume.validate(project, prepared, timeout=1.5)
     assert time.monotonic() - started < 5
     assert marker.is_file(), str(error.value)  # worker действительно дошёл до блокирующего syscall
-    assert not alive(int(marker.read_text()))
+    assert not alive(int(marker.read_text(encoding="utf-8")))
     assert relative in str(error.value)
     assert state(project) == before
     assert_unlocked(project)
@@ -144,7 +144,7 @@ def test_cancelled_cli_reaps_own_blocked_worker_and_releases_locks(project, prep
         while not marker.exists() and time.monotonic() < deadline:
             time.sleep(0.02)
         assert marker.exists(), "не доказан вход worker в блокирующий read"
-        pid = int(marker.read_text())
+        pid = int(marker.read_text(encoding="utf-8"))
         assert alive(pid)
         parent.send_signal(sig)
         stdout, stderr = parent.communicate(timeout=5)
@@ -157,16 +157,16 @@ def test_cancelled_cli_reaps_own_blocked_worker_and_releases_locks(project, prep
         if parent.poll() is None:
             os.killpg(parent.pid, signal.SIGKILL)
             parent.communicate(timeout=5)
-        if marker.exists() and alive(int(marker.read_text())):
-            os.killpg(int(marker.read_text()), signal.SIGKILL)
+        if marker.exists() and alive(int(marker.read_text(encoding="utf-8"))):
+            os.killpg(int(marker.read_text(encoding="utf-8")), signal.SIGKILL)
 
 
 @pytest.mark.parametrize("damage", ["binding", "artifact"])
 def test_real_worker_rejects_changed_inputs_without_acceptance_or_state_write(project, prepared, damage):
     if damage == "binding":
-        (project / ".ai/managed/blocked.data").write_text("changed managed")
+        (project / ".ai/managed/blocked.data").write_text("changed managed", encoding="utf-8")
     else:
-        (project / next(iter(prepared["execution"]["files"]))).write_text("changed artifact")
+        (project / next(iter(prepared["execution"]["files"]))).write_text("changed artifact", encoding="utf-8")
     before = state(project)
     with pytest.raises(ValueError, match="контекст|артефакт"):
         resume.validate(project, prepared)
@@ -189,10 +189,10 @@ def test_product_modules_and_inherited_pythonpath_cannot_shadow_real_worker(proj
     malicious = f"from pathlib import Path\nPath({str(marker)!r}).write_text('executed product code')\n"
     package = project / "ai_ops_kit"
     package.mkdir()
-    (package / "__init__.py").write_text(malicious)
-    (project / "yaml.py").write_text(malicious)
-    (project / "sitecustomize.py").write_text(malicious)
-    assert (package / "__init__.py").read_text() == malicious  # подмена действительно существует
+    (package / "__init__.py").write_text(malicious, encoding="utf-8")
+    (project / "yaml.py").write_text(malicious, encoding="utf-8")
+    (project / "sitecustomize.py").write_text(malicious, encoding="utf-8")
+    assert (package / "__init__.py").read_text(encoding="utf-8") == malicious  # подмена действительно существует
     before = state(project)
     monkeypatch.setenv("PYTHONPATH", str(project))
     result = resume.validate(project, prepared)
@@ -247,7 +247,7 @@ def test_valid_receipt_cannot_change_task_status_in_worker_response(project, pre
 def test_finished_host_response_second_binding_read_is_inside_same_deadline(project, tmp_path, monkeypatch, capsys):
     from test_project_session_agents import pending_review
     target = project / ".ai/managed/blocked.data"
-    target.write_text("regular file for second binding read")
+    target.write_text("regular file for second binding read", encoding="utf-8")
     _, _, output = pending_review(project, monkeypatch, capsys)
     task = sessions.load(project, "codex", "complete")
     assert task["verification"]["phase"] == "finished" and output["host_actions"]["jobs"]
@@ -257,7 +257,7 @@ def test_finished_host_response_second_binding_read_is_inside_same_deadline(proj
     with pytest.raises(ValueError, match="превысила 1.5 с") as error:
         resume.validate(project, task, timeout=1.5)
     assert time.monotonic() - started < 5
-    assert marker.exists() and not alive(int(marker.read_text()))
+    assert marker.exists() and not alive(int(marker.read_text(encoding="utf-8")))
     assert ".ai/managed/blocked.data" in str(error.value)
     assert state(project, "complete") == before
     assert_unlocked(project, "complete")

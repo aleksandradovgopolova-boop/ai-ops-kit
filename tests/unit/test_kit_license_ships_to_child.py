@@ -93,7 +93,7 @@ def _make_legacy(root: Path) -> Path:
     managed = root / ".ai" / "managed"
     (managed / LICENSE_REL).unlink()
     _installer().write_checksums(managed)
-    assert LICENSE_REL not in json.loads((managed / ".checksums.json").read_text())["files"]
+    assert LICENSE_REL not in json.loads((managed / ".checksums.json").read_text(encoding="utf-8"))["files"]
     return managed
 
 
@@ -138,7 +138,7 @@ def test_fresh_install_carries_byte_identical_kit_terms(seed):
 def test_installed_terms_are_under_checksum_control(seed):
     """Файл записан в контрольные суммы, и целая установка дрейфа не показывает."""
     managed = seed / ".ai" / "managed"
-    recorded = json.loads((managed / ".checksums.json").read_text())["files"]
+    recorded = json.loads((managed / ".checksums.json").read_text(encoding="utf-8"))["files"]
     assert recorded.get(LICENSE_REL) == _sha(managed / LICENSE_REL)
     assert _installer().detect_drift(managed) == []
 
@@ -184,7 +184,7 @@ def test_legacy_install_gets_terms_on_update_and_product_license_survives(child)
     upd = _run_cli(child, "update", "--in-place", timeout=240, env=_env())
     assert upd.returncode == 0, upd.stdout + upd.stderr
     assert (managed / LICENSE_REL).read_bytes() == KIT_LICENSE.read_bytes()
-    recorded = json.loads((managed / ".checksums.json").read_text())["files"]
+    recorded = json.loads((managed / ".checksums.json").read_text(encoding="utf-8"))["files"]
     assert recorded.get(LICENSE_REL) == _sha(managed / LICENSE_REL)
     assert (child / LICENSE_REL).read_bytes() == PRODUCT_LICENSE
     second = _run_cli(child, "diff", env=_env())
@@ -230,7 +230,7 @@ def test_failed_update_does_not_leave_terms_with_old_copy(child, tmp_path):
     before = _tree(child)
     proc = subprocess.run([sys.executable, "-c", _FAILING_UPDATE, str(INSTALLER), str(probe)],
                           cwd=child, env=_env(), capture_output=True, text=True, timeout=240)
-    report = json.loads((child / ".ai/runtime/last-update-report.json").read_text())
+    report = json.loads((child / ".ai/runtime/last-update-report.json").read_text(encoding="utf-8"))
     assert observed.is_file(), proc.stdout + proc.stderr
     assert proc.returncode == 1 and report["status"] == "rolled_back", report
     assert not (managed / LICENSE_REL).exists()

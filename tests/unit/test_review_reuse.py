@@ -13,12 +13,12 @@ def branch(tmp_path, monkeypatch):
     def git(*args):
         return subprocess.check_output(["git", "-C", str(tmp_path), *args], text=True).strip()
     git("init", "-q", "-b", "main")
-    (tmp_path / "src.py").write_text("x=1\n")
+    (tmp_path / "src.py").write_text("x=1\n", encoding="utf-8")
     git("add", "src.py")
     git("-c", "user.name=fixture", "-c", "user.email=f@f", "commit", "-qm", "base")
     wp = tmp_path / ".ai/worktrees/w"
     git("worktree", "add", "-b", "ai-ops/w", str(wp))
-    (wp / "src.py").write_text("x=2\n")
+    (wp / "src.py").write_text("x=2\n", encoding="utf-8")
     subprocess.run(["git", "-C", str(wp), "add", "src.py"], check=True)
     subprocess.run(["git", "-C", str(wp), "-c", "user.name=fixture", "-c", "user.email=f@f",
                     "commit", "-qm", "change"], check=True)
@@ -49,7 +49,7 @@ def test_new_base_invalidates_review_even_when_diff_is_same(branch):
 def test_changed_dependency_invalidates_review(branch):
     root, wp, git, calls = branch
     review_branch.review(root, "w", lambda _: None, base="main")
-    (wp / "requirements.lock").write_text("changed")
+    (wp / "requirements.lock").write_text("changed", encoding="utf-8")
     result = review_branch.review(root, "w", lambda _: None, base="main")
     assert len(calls) == 2 and not result["reused"]
 
@@ -58,14 +58,14 @@ def test_incomplete_review_artifact_is_not_reused(branch):
     root, wp, git, calls = branch
     review_branch.review(root, "w", lambda _: None, base="main")
     path = root / "features/w/branch-review.yaml"
-    path.write_text("verdict: pass\n")
+    path.write_text("verdict: pass\n", encoding="utf-8")
     result = review_branch.review(root, "w", None, base="main")
     assert result["verdict"] == "needs-reviewer" and not result["reused"]
 
 
 def test_changed_merge_base_and_diff_invalidates_same_tree_review(branch):
     root, wp, git, calls = branch
-    (root / "new.py").write_text("new=1\n")
+    (root / "new.py").write_text("new=1\n", encoding="utf-8")
     git("add", "new.py")
     git("-c", "user.name=fixture", "-c", "user.email=f@f", "commit", "-qm", "new-main")
     first = review_branch.review(root, "w", lambda _: None, base="main")

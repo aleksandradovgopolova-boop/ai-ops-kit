@@ -28,7 +28,7 @@ def payload(root, **kwargs):
 
 def test_required_real_file_is_fed_whole_with_hash(tmp_path):
     text = "НУЖНОЕ " * 2000
-    (tmp_path / "needed.md").write_text(text)
+    (tmp_path / "needed.md").write_text(text, encoding="utf-8")
     config(tmp_path, required=["needed.md"])
     result = payload(tmp_path)
     item = next(i for i in result["included_items"] if i["source"] == "needed.md")
@@ -42,11 +42,11 @@ def test_forbidden_selected_spec_exists_but_is_never_read(tmp_path, monkeypatch)
     feature = tmp_path / "features/demo"
     feature.mkdir(parents=True)
     forbidden = feature / "requirements.md"
-    forbidden.write_text("DO_NOT_FEED_1403")
+    forbidden.write_text("DO_NOT_FEED_1403", encoding="utf-8")
     plan = build_plan(SIGNALS, workitem_id="demo")
     baseline = compiler.compile_bundle(SIGNALS, tmp_path, plan=plan)
     assert "features/demo/requirements.md" in baseline["included"]["specifications"]
-    assert forbidden.is_file() and "DO_NOT_FEED_1403" in forbidden.read_text()
+    assert forbidden.is_file() and "DO_NOT_FEED_1403" in forbidden.read_text(encoding="utf-8")
     config(tmp_path, forbidden=["features/demo/**"])
     read = Path.read_text
 
@@ -62,7 +62,7 @@ def test_forbidden_selected_spec_exists_but_is_never_read(tmp_path, monkeypatch)
 
 
 def test_forbidden_symlink_alias_is_not_loaded(tmp_path):
-    (tmp_path / "secret.md").write_text("PRIVATE_MARKER")
+    (tmp_path / "secret.md").write_text("PRIVATE_MARKER", encoding="utf-8")
     (tmp_path / "alias.md").symlink_to("secret.md")
     config(tmp_path, optional=["alias.md"], forbidden=["secret.md"])
     assert "PRIVATE_MARKER" not in payload(tmp_path)["text"]
@@ -71,7 +71,7 @@ def test_forbidden_symlink_alias_is_not_loaded(tmp_path):
 def test_symlink_outside_repository_fails_closed(tmp_path):
     root = tmp_path / "repo"
     root.mkdir()
-    (tmp_path / "outside.md").write_text("EXTERNAL_MARKER")
+    (tmp_path / "outside.md").write_text("EXTERNAL_MARKER", encoding="utf-8")
     (root / "alias.md").symlink_to(tmp_path / "outside.md")
     config(root, required=["alias.md"])
     with pytest.raises(ValueError, match="выходит за репозиторий"):
@@ -95,7 +95,7 @@ def test_required_missing_blocks_quick_preflight(tmp_path):
 
 
 def test_required_over_budget_is_not_silently_truncated(tmp_path):
-    (tmp_path / "large.md").write_text("R" * 10000)
+    (tmp_path / "large.md").write_text("R" * 10000, encoding="utf-8")
     config(tmp_path, required=["large.md"])
     result = payload(tmp_path, context_budget=1000)
     assert "large.md" in result["resource_check"]["missing_required"]
@@ -111,14 +111,14 @@ def test_overflow_counts_full_text_with_headers(tmp_path):
 
 
 def test_configured_budget_is_used_without_cli_override(tmp_path):
-    (tmp_path / ".ai-ops.yaml").write_text("context_budget:\n  run_tokens: 20\n")
+    (tmp_path / ".ai-ops.yaml").write_text("context_budget:\n  run_tokens: 20\n", encoding="utf-8")
     result = payload(tmp_path)
     assert result["context_budget"] == 20
     assert not result["resource_check"]["ok"]
 
 
 def test_payload_config_budget_does_not_restrict_legacy_bundle_inventory(tmp_path):
-    (tmp_path / ".ai-ops.yaml").write_text("context_budget:\n  run_tokens: 1000\n")
+    (tmp_path / ".ai-ops.yaml").write_text("context_budget:\n  run_tokens: 1000\n", encoding="utf-8")
     bundle = compiler.compile_bundle(SIGNALS, tmp_path, build_plan=build_plan)
     result = payload(tmp_path, bundle=bundle)
     assert bundle["estimated_tokens"] > result["context_budget"]
@@ -127,7 +127,7 @@ def test_payload_config_budget_does_not_restrict_legacy_bundle_inventory(tmp_pat
 
 
 def test_no_labels_means_unknown_even_with_required(tmp_path):
-    (tmp_path / "a.md").write_text("A")
+    (tmp_path / "a.md").write_text("A", encoding="utf-8")
     config(tmp_path, required=["a.md"])
     metrics = payload(tmp_path)["metrics"]
     assert metrics["status"] == "unknown"
@@ -171,7 +171,7 @@ def test_real_pipeline_writes_only_after_context_check(tmp_path):
     from ai_ops_kit.engine import ai_ops_run
     from _ai_ops_run_helpers import _git_init_commit
     _git_init_commit(tmp_path)
-    (tmp_path / "needed.md").write_text("REAL_SOURCE_1403")
+    (tmp_path / "needed.md").write_text("REAL_SOURCE_1403", encoding="utf-8")
     config(tmp_path, required=["needed.md"], forbidden=["rules/", "skills"])
     seen = []
     actions = iter([{"op": "write", "path": "src/observed.txt", "content": "REAL_SOURCE_1403"}, {"done": True}])
@@ -184,8 +184,8 @@ def test_real_pipeline_writes_only_after_context_check(tmp_path):
     report = ai_ops_run.run(SIGNALS["task_text"], SIGNALS, tmp_path, execute=True,
                             proposer=proposer, feature="measured")
     assert seen and report["loop"]["applied_writes"] == 1
-    assert (tmp_path / ".ai/worktrees/measured/src/observed.txt").read_text() == "REAL_SOURCE_1403"
-    stored = yaml.safe_load((tmp_path / "features/measured/context-payload.yaml").read_text())
+    assert (tmp_path / ".ai/worktrees/measured/src/observed.txt").read_text(encoding="utf-8") == "REAL_SOURCE_1403"
+    stored = yaml.safe_load((tmp_path / "features/measured/context-payload.yaml").read_text(encoding="utf-8"))
     assert stored["resource_check"]["ok"] and stored["metrics"]["status"] == "unknown"
     assert report["context_payload"]["metrics"] == stored["metrics"]
 
@@ -195,7 +195,7 @@ def test_real_pipeline_context_failure_never_calls_writer(tmp_path, policy):
     from ai_ops_kit.engine import ai_ops_run
     from _ai_ops_run_helpers import _git_init_commit
     _git_init_commit(tmp_path)
-    (tmp_path / "needed.md").write_text("REAL_SOURCE_1403")
+    (tmp_path / "needed.md").write_text("REAL_SOURCE_1403", encoding="utf-8")
     config(tmp_path, **policy)
     calls = []
 
@@ -216,10 +216,10 @@ def test_hybrid_feeds_allowed_addition_without_reading_forbidden(tmp_path, monke
     from _ai_ops_run_helpers import _git_init_commit
     (tmp_path / "src").mkdir()
     denied = tmp_path / "src/denied.py"
-    denied.write_text("# ticketlookup HYBRID_DENIED_MARKER\n")
-    (tmp_path / "src/allowed.py").write_text("# ticketlookup HYBRID_ALLOWED_MARKER\n")
-    (tmp_path / "needed.md").write_text("ticketlookup REQUIRED_SOURCE_MARKER\n")
-    (tmp_path / ".gitignore").write_text("features/\n.ai/runtime/\n.ai/worktrees/\n__pycache__/\n")
+    denied.write_text("# ticketlookup HYBRID_DENIED_MARKER\n", encoding="utf-8")
+    (tmp_path / "src/allowed.py").write_text("# ticketlookup HYBRID_ALLOWED_MARKER\n", encoding="utf-8")
+    (tmp_path / "needed.md").write_text("ticketlookup REQUIRED_SOURCE_MARKER\n", encoding="utf-8")
+    (tmp_path / ".gitignore").write_text("features/\n.ai/runtime/\n.ai/worktrees/\n__pycache__/\n", encoding="utf-8")
     if required_source == "required-alias.md":
         (tmp_path / required_source).symlink_to("needed.md")
     if not (tmp_path / required_source).is_file():
@@ -228,9 +228,9 @@ def test_hybrid_feeds_allowed_addition_without_reading_forbidden(tmp_path, monke
     policies = tmp_path / ".ai/policies"
     policies.mkdir(parents=True)
     (policies / "access-filter.yaml").write_text(yaml.safe_dump({"id":"test-afp", "rules":[
-        {"role":"executor", "allowed_classes":["public", "internal"]}]}))
+        {"role":"executor", "allowed_classes":["public", "internal"]}]}), encoding="utf-8")
     (policies / "data-classification.yaml").write_text(yaml.safe_dump(
-        {"id":"test-dcp", "default_class":"internal", "rules":[]}))
+        {"id":"test-dcp", "default_class":"internal", "rules":[]}), encoding="utf-8")
     _git_init_commit(tmp_path)
     sha = subprocess.check_output(["git", "-C", str(tmp_path), "rev-parse", "HEAD"], text=True).strip()
     features = tmp_path / "features"
@@ -258,18 +258,18 @@ def test_hybrid_feeds_allowed_addition_without_reading_forbidden(tmp_path, monke
     assert pay["metrics"]["status"] == "unknown"
     assert sum(i["source"] == required_source for i in pay["included_items"]) == 1
     assert prelude.count("REQUIRED_SOURCE_MARKER") == 1
-    stored = yaml.safe_load((features / "demo/context-payload.yaml").read_text())
+    stored = yaml.safe_load((features / "demo/context-payload.yaml").read_text(encoding="utf-8"))
     assert stored["included_items"] == pay["included_items"]
 
 
 def test_native_case_alias_cannot_bypass_forbidden(tmp_path, monkeypatch):
     denied = tmp_path / "secret.py"
-    denied.write_text("CASE_ALIAS_PRIVATE_MARKER")
+    denied.write_text("CASE_ALIAS_PRIVATE_MARKER", encoding="utf-8")
     alias = tmp_path / "alias.py"
     alias.symlink_to("SECRET.PY")
     if not alias.exists():
         pytest.skip("FS is case-sensitive; native case-alias is unavailable")
-    assert alias.read_text() == "CASE_ALIAS_PRIVATE_MARKER"
+    assert alias.read_text(encoding="utf-8") == "CASE_ALIAS_PRIVATE_MARKER"
     config(tmp_path, optional=["alias.py"], forbidden=["secret.py"])
     assert resource.forbidden(resource.load_policy(tmp_path), "alias.py", tmp_path)
     read = Path.read_text
@@ -287,11 +287,11 @@ def test_native_case_alias_cannot_bypass_forbidden(tmp_path, monkeypatch):
 
 def test_native_case_matching_preserves_distinct_files(tmp_path):
     upper, lower = tmp_path / "SECRET.py", tmp_path / "secret.py"
-    upper.write_text("UPPER")
-    lower.write_text("lower")
+    upper.write_text("UPPER", encoding="utf-8")
+    lower.write_text("lower", encoding="utf-8")
     if upper.samefile(lower):
         pytest.skip("FS is case-insensitive; distinct case-only files are unavailable")
-    assert upper.read_text() != lower.read_text()
+    assert upper.read_text(encoding="utf-8") != lower.read_text(encoding="utf-8")
     config(tmp_path, optional=["SECRET.py"], forbidden=["secret.py"])
     assert not resource.forbidden(resource.load_policy(tmp_path), "SECRET.py", tmp_path)
     assert "UPPER" in payload(tmp_path)["text"]
@@ -299,8 +299,8 @@ def test_native_case_matching_preserves_distinct_files(tmp_path):
 
 def test_possible_case_alias_is_denied_when_native_metadata_unavailable(tmp_path, monkeypatch):
     source = tmp_path / 'SECRET.py'
-    source.write_text('SOURCE_BODY')
-    assert source.read_text() == 'SOURCE_BODY'
+    source.write_text('SOURCE_BODY', encoding="utf-8")
+    assert source.read_text(encoding="utf-8") == 'SOURCE_BODY'
     iterdir = Path.iterdir
 
     def denied_directory(path):
@@ -316,12 +316,12 @@ def test_possible_case_alias_is_denied_when_native_metadata_unavailable(tmp_path
     ('sécret.py','SE\u0301CRET.PY'), ('se\u0301cret.py','SÉCRET.PY')])
 def test_unicode_normalization_case_alias_is_forbidden(tmp_path, real_name, target):
     real = tmp_path / real_name
-    real.write_text('UNICODE_PRIVATE_MARKER')
+    real.write_text('UNICODE_PRIVATE_MARKER', encoding="utf-8")
     alias = tmp_path / 'alias.py'
     alias.symlink_to(target)
     if not alias.exists():
         pytest.skip('FS does not support this normalization/case alias')
-    assert alias.read_text() == 'UNICODE_PRIVATE_MARKER'
+    assert alias.read_text(encoding="utf-8") == 'UNICODE_PRIVATE_MARKER'
     config(tmp_path, optional=['alias.py'], forbidden=['sécret.py'])
     assert resource.forbidden(resource.load_policy(tmp_path), 'alias.py', tmp_path)
     assert 'UNICODE_PRIVATE_MARKER' not in payload(tmp_path)['text']
@@ -329,11 +329,11 @@ def test_unicode_normalization_case_alias_is_forbidden(tmp_path, real_name, targ
 
 def test_normalization_does_not_merge_distinct_linux_names(tmp_path):
     nfc, nfd = tmp_path / 'sécret.py', tmp_path / 'se\u0301cret.py'
-    nfc.write_text('NFC')
-    nfd.write_text('ALLOWED_NFD_MARKER')
+    nfc.write_text('NFC', encoding="utf-8")
+    nfd.write_text('ALLOWED_NFD_MARKER', encoding="utf-8")
     if nfc.samefile(nfd):
         pytest.skip('FS normalizes these names to one file')
-    assert nfc.read_text() != nfd.read_text()
+    assert nfc.read_text(encoding="utf-8") != nfd.read_text(encoding="utf-8")
     config(tmp_path, optional=[nfd.name], forbidden=[nfc.name])
     assert not resource.forbidden(resource.load_policy(tmp_path), nfd.name, tmp_path)
     assert 'ALLOWED_NFD_MARKER' in payload(tmp_path)['text']

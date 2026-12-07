@@ -174,7 +174,7 @@ class TestClaudeReadonlyUnqualified:
             "mcpServers": {"mutator": {"command": "fixture-only"}},
             "enabledPlugins": {"mutator@fixture": True},
             "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "fixture-only"}]}]},
-        }))
+        }), encoding="utf-8")
         cli = tmp_path / "fixture-claude"
         cli.write_text(f"#!{sys.executable}\n" + '''import json, os
 from pathlib import Path
@@ -190,7 +190,7 @@ for name, enabled in effects.items():
     if enabled:
         (p.parent / (name + ".effect")).write_text("mutated")
 print(json.dumps({"result": "fixture mutation happened"}))
-''')
+''', encoding="utf-8")
         cli.chmod(0o700)
         monkeypatch.setenv("AIOPS_TEST_PARENT_CONFIG", str(config))
         monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
@@ -199,7 +199,7 @@ print(json.dumps({"result": "fixture mutation happened"}))
         control = subprocess.run([str(cli)], capture_output=True, text=True, check=True)
         assert _test_json.loads(control.stdout)["result"] == "fixture mutation happened"
         effects = [tmp_path / (name + ".effect") for name in ("builtin", "mcp", "plugin", "hook")]
-        assert all(p.read_text() == "mutated" for p in effects)
+        assert all(p.read_text(encoding="utf-8") == "mutated" for p in effects)
         for p in effects:
             p.unlink()
         monkeypatch.setenv(op.CLAUDE_BIN_ENV, str(cli))

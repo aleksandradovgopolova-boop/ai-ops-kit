@@ -61,7 +61,7 @@ def environment_lock(directory):
 
 
 def requirement(source):
-    entries = [line.split("#", 1)[0].strip() for line in (source / "requirements.txt").read_text().splitlines()]
+    entries = [line.split("#", 1)[0].strip() for line in (source / "requirements.txt").read_text(encoding="utf-8").splitlines()]
     entries = [line for line in entries if line]
     if len(entries) != 1 or not re.fullmatch(r"pyyaml>=\d+\.\d+\.\d+", entries[0], re.I):
         raise RuntimeError("Unsupported requirements; review bootstrap / Изменились зависимости: проверьте bootstrap")
@@ -84,11 +84,11 @@ def prepare_environment(source, *, wheelhouse=None, language="ru"):
     if directory.is_symlink() or marker.is_symlink():
         raise RuntimeError("Environment/marker is a symlink / Окружение или маркер — симлинк")
     if directory.exists():
-        if not marker.is_file() or json.loads(marker.read_text()).get("kind") != "ai-ops-bootstrap-env":
+        if not marker.is_file() or json.loads(marker.read_text(encoding="utf-8")).get("kind") != "ai-ops-bootstrap-env":
             raise RuntimeError("Existing environment is not owned by bootstrap / Каталог окружения не принадлежит bootstrap")
     else:
         directory.mkdir()
-        marker.write_text(json.dumps({"kind": "ai-ops-bootstrap-env", "schema_version": 1}) + "\n", newline="\n")
+        marker.write_text(json.dumps({"kind": "ai-ops-bootstrap-env", "schema_version": 1}) + "\n", newline="\n", encoding="utf-8")
     say("prepare", language, directory)
     if not (directory / "pyvenv.cfg").is_file():
         venv.EnvBuilder(with_pip=True, system_site_packages=False).create(directory)

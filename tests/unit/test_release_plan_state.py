@@ -160,9 +160,9 @@ def test_projection_is_pure_and_never_touches_worktree_or_prior(tmp_path):
     before = report()
     prior = deepcopy(before)
     target = tmp_path / "owner.txt"
-    target.write_text("owner")
+    target.write_text("owner", encoding="utf-8")
     state.project(before, prior, PUBLISHER)
-    assert before == prior and target.read_text() == "owner"
+    assert before == prior and target.read_text(encoding="utf-8") == "owner"
     assert list(tmp_path.iterdir()) == [target]
 
 
@@ -184,7 +184,7 @@ def test_pages_url_is_fixed_repo_origin_without_credentials_or_user_input_url():
 
 
 def test_publisher_runs_trusted_checkout_serially_without_new_token_permissions():
-    source = (ROOT / ".github/workflows/status-dashboard.yml").read_text()
+    source = (ROOT / ".github/workflows/status-dashboard.yml").read_text(encoding="utf-8")
     workflow = yaml.safe_load(source)
     assert workflow["permissions"] == {"contents": "read", "issues": "read", "actions": "read", "pages": "write", "id-token": "write"}
     assert workflow["concurrency"]["cancel-in-progress"] is False
@@ -210,10 +210,10 @@ def test_dashboard_snapshot_is_the_same_object_and_script_safe(tmp_path):
     builder = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(builder)
     html = tmp_path / "index.html"
-    html.write_text("/* SNAPSHOT:BEGIN */\nold\n/* SNAPSHOT:END */")
+    html.write_text("/* SNAPSHOT:BEGIN */\nold\n/* SNAPSHOT:END */", encoding="utf-8")
     value = {"release_plan": {"message": {"summary": "</script><script>bad</script>"}}}
     assert builder.sync_snapshot(html, value) == 1
-    raw = html.read_text().split("const SNAPSHOT = ")[1].split(";\n")[0]
+    raw = html.read_text(encoding="utf-8").split("const SNAPSHOT = ")[1].split(";\n")[0]
     assert "</script>" not in raw and json.loads(raw) == value
 
 
@@ -228,7 +228,7 @@ def test_summary_requires_actual_deploy_and_retry_replaces_one_result(tmp_path, 
     current["semantic_fingerprint"] = rp.semantic_fingerprint(current)
     payload = state.project(current, prior, PUBLISHER)
     (tmp_path / "dashboard").mkdir()
-    (tmp_path / "dashboard/data.json").write_text(json.dumps({"release_plan": payload}))
+    (tmp_path / "dashboard/data.json").write_text(json.dumps({"release_plan": payload}), encoding="utf-8")
     summary = tmp_path / "step-summary.md"
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_RUN_ID", "100")
@@ -323,8 +323,8 @@ def test_refresh_recovers_skipped_summary_once_for_next_run(tmp_path, monkeypatc
     assert not summary.exists()
     page = tmp_path / "dashboard/data.json"
     page.parent.mkdir()
-    page.write_text(json.dumps({"release_plan": recovered}))
-    assert src.emit_summary(tmp_path) == 0 and summary.read_text() == render(prior["message"]) + "\n"
+    page.write_text(json.dumps({"release_plan": recovered}), encoding="utf-8")
+    assert src.emit_summary(tmp_path) == 0 and summary.read_text(encoding="utf-8") == render(prior["message"]) + "\n"
 
     # Ещё одна пропущенная сводка переносит тот же идентификатор; успех гасит повтор.
     prior = recovered
@@ -333,7 +333,7 @@ def test_refresh_recovers_skipped_summary_once_for_next_run(tmp_path, monkeypatc
     assert again["transition"]["notice_id"] == original_id
     settled = src.refresh(tmp_path, SummaryAttempt(prior["publisher"], "success"))
     assert settled["transition"]["notice_id"] is None
-    page.write_text(json.dumps({"release_plan": settled}))
+    page.write_text(json.dumps({"release_plan": settled}), encoding="utf-8")
     new_sink = tmp_path / "next-summary"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(new_sink))
     assert src.emit_summary(tmp_path) == 0 and not new_sink.exists()
@@ -373,7 +373,7 @@ def test_uncertain_or_foreign_step_never_reissues_notice(fault, tmp_path, monkey
     out = state.project(current, verified, PUBLISHER, skipped_notice=pending)
     assert out["transition"]["notice_id"] is None
     (tmp_path / "dashboard").mkdir()
-    (tmp_path / "dashboard/data.json").write_text(json.dumps({"release_plan": out}))
+    (tmp_path / "dashboard/data.json").write_text(json.dumps({"release_plan": out}), encoding="utf-8")
     sink = tmp_path / "summary"
     for key, value in {"GITHUB_ACTIONS":"true", "AI_OPS_RELEASE_DEPLOY_CONFIRMED":"success",
                        "GITHUB_RUN_ID":"100", "GITHUB_RUN_ATTEMPT":"1", "GITHUB_SHA":SHA,

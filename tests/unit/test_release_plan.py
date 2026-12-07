@@ -49,12 +49,12 @@ def release_case(tmp_path):
         dest = tmp_path / name
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, dest)
-    (tmp_path / "VERSION").write_text("4.11.4\n")
-    (tmp_path / "planning/plan.yaml").write_text(yaml.safe_dump({"work": []}))
-    (tmp_path / "history/plan-history.yaml").write_text("work: []\n")
+    (tmp_path / "VERSION").write_text("4.11.4\n", encoding="utf-8")
+    (tmp_path / "planning/plan.yaml").write_text(yaml.safe_dump({"work": []}), encoding="utf-8")
+    (tmp_path / "history/plan-history.yaml").write_text("work: []\n", encoding="utf-8")
     (tmp_path / "newsfragments").mkdir()
-    (tmp_path / "newsfragments/new.feat.md").write_text("Новая возможность.\n")
-    policy = json.loads((tmp_path / "quality/premerge-checks.json").read_text())
+    (tmp_path / "newsfragments/new.feat.md").write_text("Новая возможность.\n", encoding="utf-8")
+    policy = json.loads((tmp_path / "quality/premerge-checks.json").read_text(encoding="utf-8"))
     runs = []
     for i, (workflow, names) in enumerate(policy.items(), start=1):
         runs.append({"id": i, "run_attempt": 1, "queried_attempt": 1,
@@ -189,7 +189,7 @@ def test_incomplete_snapshot_is_unknown_not_empty_success(release_case, key):
 
 def test_changed_policy_invalidates_previously_observed_ci(release_case):
     root, snap = release_case
-    (root / "registry/release-claims.yaml").write_text("changed: true\n")
+    (root / "registry/release-claims.yaml").write_text("changed: true\n", encoding="utf-8")
     assert "source_unknown_or_invalid" in rp.build(root, snap)["blockers"]
 
 
@@ -219,9 +219,9 @@ def test_ancestry_must_be_the_complete_first_parent_line(release_case, kind):
 def test_dependency_done_needs_matching_implementation_evidence(release_case):
     root, snap = release_case
     (root / "planning/plan.yaml").write_text(yaml.safe_dump({"work": [
-        {"id": "next-kit-release-4-12-0", "depends_on": ["required"]}]}))
+        {"id": "next-kit-release-4-12-0", "depends_on": ["required"]}]}), encoding="utf-8")
     (root / "history/plan-history.yaml").write_text(yaml.safe_dump({"work": [
-        {"id": "required", "status": "done", "issue": 999}]}))
+        {"id": "required", "status": "done", "issue": 999}]}), encoding="utf-8")
     snap["input_digests"] = rp.input_digests(root)
     report = rp.build(root, snap)
     assert report["dependency_gaps"] == ["required"] and not report["plan_ready"]
@@ -231,12 +231,12 @@ def test_cycle_scoped_deferral_never_removes_merged_code(release_case):
     root, snap = release_case
     plan = {"release_intent": {"id": "kit-release", "milestone": "Выпуск", "candidate_limit": 0,
                               "deferred": {"cycle_version": "4.12.0", "issues": [9]}}}
-    (root / "planning/plan.yaml").write_text(yaml.safe_dump(plan))
+    (root / "planning/plan.yaml").write_text(yaml.safe_dump(plan), encoding="utf-8")
     snap["input_digests"] = rp.input_digests(root)
     report = rp.build(root, snap)
     assert report["deferred_issues"] == [9] and len(report["included_commits"]) == 1
     plan["release_intent"]["deferred"]["cycle_version"] = "4.13.0"
-    (root / "planning/plan.yaml").write_text(yaml.safe_dump(plan))
+    (root / "planning/plan.yaml").write_text(yaml.safe_dump(plan), encoding="utf-8")
     snap["input_digests"] = rp.input_digests(root)
     assert rp.build(root, snap)["deferred_issues"] == []
 
@@ -260,8 +260,8 @@ def test_semantic_transition_ignores_run_ids_but_not_ready_or_policy_failure(rel
 
 
 def release_run(root, *, publishing=True):
-    workflow = yaml.safe_load((root / ".github/workflows/release.yml").read_text())
-    policy = json.loads((root / "quality/premerge-checks.json").read_text())
+    workflow = yaml.safe_load((root / ".github/workflows/release.yml").read_text(encoding="utf-8"))
+    policy = json.loads((root / "quality/premerge-checks.json").read_text(encoding="utf-8"))
     expected = [s["name"] for s in workflow["jobs"]["release"]["steps"] if "pytest" in s.get("run", "")]
     jobs = [{"name": name, "status": "completed", "conclusion": "success"} for name in
             ["check", *["full-gate / " + n for n in policy["package-quality.yml"]]]]
@@ -280,7 +280,7 @@ def release_run(root, *, publishing=True):
 
 def test_ready_can_be_observed_after_actual_gates_before_publication(release_case):
     root, snap = release_case
-    (root / "VERSION").write_text("4.12.0\n")
+    (root / "VERSION").write_text("4.12.0\n", encoding="utf-8")
     snap["source"]["version"] = "4.12.0"
     (root / "newsfragments/new.feat.md").unlink()
     snap["input_digests"] = rp.input_digests(root)
@@ -294,7 +294,7 @@ def test_ready_can_be_observed_after_actual_gates_before_publication(release_cas
 
 def test_release_pauses_to_publish_ready_before_tag():
     """#1446: пульт пересобирается после всех гейтов и до тега, и это не становится гейтом."""
-    job = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())["jobs"]["release"]
+    job = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))["jobs"]["release"]
     steps = job["steps"]
     window = next(i for i, s in enumerate(steps) if s.get("id") == "ready_window")
     gates = [i for i, s in enumerate(steps) if "pytest" in s.get("run", "")]
@@ -309,7 +309,7 @@ def test_release_pauses_to_publish_ready_before_tag():
 @pytest.mark.parametrize("event", ["push", "workflow_dispatch"])
 def test_release_applicability_is_read_from_policy_without_writing_inputs(release_case, event):
     root, snap = release_case
-    (root / "VERSION").write_text("4.12.0\n")
+    (root / "VERSION").write_text("4.12.0\n", encoding="utf-8")
     snap["source"]["version"] = "4.12.0"
     (root / "newsfragments/new.feat.md").unlink()
     run = release_run(root, publishing=False)
@@ -326,17 +326,17 @@ def test_release_applicability_is_read_from_policy_without_writing_inputs(releas
 @pytest.mark.parametrize("condition", [None, "always()", "github.event_name == 'push'"])
 def test_unproven_release_skip_cannot_be_accepted(release_case, condition):
     root, snap = release_case
-    (root / "VERSION").write_text("4.12.0\n")
+    (root / "VERSION").write_text("4.12.0\n", encoding="utf-8")
     snap["source"]["version"] = "4.12.0"
     (root / "newsfragments/new.feat.md").unlink()
     snap["release_ci"] = [release_run(root)]
     path = root / ".github/workflows/package-quality.yml"
-    workflow = yaml.safe_load(path.read_text())
+    workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
     if condition is None:
         workflow["jobs"]["security-scan"].pop("if")
     else:
         workflow["jobs"]["security-scan"]["if"] = condition
-    path.write_text(yaml.safe_dump(workflow))
+    path.write_text(yaml.safe_dump(workflow), encoding="utf-8")
     # Обновлённый snapshot не делает неизвестное условие или неожиданный SKIP успешным.
     snap["input_digests"] = rp.input_digests(root)
     result = rp.build(root, snap)
@@ -349,14 +349,14 @@ def test_unproven_release_skip_cannot_be_accepted(release_case, condition):
 def test_changed_release_applicability_invalidates_old_snapshot(release_case):
     root, snap = release_case
     path = root / ".github/workflows/package-quality.yml"
-    path.write_text(path.read_text() + "\n# changed applicability input\n")
+    path.write_text(path.read_text(encoding="utf-8") + "\n# changed applicability input\n", encoding="utf-8")
     assert "source_unknown_or_invalid" in rp.build(root, snap)["blockers"]
 
 
 @pytest.mark.parametrize("failure", ["old_sha", "cancelled", "failed", "skipped_gate", "mutation_pending", "wrong_attempt", "truncated"])
 def test_final_stock_release_proofs_cannot_be_replaced_by_pr_success(release_case, failure):
     root, snap = release_case
-    (root / "VERSION").write_text("4.12.0\n")
+    (root / "VERSION").write_text("4.12.0\n", encoding="utf-8")
     snap["source"]["version"] = "4.12.0"
     (root / "newsfragments/new.feat.md").unlink()
     snap["input_digests"] = rp.input_digests(root)
@@ -380,9 +380,9 @@ def test_final_stock_release_proofs_cannot_be_replaced_by_pr_success(release_cas
 def test_historical_dependency_uses_separate_ci_and_published_ancestry_without_expanding_cut(release_case):
     root, snap = release_case
     (root / "planning/plan.yaml").write_text(yaml.safe_dump({"work": [
-        {"id": "next-kit-release-4-12-0", "depends_on": ["previous-release-prerequisite"]}]}))
+        {"id": "next-kit-release-4-12-0", "depends_on": ["previous-release-prerequisite"]}]}), encoding="utf-8")
     (root / "history/plan-history.yaml").write_text(yaml.safe_dump({"work": [
-        {"id": "previous-release-prerequisite", "status": "done", "pr": 11}]}))
+        {"id": "previous-release-prerequisite", "status": "done", "pr": 11}]}), encoding="utf-8")
     historic = {**deepcopy(snap["pulls"][0]), "number": 11, "merge_sha": BASE, "head_sha": "4" * 40,
                 "base_sha": "5" * 40, "closing_issues": [], "published_ancestor": BASE}
     snap["dependency_pulls"] = [historic]
@@ -403,10 +403,10 @@ def test_historical_dependency_uses_separate_ci_and_published_ancestry_without_e
 def test_dependency_cycle_cannot_become_ready_even_if_each_row_says_done(release_case):
     root, snap = release_case
     (root / "planning/plan.yaml").write_text(yaml.safe_dump({"work": [
-        {"id": "next-kit-release-4-12-0", "depends_on": ["a"]}]}))
+        {"id": "next-kit-release-4-12-0", "depends_on": ["a"]}]}), encoding="utf-8")
     (root / "history/plan-history.yaml").write_text(yaml.safe_dump({"work": [
         {"id": "a", "status": "done", "pr": 10, "depends_on": ["b"]},
-        {"id": "b", "status": "done", "pr": 10, "depends_on": ["a"]}]}))
+        {"id": "b", "status": "done", "pr": 10, "depends_on": ["a"]}]}), encoding="utf-8")
     snap["input_digests"] = rp.input_digests(root)
     assert "source_unknown_or_invalid" in rp.build(root, snap)["blockers"]
 
@@ -414,11 +414,11 @@ def test_dependency_cycle_cannot_become_ready_even_if_each_row_says_done(release
 def test_previous_minor_field_evidence_does_not_earn_target_stable_channel(release_case):
     root, snap = release_case
     path = root / "registry/release-claims.yaml"
-    claims = yaml.safe_load(path.read_text())
+    claims = yaml.safe_load(path.read_text(encoding="utf-8"))
     claims["channel"] = "stable"
     claims["field_evidence"] = [{"repo": "first", "version": "4.11.4", "outcome": "ok"},
                                 {"repo": "second", "version": "4.11.4", "outcome": "ok"}]
-    path.write_text(yaml.safe_dump(claims))
+    path.write_text(yaml.safe_dump(claims), encoding="utf-8")
     snap["input_digests"] = rp.input_digests(root)
     result = rp.build(root, snap)
     assert not result["channel"]["earned"] and not result["channel"]["policy_valid_for_target"]
@@ -468,7 +468,7 @@ def test_unknown_dependency_still_blocks_plan_with_lost_ci_associations(release_
     for run in snap['ci']['10']:
         run['pull_requests'] = []
     (root / 'planning/plan.yaml').write_text(yaml.safe_dump({'work': [
-        {'id': 'next-kit-release-4-12-0', 'depends_on': ['missing-acceptance']}]}))
+        {'id': 'next-kit-release-4-12-0', 'depends_on': ['missing-acceptance']}]}), encoding="utf-8")
     snap['input_digests'] = rp.input_digests(root)
     result = rp.build(root, snap)
     assert result['composition_available'] and not result['plan_ready']
@@ -497,14 +497,14 @@ def _selection_case(root, snap, **overrides):
                      {"id": "no-link", "goal": "absent", "status": "done"},
                      {"id": "later", "goal": "paused", "issue": 11}]}
     plan.update(overrides)
-    (root / "planning/plan.yaml").write_text(yaml.safe_dump(plan))
+    (root / "planning/plan.yaml").write_text(yaml.safe_dump(plan), encoding="utf-8")
     snap["input_digests"] = rp.input_digests(root)
     return rp.build(root, snap)
 
 
 def test_ranked_milestone_selection_uses_real_closing_links_and_plan_pr(release_case):
     root, snap = release_case
-    (root / "history/plan-history.yaml").write_text("work: [{id: archived, goal: paused, pr: 10}]")
+    (root / "history/plan-history.yaml").write_text("work: [{id: archived, goal: paused, pr: 10}]", encoding="utf-8")
     report = _selection_case(root, snap)
     selection = report["selection"]
     high, archived, later, outside, unknown = selection["work"]
@@ -614,7 +614,7 @@ def test_archive_evidence_is_not_a_pr_identity_or_a_release_blocker(release_case
     archived = {"id": "legacy", "status": "done", "result": "Проверено", "pr": work_pr,
                 "evidence": "отчёт", "closed_at": "2026-11-27", "issue": {"number": 9}}
     assert rp.plan_validate.validate_history([archived])["errors"] == []
-    (root / "history/plan-history.yaml").write_text(yaml.safe_dump({"work": [archived]}))
+    (root / "history/plan-history.yaml").write_text(yaml.safe_dump({"work": [archived]}), encoding="utf-8")
     report = _selection_case(root, snap)
     for key in ("included_commits", "composition_available", "plan_ready", "release_ready", "semantic_fingerprint",
                 "implementations", "blockers", "selection"):
@@ -638,7 +638,7 @@ def test_exact_url_and_independent_closing_issue_each_bind_with_unknown_goal(rel
     root, snap = release_case
     archived = {"id": "linked", "status": "done", "pr": "https://github.com/owner/kit/pull/10",
                 "result": "Проверено", "issue": []}
-    (root / "history/plan-history.yaml").write_text(yaml.safe_dump({"work": [archived]}))
+    (root / "history/plan-history.yaml").write_text(yaml.safe_dump({"work": [archived]}), encoding="utf-8")
     milestone = {"id": "m", "name": "Веха", "status": "todo", "linked_goals": ["only"]}
     work = [{"id": "active", "status": "in_progress", "issue": 9, "pr": {"number": 12}},
             {"id": "unknown-goal", "goal": "external", "issue": 9}]
@@ -654,7 +654,7 @@ def test_exact_url_and_independent_closing_issue_each_bind_with_unknown_goal(rel
 def test_incomplete_work_inventory_preserves_composition_without_selection(release_case, archive):
     root, snap = release_case
     before = _selection_case(root, snap)
-    (root / "history/plan-history.yaml").write_text(yaml.safe_dump(archive))
+    (root / "history/plan-history.yaml").write_text(yaml.safe_dump(archive), encoding="utf-8")
     report = _selection_case(root, snap)
     for key in ("included_commits", "composition_available", "plan_ready", "release_ready", "semantic_fingerprint",
                 "implementations", "blockers"):
@@ -666,7 +666,7 @@ def test_incomplete_work_inventory_preserves_composition_without_selection(relea
 def test_source_identity_failure_still_blocks_release_with_legacy_work(release_case, failure):
     root, snap = release_case
     archived = {"id": "high" if failure == "duplicate_work" else "legacy", "pr": {"number": 10}}
-    (root / "history/plan-history.yaml").write_text(yaml.safe_dump({"work": [archived]}))
+    (root / "history/plan-history.yaml").write_text(yaml.safe_dump({"work": [archived]}), encoding="utf-8")
     if failure == "invalid_pr_number":
         snap["pulls"][0]["number"] = True
     if failure == "invalid_closing_issue":

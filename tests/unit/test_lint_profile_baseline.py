@@ -107,7 +107,7 @@ def test_freeze_writes_the_line_to_disk(tmp_path, fake_tool):
     fake_tool["found"] = [("a.py", "PLC2401", 1), ("a.py", "PLC2401", 2)]
     res = lint_baseline.freeze(tmp_path, [RUFF], fake_tool["measure"])
     assert res[0]["status"] == "frozen" and res[0]["frozen"] == 2
-    data = json.loads((tmp_path / lint_baseline.BASELINE_REL).read_text())
+    data = json.loads((tmp_path / lint_baseline.BASELINE_REL).read_text(encoding="utf-8"))
     assert data["tools"]["ruff"] == {"a.py": {"PLC2401": {"count": 2}}}
 
 
@@ -124,7 +124,7 @@ def test_forced_freeze_rewrites_the_line(tmp_path, fake_tool):
     lint_baseline.freeze(tmp_path, [RUFF], fake_tool["measure"])
     fake_tool["found"] = []
     lint_baseline.freeze(tmp_path, [RUFF], fake_tool["measure"], force=True)
-    assert json.loads((tmp_path / lint_baseline.BASELINE_REL).read_text())["tools"]["ruff"] == {}
+    assert json.loads((tmp_path / lint_baseline.BASELINE_REL).read_text(encoding="utf-8"))["tools"]["ruff"] == {}
 
 
 def test_check_tighten_lowers_the_line_on_disk(tmp_path, fake_tool):
@@ -149,7 +149,7 @@ def test_missing_tool_is_not_checked_not_green(tmp_path, fake_tool):
 def test_native_eslint_counts_suppressed_plus_new_and_prunes(tmp_path, monkeypatch):
     supp = tmp_path / ESLINT["suppressions"]
     supp.parent.mkdir(parents=True)
-    supp.write_text(json.dumps({"src/x.ts": {"ai-ops/id-match": {"count": 3}}}))
+    supp.write_text(json.dumps({"src/x.ts": {"ai-ops/id-match": {"count": 3}}}), encoding="utf-8")
     monkeypatch.setattr(lint_baseline, "eslint_version", lambda root: (10, 0))
     calls = []
 
@@ -166,7 +166,7 @@ def test_native_eslint_counts_suppressed_plus_new_and_prunes(tmp_path, monkeypat
 def test_native_eslint_growth_over_the_counter_fails(tmp_path, monkeypatch):
     supp = tmp_path / ESLINT["suppressions"]
     supp.parent.mkdir(parents=True)
-    supp.write_text(json.dumps({"src/x.ts": {"ai-ops/id-match": {"count": 1}}}))
+    supp.write_text(json.dumps({"src/x.ts": {"ai-ops/id-match": {"count": 1}}}), encoding="utf-8")
     monkeypatch.setattr(lint_baseline, "eslint_version", lambda root: (10, 0))
     def grown(root, spec, extra=()):
         return [("src/x.ts", "ai-ops/id-match", 1), ("src/x.ts", "ai-ops/id-match", 7)], {}, None
@@ -184,25 +184,25 @@ def test_old_eslint_falls_back_to_the_kit_line(tmp_path, monkeypatch):
 def test_real_ruff_ratchet_end_to_end(tmp_path):
     if not shutil.which("ruff"):
         pytest.skip("ruff не установлен в этом окружении")
-    (tmp_path / "pyproject.toml").write_text("[tool.ruff]\n")
+    (tmp_path / "pyproject.toml").write_text("[tool.ruff]\n", encoding="utf-8")
     old = "имя = 1\n"                       # имя = 1
-    (tmp_path / "a.py").write_text(old)
+    (tmp_path / "a.py").write_text(old, encoding="utf-8")
     prof = lint_profile.render(tmp_path, {})
     lint_profile.apply(tmp_path, prof)
     run = lint_profile_cli.measure
     assert lint_baseline.freeze(tmp_path, prof["tools"], run)[0]["frozen"] == 1
     assert lint_baseline.check(tmp_path, prof["tools"], run)["status"] == lint_baseline.OK
-    (tmp_path / "b.py").write_text("новое = 2\n")   # новое = 2
+    (tmp_path / "b.py").write_text("новое = 2\n", encoding="utf-8")   #, encoding="utf-8" новое = 2
     assert lint_baseline.check(tmp_path, prof["tools"], run)["status"] == lint_baseline.GREW
     (tmp_path / "b.py").unlink()
-    (tmp_path / "a.py").write_text("name = 1\n")
+    (tmp_path / "a.py").write_text("name = 1\n", encoding="utf-8")
     res = lint_baseline.check(tmp_path, prof["tools"], run, tighten=True)
     assert res["status"] == lint_baseline.OK and lint_baseline.load(tmp_path)["tools"]["ruff"] == {}
 
 
 # ── Команда. ──────────────────────────────────────────────────────────────────────────────────
 def _py(tmp_path):
-    (tmp_path / "pyproject.toml").write_text("")
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
     return tmp_path
 
 

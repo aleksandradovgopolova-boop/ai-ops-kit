@@ -279,10 +279,10 @@ def test_installed_workflow_steps_really_gate(tmp_path, bad):
 def test_codex_configuration_is_project_local_and_preserves_owner(setup_mod, tmp_path):
     path = tmp_path / ".codex/hooks.json"
     path.parent.mkdir()
-    path.write_text(json.dumps(OWNER))
+    path.write_text(json.dumps(OWNER), encoding="utf-8")
     result = setup_mod.ensure_lint_hook(tmp_path, runtime="codex")
     assert result["action"] == "updated"
-    doc = json.loads(path.read_text())
+    doc = json.loads(path.read_text(encoding="utf-8"))
     assert doc["permissions"] == OWNER["permissions"]
     assert doc["hooks"]["PreToolUse"] == OWNER["hooks"]["PreToolUse"]
     assert OWNER["hooks"]["PostToolUse"][0] in doc["hooks"]["PostToolUse"]
@@ -297,11 +297,11 @@ def test_codex_configuration_is_project_local_and_preserves_owner(setup_mod, tmp
 def test_codex_optout_removes_only_kit_hook(setup_mod, tmp_path):
     path = tmp_path / ".codex/hooks.json"
     path.parent.mkdir()
-    path.write_text(json.dumps(OWNER))
+    path.write_text(json.dumps(OWNER), encoding="utf-8")
     setup_mod.ensure_lint_hook(tmp_path, runtime="codex")
-    (tmp_path / ".ai-ops.yaml").write_text("standard:\n  lint_hook: off\n")
+    (tmp_path / ".ai-ops.yaml").write_text("standard:\n  lint_hook: off\n", encoding="utf-8")
     assert setup_mod.ensure_lint_hook(tmp_path, runtime="codex")["action"] == "removed"
-    assert json.loads(path.read_text()) == OWNER
+    assert json.loads(path.read_text(encoding="utf-8")) == OWNER
 
 
 def test_unconfigured_codex_creates_no_settings(setup_mod, tmp_path):
@@ -313,9 +313,9 @@ def test_unconfigured_codex_creates_no_settings(setup_mod, tmp_path):
 def test_codex_corrupt_owner_json_is_preserved(setup_mod, tmp_path):
     path = tmp_path / ".codex/hooks.json"
     path.parent.mkdir()
-    path.write_text("{not json}")
+    path.write_text("{not json}", encoding="utf-8")
     assert setup_mod.ensure_lint_hook(tmp_path, runtime="codex")["action"] == "skipped-unreadable"
-    assert path.read_text() == "{not json}"
+    assert path.read_text(encoding="utf-8") == "{not json}"
 
 
 def test_codex_registered_command_runs_from_nested_directory(setup_mod, tmp_path):
@@ -326,8 +326,8 @@ def test_codex_registered_command_runs_from_nested_directory(setup_mod, tmp_path
     setup_mod.ensure_lint_hook(root, runtime="codex")
     script = root / setup_mod.DELIVERED
     script.parent.mkdir(parents=True)
-    script.write_text("import sys; print('CODEX-HOOK-RAN'); sys.exit(2)\n")
-    group = json.loads((root / ".codex/hooks.json").read_text())["hooks"]["PostToolUse"][0]
+    script.write_text("import sys; print('CODEX-HOOK-RAN'); sys.exit(2)\n", encoding="utf-8")
+    group = json.loads((root / ".codex/hooks.json").read_text(encoding="utf-8"))["hooks"]["PostToolUse"][0]
     result = subprocess.run(["sh", "-c", group["hooks"][0]["command"]], cwd=nested,
                             input="{}", capture_output=True, text=True,
                             env={**os.environ, "AI_OPS_PYTHON": sys.executable}, timeout=30)
@@ -337,4 +337,4 @@ def test_codex_registered_command_runs_from_nested_directory(setup_mod, tmp_path
 def test_codex_runtime_removal_removes_only_kit_group(setup_mod, tmp_path):
     setup_mod.ensure_lint_hook(tmp_path, runtime="codex")
     assert setup_mod.ensure_lint_hook(tmp_path, runtime="codex", active=False)["action"] == "removed"
-    assert json.loads((tmp_path / ".codex/hooks.json").read_text()) == {}
+    assert json.loads((tmp_path / ".codex/hooks.json").read_text(encoding="utf-8")) == {}

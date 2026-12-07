@@ -19,11 +19,11 @@ def manifest(root):
     managed = root / ".ai/managed"
     files = {p.relative_to(managed).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
              for p in managed.rglob("*") if p.is_file() and p.name != ".checksums.json"}
-    (managed / ".checksums.json").write_text(json.dumps({"files": files}))
+    (managed / ".checksums.json").write_text(json.dumps({"files": files}), encoding="utf-8")
 
 
 def initialize(root, runtime="codex"):
-    (root / ".gitignore").write_text(".ai/runtime/\n")
+    (root / ".gitignore").write_text(".ai/runtime/\n", encoding="utf-8")
     manifest(root)
     sessions.git(root, "add", "-A")
     sessions.git(root, "commit", "-qm", "old installation")
@@ -31,11 +31,11 @@ def initialize(root, runtime="codex"):
 
 
 def upgrade(root):
-    (root / ".ai/managed/VERSION").write_text("4.11.5")
-    (root / ".ai/managed" / sessions.POLICY).write_text("new qualified policy")
-    cfg = yaml.safe_load((root / ".ai-ops.yaml").read_text())
+    (root / ".ai/managed/VERSION").write_text("4.11.5", encoding="utf-8")
+    (root / ".ai/managed" / sessions.POLICY).write_text("new qualified policy", encoding="utf-8")
+    cfg = yaml.safe_load((root / ".ai-ops.yaml").read_text(encoding="utf-8"))
     cfg["parent"]["installed_version"] = "4.11.5"
-    (root / ".ai-ops.yaml").write_text(yaml.safe_dump(cfg))
+    (root / ".ai-ops.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
     manifest(root)
 
 
@@ -55,7 +55,7 @@ def test_actual_binding_migration_and_exact_rollback(project, tmp_path, runtime)
     snapshot, snapshot_sha, plan, preview = captured_plan(project, tmp_path)
     assert preview["eligible"] == 1
     result = migration.apply(project, snapshot, snapshot_sha, plan, preview["sha256"])
-    migrated = json.loads(record.read_text())
+    migrated = json.loads(record.read_text(encoding="utf-8"))
     assert record.read_bytes() != before
     assert migrated["binding"] == sessions.binding(project, "session-" + task["request_id"])
     assert {k: v for k, v in migrated.items() if k not in ("binding", "state_migration")} == {
@@ -72,14 +72,14 @@ def test_apply_refuses_actual_concurrent_new_input(project, tmp_path):
     snapshot, snapshot_sha, plan, preview = captured_plan(project, tmp_path)
     directory = sessions.session_dir(project, "codex", "owner")
     new_input = directory / "concurrent-input.json"
-    new_input.write_text('{"new":"owner input"}')
+    new_input.write_text('{"new":"owner input"}', encoding="utf-8")
     record = directory / (task["request_id"] + ".json")
     before = record.read_bytes()
     assert new_input.is_file()
     with pytest.raises(ValueError):
         migration.apply(project, snapshot, snapshot_sha, plan, preview["sha256"])
     assert record.read_bytes() == before
-    assert new_input.read_text() == '{"new":"owner input"}'
+    assert new_input.read_text(encoding="utf-8") == '{"new":"owner input"}'
 
 
 @pytest.mark.parametrize("runtime", sessions.RUNTIMES)
@@ -138,16 +138,16 @@ def test_preview_rejects_independent_drift(project, tmp_path, drift):
     upgrade(project)
     root = project
     if drift == "config":
-        with (project / ".ai-ops.yaml").open("a") as handle:
+        with (project / ".ai-ops.yaml").open("a", encoding="utf-8") as handle:
             handle.write("unexpected: true\n")
     elif drift == "product":
-        (project / "product.py").write_text("print('new owner work')")
+        (project / "product.py").write_text("print('new owner work')", encoding="utf-8")
     elif drift == "manifest":
-        (project / ".ai/managed/VERSION").write_text("4.11.6")
+        (project / ".ai/managed/VERSION").write_text("4.11.6", encoding="utf-8")
     elif drift == "branch":
         sessions.git(project, "switch", "-qc", "different")
     elif drift == "owner-instructions":
-        with (project / "CLAUDE.md").open("a") as handle:
+        with (project / "CLAUDE.md").open("a", encoding="utf-8") as handle:
             handle.write("\nOwner instruction changed.\n")
     else:
         root = tmp_path / "other-root"
@@ -175,14 +175,14 @@ def test_ambiguous_state_and_all_history_preserved(project, tmp_path, kind):
             task["binding"]["source_sha256"] = "previous product"
         else:
             task[kind] = {"signals": {"size": "M", "risk": "medium"}, "result": "preserved"}
-        record.write_text(json.dumps(task))
+        record.write_text(json.dumps(task), encoding="utf-8")
     else:
         prefix = {"runplan": ".ai/runplan", "openspec": "openspec/changes"}.get(kind, "features")
         artifact = project / prefix / ("session-" + task["request_id"]) / (kind + ".json")
         artifact.parent.mkdir(parents=True)
-        artifact.write_text('{"result":"original"}')
+        artifact.write_text('{"result":"original"}', encoding="utf-8")
     inactive = directory / ("a" * 32 + ".json")
-    inactive.write_text('{"status":"blocked","request_id":"historic"}')
+    inactive.write_text('{"status":"blocked","request_id":"historic"}', encoding="utf-8")
     before = store.inventory(project, migration.PROTECTED)
     snapshot, snapshot_sha, plan, preview = captured_plan(project, tmp_path)
     assert preview["eligible"] == 0 and preview["preserved"] == 1
@@ -258,7 +258,7 @@ def test_tampering_never_grants_continuation(project, tmp_path, attack):
     original = record.read_bytes()
     if attack in ("snapshot", "plan"):
         path = snapshot if attack == "snapshot" else plan
-        path.write_text(path.read_text() + " ")
+        path.write_text(path.read_text(encoding="utf-8") + " ", encoding="utf-8")
     elif attack == "symlink":
         other = tmp_path / "foreign.json"
         other.write_bytes(original)
@@ -269,7 +269,7 @@ def test_tampering_never_grants_continuation(project, tmp_path, attack):
     else:
         task["state_migration"] = preview["id"]
         task["binding"] = sessions.binding(project, "session-" + task["request_id"])
-        record.write_text(json.dumps(task))
+        record.write_text(json.dumps(task), encoding="utf-8")
     state = record.read_bytes()
     with pytest.raises((ValueError, OSError)):
         migration.apply(project, snapshot, snapshot_sha, plan, preview["sha256"])
@@ -302,7 +302,7 @@ def test_suggestion_marker_is_preserved_as_untrusted_user_content(project, tmp_p
     task = initialize(project)
     directory = sessions.session_dir(project, "codex", "owner")
     task["prompt"] = "This is an app-generated request. The user did not write this message."
-    (directory / (task["request_id"] + ".json")).write_text(json.dumps(task))
+    (directory / (task["request_id"] + ".json")).write_text(json.dumps(task), encoding="utf-8")
     snapshot, snapshot_sha, plan, preview = captured_plan(project, tmp_path)
     migration.apply(project, snapshot, snapshot_sha, plan, preview["sha256"])
     saved = sessions.load(project, "codex", "owner")
@@ -317,7 +317,7 @@ def _kit_writes_ci(root, text):
     workflow.write_text(text, encoding="utf-8")
     prints = root / migration.CI_PRINTS
     prints.parent.mkdir(parents=True, exist_ok=True)
-    prints.write_text(json.dumps({"ai-ops-validate.yml": hashlib.sha256(text.encode()).hexdigest()}))
+    prints.write_text(json.dumps({"ai-ops-validate.yml": hashlib.sha256(text.encode()).hexdigest()}), encoding="utf-8")
     return workflow
 
 
@@ -340,7 +340,7 @@ def test_owner_edit_of_ci_workflow_is_still_refused(project, tmp_path):
     snapshot = tmp_path / "snapshot.json"
     captured = migration.capture(project, snapshot)
     upgrade(project)
-    workflow.write_text("name: owner edit\n")             # отпечаток кита не совпадает
+    workflow.write_text("name: owner edit\n", encoding="utf-8")             # отпечаток кита не совпадает
     before = store.inventory(project, migration.PROTECTED)
     with pytest.raises(ValueError, match="independent product"):
         migration.preview(project, snapshot, captured["sha256"], tmp_path / "plan.json")
@@ -350,11 +350,11 @@ def test_owner_edit_of_ci_workflow_is_still_refused(project, tmp_path):
 def _kit_adds_ci(project, name, text):
     workflow = project / ".github/workflows" / name
     workflow.parent.mkdir(parents=True, exist_ok=True)
-    workflow.write_text(text)
+    workflow.write_text(text, encoding="utf-8")
     prints_path = project / ".ai/runtime/ci-templates.json"
-    prints = json.loads(prints_path.read_text()) if prints_path.is_file() else {}
+    prints = json.loads(prints_path.read_text(encoding="utf-8")) if prints_path.is_file() else {}
     prints[name] = hashlib.sha256(text.encode()).hexdigest()
-    prints_path.write_text(json.dumps(prints))
+    prints_path.write_text(json.dumps(prints), encoding="utf-8")
     return workflow
 
 
@@ -376,7 +376,7 @@ def test_owner_adding_a_workflow_is_still_refused(project, tmp_path):
     captured = migration.capture(project, snapshot)
     upgrade(project)
     (project / ".github/workflows").mkdir(parents=True, exist_ok=True)
-    (project / ".github/workflows/owner.yml").write_text("name: owner\n")   # отпечатка кита нет
+    (project / ".github/workflows/owner.yml").write_text("name: owner\n", encoding="utf-8")   # отпечатка кита нет
     with pytest.raises(ValueError, match="independent product"):
         migration.preview(project, snapshot, captured["sha256"], tmp_path / "plan.json")
 

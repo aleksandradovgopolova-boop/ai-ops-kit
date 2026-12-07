@@ -199,7 +199,7 @@ def test_revoked_delivery_never_reaches_external_effect(tmp_path, monkeypatch):
     marker = root / "external-effect.txt"
 
     def deliver(*args, **kwargs):
-        marker.write_text("external call occurred")
+        marker.write_text("external call occurred", encoding="utf-8")
         return {"status": "opened", "pr": {"head_sha": "commit-fixture"}}
 
     monkeypatch.setattr(execution_pipeline, "_deliver_pr", deliver)

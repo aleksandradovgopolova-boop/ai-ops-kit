@@ -276,7 +276,7 @@ def _issue_rows(snapshot, implementations):
 
 def _work_inventory(root, plan):
     history_path = Path(root) / plan_model.HISTORY_REL
-    history = yaml.safe_load(history_path.read_text()) if history_path.is_file() else {}
+    history = yaml.safe_load(history_path.read_text(encoding="utf-8")) if history_path.is_file() else {}
     closed = history.get("work", []) if isinstance(history, dict) else []
     active = plan_model.items(plan)
     all_rows = [*active, *closed]
@@ -367,14 +367,14 @@ def build(root, snapshot, *, prior=None):
                 or snapshot.get("input_digests") != inputs):
             raise ValueError("incomplete or changed source")
         report["ci_archive"] = snapshot.get("ci_archive", [])
-        plan = yaml.safe_load((root / "planning/plan.yaml").read_text())
+        plan = yaml.safe_load((root / "planning/plan.yaml").read_text(encoding="utf-8"))
         intent = _intent(plan)
-        policy = json.loads((root / "quality/premerge-checks.json").read_text())
+        policy = json.loads((root / "quality/premerge-checks.json").read_text(encoding="utf-8"))
         validate_policy(policy)
         if not isinstance(snapshot.get("repository"), str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", snapshot["repository"]):
             raise ValueError("invalid repository")
         commits = _history(snapshot)
-        current = (root / "VERSION").read_text().strip()
+        current = (root / "VERSION").read_text(encoding="utf-8").strip()
         previous = snapshot["published"]["version"]
         if current != snapshot["source"]["version"] or _version(current) < _version(previous):
             raise ValueError("checkout version is stale")
@@ -427,7 +427,7 @@ def build(root, snapshot, *, prior=None):
         if target and current != target:
             report["blockers"].append("release_bump_pending")
         final_ok = final_release_observed(root, snapshot, policy, target)
-        claims = yaml.safe_load((root / "registry/release-claims.yaml").read_text())
+        claims = yaml.safe_load((root / "registry/release-claims.yaml").read_text(encoding="utf-8"))
         channel_errors = validate_release_claims.channel_errors({**claims, "version": target})
         report["channel"] = {"declared": claims.get("channel"), "policy_valid_for_target": not channel_errors,
                              "earned": bool(final_ok and not channel_errors)}
@@ -459,7 +459,7 @@ _ADVISORY_MACOS_IF = ("(github.event_name != 'pull_request' || github.event.pull
 
 def _release_job_results(root, policy):
     """Только известные условия stock workflow на push/dispatch; неизвестность блокирует."""
-    workflow = yaml.safe_load((Path(root) / ".github/workflows/package-quality.yml").read_text())
+    workflow = yaml.safe_load((Path(root) / ".github/workflows/package-quality.yml").read_text(encoding="utf-8"))
     expected = {"check": "success", "release": "success"}
     for name in policy["package-quality.yml"]:
         job = workflow["jobs"].get(name.split(" (", 1)[0])
@@ -508,7 +508,7 @@ def final_release_observed(root, snapshot, policy, target):
         publishing = name == "release" and job.get("status") == "in_progress" and job.get("conclusion") is None
         if not (success or publishing):
             return False
-    workflow = yaml.safe_load((Path(root) / ".github/workflows/release.yml").read_text())
+    workflow = yaml.safe_load((Path(root) / ".github/workflows/release.yml").read_text(encoding="utf-8"))
     expected = [s.get("name") for s in workflow["jobs"]["release"]["steps"]
                 if "pytest" in s.get("run", "")]
     if len(expected) < 3 or any(not n for n in expected):

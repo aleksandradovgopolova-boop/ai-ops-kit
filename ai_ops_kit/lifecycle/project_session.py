@@ -215,7 +215,7 @@ def session_lock(path):
     except ImportError as exc:
         raise ValueError("обязательная блокировка сессии недоступна") from exc
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as handle:
+    with path.open("a", encoding="utf-8") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

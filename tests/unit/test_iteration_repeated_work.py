@@ -12,9 +12,9 @@ KIT = Path(__file__).resolve().parents[2]
 
 
 def test_graph_reads_and_parses_each_source_once_and_sees_next_edit(tmp_path, monkeypatch):
-    (tmp_path / "value.py").write_text("value = 1\n")
-    (tmp_path / "test_value.py").write_text("import value\nfrom importlib import import_module\n")
-    (tmp_path / "view.ts").write_text("import {value} from './value';\n")
+    (tmp_path / "value.py").write_text("value = 1\n", encoding="utf-8")
+    (tmp_path / "test_value.py").write_text("import value\nfrom importlib import import_module\n", encoding="utf-8")
+    (tmp_path / "view.ts").write_text("import {value} from './value';\n", encoding="utf-8")
     reads, parses = Counter(), Counter()
     original_read, original_parse = Path.read_text, ast.parse
 
@@ -35,17 +35,17 @@ def test_graph_reads_and_parses_each_source_once_and_sees_next_edit(tmp_path, mo
     assert parses == {"value.py": 1, "test_value.py": 1}
     assert repo_graph.affected_tests(graph, ["value.py"]) == ["test_value.py"]
     assert graph["uncertainty_kinds"] == {"test_value.py": "dynamic"}
-    (tmp_path / "value.py").write_text("def broken(:\n")
+    (tmp_path / "value.py").write_text("def broken(:\n", encoding="utf-8")
     fresh = repo_graph.build_graph(tmp_path, subdirs=None)
     assert fresh["uncertainty_kinds"]["value.py"] == "unreadable"
 
 
 def test_document_search_does_not_build_code_graph_or_read_denied_source(tmp_path, monkeypatch):
-    (tmp_path / "guide.md").write_text("# discounts guide\n")
+    (tmp_path / "guide.md").write_text("# discounts guide\n", encoding="utf-8")
     private = tmp_path / "private"
     private.mkdir()
     denied = private / "secrets.py"
-    denied.write_text("# discounts\nvalue = 1\n")
+    denied.write_text("# discounts\nvalue = 1\n", encoding="utf-8")
     afp = {"rules": [{"role": "executor", "allowed_classes": ["internal"]}]}
     dcp = {"default_class": "internal", "rules": [{"path_prefix": "private/", "class": "confidential"}]}
     original_read = Path.read_text
@@ -69,7 +69,7 @@ def test_document_search_does_not_build_code_graph_or_read_denied_source(tmp_pat
 
 @pytest.mark.parametrize("workflow", ["package-quality", "pr-smoke", "docs"])
 def test_only_superseded_pr_run_is_cancelled(workflow):
-    config = yaml.safe_load((KIT / ".github/workflows" / f"{workflow}.yml").read_text())
+    config = yaml.safe_load((KIT / ".github/workflows" / f"{workflow}.yml").read_text(encoding="utf-8"))
     concurrency = config["concurrency"]
     # Workflow/event разделяют контексты; PR number группирует только один PR;
     # run_id изолирует каждый push/manual. Проверяется реальная декларация Actions.

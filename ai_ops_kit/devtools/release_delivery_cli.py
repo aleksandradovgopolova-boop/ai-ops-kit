@@ -27,7 +27,7 @@ def run_contract(root, contract, owner, broker, policy):
     if rc_dirty or rc_new or any(p and not p.startswith(".ai/runtime/") for p in untracked.split("\0")):
         raise release_delivery.ReleaseBlocked("исходники не соответствуют чистому SHA; выпуск не начат")
     version = Path(root) / "VERSION"
-    if version.exists() and version.read_text().strip() != expected["version"]:
+    if version.exists() and version.read_text(encoding="utf-8").strip() != expected["version"]:
         raise release_delivery.ReleaseBlocked("версия исходника отличается от ожидаемой")
     artifact = Path(root) / contract["artifact"]
     if not artifact.is_file() or "sha256:" + receipts.file_digest(artifact) != expected["artifact_digest"]:
@@ -98,7 +98,7 @@ def main(argv=None):
             return 0 if status == "PASS" else 1
         if not args.contract or not args.owner:
             parser.error("нужны --contract и --owner либо --inspect")
-        contract = json.loads(args.contract.read_text())
+        contract = json.loads(args.contract.read_text(encoding="utf-8"))
         # Та же ограниченная политика исполнения; исключений для deploy не добавляем.
         policy = tool_broker.sandbox_policy(args.root)
         result = run_contract(args.root.resolve(), contract, args.owner, tool_broker, policy)

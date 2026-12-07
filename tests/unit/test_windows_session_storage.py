@@ -34,7 +34,7 @@ def test_windows_barrier_rejects_unfinished_journal(tmp_path):
     with pytest.raises(ValueError, match="incomplete state migration"):
         with storage.barrier(tmp_path):
             pytest.fail("unfinished migration permitted a writer")
-    assert json.loads(path.read_text()) == {'phase': 'installing'}
+    assert json.loads(path.read_text(encoding="utf-8")) == {'phase': 'installing'}
 
 
 def test_windows_create_only_receipts_are_utf8_and_never_overwritten(tmp_path):

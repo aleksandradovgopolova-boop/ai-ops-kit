@@ -102,7 +102,7 @@ def test_writer_lock_busy_true_when_held(tmp_path, monkeypatch):
     lock = tmp_path / "w.lock"
     monkeypatch.setenv("AI_OPS_WRITER_LOCK_PATH", str(lock))
     monkeypatch.delenv("AI_OPS_WRITER_LOCK", raising=False)
-    holder = open(lock, "w")
+    holder = open(lock, "w", encoding="utf-8")
     try:
         fcntl.flock(holder.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         assert OP.writer_lock_busy() is True

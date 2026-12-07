@@ -16,9 +16,9 @@ def _child(tmp_path, release=None, **files):
     doc = {"parent": {"source": "x", "installed_version": "4.14.0"}}
     if release is not None:
         doc["release"] = release
-    (tmp_path / ".ai-ops.yaml").write_text(yaml.safe_dump(doc))
+    (tmp_path / ".ai-ops.yaml").write_text(yaml.safe_dump(doc), encoding="utf-8")
     for name, text in files.items():
-        (tmp_path / name.replace("__", ".")).write_text(text)
+        (tmp_path / name.replace("__", ".")).write_text(text, encoding="utf-8")
     return tmp_path
 
 
@@ -77,7 +77,7 @@ def test_owner_declared_checks_win_over_profile(tmp_path):
 def test_notes_need_a_changelog_section(tmp_path):
     root = _child(tmp_path, {"enabled": True}, CHANGELOG__md="# Changelog\n\n## [1.1.0]\n\n- old\n")
     assert not cr.notes(root, "1.2.0")["ok"]
-    (root / "CHANGELOG.md").write_text("# Changelog\n\n## 1.2.0 — 2026-11-16\n\n- новое\n\n## 1.1.0\n\n- old\n")
+    (root / "CHANGELOG.md").write_text("# Changelog\n\n## 1.2.0 — 2026-11-16\n\n- новое\n\n## 1.1.0\n\n- old\n", encoding="utf-8")
     res = cr.notes(root, "1.2.0")
     assert res["ok"] and "новое" in res["body"] and "old" not in res["body"]
     assert not res["owner_layer_checked"] and "не применялась" in res["reason"]
@@ -101,7 +101,7 @@ def test_workflow_is_delivered_and_tags_only_after_checks_and_ready():
     from installer import asset_ops
     assert "ai-ops-release.yml" in asset_ops.CI_TEMPLATES
     assert "ai-ops-release.yml" not in asset_ops.CONDITIONAL_CI_TEMPLATES
-    wf = yaml.safe_load(TEMPLATE.read_text())
+    wf = yaml.safe_load(TEMPLATE.read_text(encoding="utf-8"))
     assert wf["permissions"] == {"contents": "write"}
     steps = wf["jobs"]["release"]["steps"]
     order = [next(i for i, s in enumerate(steps) if key in s.get("run", "")) for key in

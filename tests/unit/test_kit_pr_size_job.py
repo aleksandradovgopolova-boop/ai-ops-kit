@@ -30,7 +30,7 @@ pytestmark = pytest.mark.unit
 
 
 def _steps():
-    doc = yaml.safe_load(WORKFLOW_PATH.read_text())
+    doc = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     return doc, doc.get("jobs", {}).get("pr-size", {}).get("steps", [])
 
 

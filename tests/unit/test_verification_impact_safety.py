@@ -19,7 +19,7 @@ PROFILE = {"stacks": [{"language": "python", "commands": {"test": "python3 -m py
 def write(root, name, text=""):
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     return path
 
 
@@ -284,7 +284,7 @@ def test_final_pipeline_runs_full_suite_without_requiring_open_pr(tmp_path, unre
     assert report["commit"]["sha"]
     assert report["commit"]["changed_files"] == ["src/a.py"]
     assert report["commit"]["evidence_on_exact_sha"] is True
-    assert log.read_text().splitlines() == ["direct", "unrelated"]
+    assert log.read_text(encoding="utf-8").splitlines() == ["direct", "unrelated"]
     assert report["checks"]["test"]["status"] == ("pass" if unrelated_passes else "fail")
     assert report["ready_for_pr"] is unrelated_passes
     if not unrelated_passes:
@@ -305,7 +305,7 @@ def test_draft_collector_keeps_targeted_execution_for_same_real_repo(tmp_path):
     assert result["verification"]["tier"] == "affected"
     assert result["verification"]["affected_tests"] == ["tests/test_a.py"]
     assert result["checks"]["test"]["status"] == "pass"
-    assert log.read_text().splitlines() == ["direct"]
+    assert log.read_text(encoding="utf-8").splitlines() == ["direct"]
 
 
 @pytest.mark.unit
@@ -321,8 +321,8 @@ def test_immutable_package_draft_then_final_aggregate_runs_actual_full_suite(tmp
     baseline = evidence_collector.collect(project_detector.detect(root), root,
         tool_broker.Policy(level="execution", child_root=str(root)), broker=tool_broker)
     assert baseline["revision"] == base and baseline["checks"]["test"]["status"] == "pass"
-    assert log.read_text().splitlines() == ["direct", "unrelated"]
-    log.write_text("")
+    assert log.read_text(encoding="utf-8").splitlines() == ["direct", "unrelated"]
+    log.write_text("", encoding="utf-8")
     steps = iter([{"op": "write", "path": "src/a.py", "content": "def value(): return 1\nEXTRA = 2\n"},
                   {"done": True}])
     report = execution_pipeline.run_pipeline("пакет", _QUICK_SIG, root, lambda ctx: next(steps),
@@ -331,11 +331,11 @@ def test_immutable_package_draft_then_final_aggregate_runs_actual_full_suite(tmp
     assert sha and sha != base and report["commit"]["evidence_on_exact_sha"] is True
     assert report["verification"]["tier"] == "affected"
     assert report["ready_for_pr"] is True  # готовность ПАКЕТА, не интеграции
-    assert log.read_text().splitlines() == ["direct"]
-    log.write_text("")
+    assert log.read_text(encoding="utf-8").splitlines() == ["direct"]
+    log.write_text("", encoding="utf-8")
     aggregate = sequence_aggregate._aggregate_verify(root, "package-floor", False, sha,
         baseline["checks"], base, _QUICK_SIG, None, False, True)
-    assert log.read_text().splitlines() == ["direct", "unrelated"]
+    assert log.read_text(encoding="utf-8").splitlines() == ["direct", "unrelated"]
     assert aggregate["evidence_revision"] == sha and aggregate["revision_ok"] is True
     assert aggregate["checks"]["test"] == "fail"
     assert aggregate["no_regressions"] is False

@@ -23,21 +23,21 @@ def history(tmp_path):
     git("config", "user.email", "fixture@example.invalid")
     (root / "src").mkdir()
     (root / "tests").mkdir()
-    (root / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n")
-    (root / "src/value.py").write_text("value = 1\n")
+    (root / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n", encoding="utf-8")
+    (root / "src/value.py").write_text("value = 1\n", encoding="utf-8")
     for name, imports, check in [("direct", "from src.value import value\n", "value == 1"),
                                  ("unrelated", "", "True")]:
         (root / f"tests/test_{name}.py").write_text(
             imports + f"def test_{name}():\n"
             f"    with open({str(log)!r}, 'a') as stream: stream.write({name!r} + '\\n')\n"
-            f"    assert {check}\n")
+            f"    assert {check}\n", encoding="utf-8")
     git("add", ".")
     git("commit", "-qm", "base")
     base = git("rev-parse", "HEAD")
-    (root / "src/value.py").write_text("value = 2\n")
+    (root / "src/value.py").write_text("value = 2\n", encoding="utf-8")
     git("add", ".")
     git("commit", "-qm", "early code change")
-    (root / "README.md").write_text("Late documentation\n")
+    (root / "README.md").write_text("Late documentation\n", encoding="utf-8")
     git("add", ".")
     git("commit", "-qm", "late prose")
     return root, log, base, git("rev-parse", "HEAD")
@@ -69,7 +69,7 @@ def collect_through_pipeline(history, base, monkeypatch):
 
 def test_early_commit_is_really_checked_despite_late_prose(history, monkeypatch):
     result = collect_through_pipeline(history, history[2], monkeypatch)
-    assert history[1].read_text().splitlines() == ["direct"]
+    assert history[1].read_text(encoding="utf-8").splitlines() == ["direct"]
     assert result["checks"]["test"]["status"] == "fail"
     assert result["verification"]["changed_files"] == ["README.md", "src/value.py"]
     assert result["verification"]["tier"] == "affected"
@@ -78,6 +78,6 @@ def test_early_commit_is_really_checked_despite_late_prose(history, monkeypatch)
 @pytest.mark.parametrize("base", [None, "missing-ref"])
 def test_unknown_range_executes_full_suite_instead_of_skipping(history, monkeypatch, base):
     result = collect_through_pipeline(history, base, monkeypatch)
-    assert set(history[1].read_text().splitlines()) == {"direct", "unrelated"}
+    assert set(history[1].read_text(encoding="utf-8").splitlines()) == {"direct", "unrelated"}
     assert result["checks"]["test"]["status"] == "fail"
     assert result["verification"] is None

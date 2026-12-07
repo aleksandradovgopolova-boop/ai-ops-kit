@@ -497,7 +497,7 @@ def test_delivered_python_size_uses_merged_blob_projection(tmp_path):
     path.write_bytes(raw)
     head = _commit_all(root, 'runtime source')
     # Dirty working tree не должен подменить bytes выбранного merge-tree.
-    path.write_text('VALUE = 999\n')
+    path.write_text('VALUE = 999\n', encoding="utf-8")
     result = dmf.delivered_merge_footprint(root, head, head, {'ai_ops_kit/example.py'},
                                         ceiling=1000, fraction=0.10)
     assert result['ok'], result
@@ -512,7 +512,7 @@ def test_unreadable_python_projection_is_not_a_green_preview(tmp_path, monkeypat
     base = _make_base(root, 10_000_000)
     path = root / 'ai_ops_kit' / 'example.py'
     path.parent.mkdir()
-    path.write_text('VALUE = 42\n')
+    path.write_text('VALUE = 42\n', encoding="utf-8")
     head = _commit_all(root, 'runtime source')
     def unavailable(*args):
         raise OSError('unavailable')

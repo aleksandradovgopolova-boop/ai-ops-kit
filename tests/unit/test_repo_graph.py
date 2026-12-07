@@ -174,12 +174,12 @@ class TestFileSpecKnownEdges:
 def test_file_spec_ambiguous_binding_stays_dynamic(tmp_path, assignment):
     import runpy
 
-    (tmp_path / 'target.py').write_text('VALUE = 1\n')
-    (tmp_path / 'other.py').write_text('VALUE = 2\n')
+    (tmp_path / 'target.py').write_text('VALUE = 1\n', encoding="utf-8")
+    (tmp_path / 'other.py').write_text('VALUE = 2\n', encoding="utf-8")
     (tmp_path / 'loader.py').write_text(
         'from pathlib import Path\nimport importlib.util as ilu\n' + assignment +
         "spec = ilu.spec_from_file_location('loaded', _t)\n"
-        "module = ilu.module_from_spec(spec)\nspec.loader.exec_module(module)\n")
+        "module = ilu.module_from_spec(spec)\nspec.loader.exec_module(module)\n", encoding="utf-8")
     loaded = runpy.run_path(str(tmp_path / 'loader.py'))
     assert loaded['module'].VALUE == (1 if 'def unrelated' in assignment else 2)
     graph = build_graph(tmp_path, subdirs=None)
@@ -190,7 +190,7 @@ def test_file_spec_ambiguous_binding_stays_dynamic(tmp_path, assignment):
 def test_file_spec_out_of_range_parent_stays_dynamic(tmp_path):
     (tmp_path / 'loader.py').write_text(
         'from pathlib import Path\nimport importlib.util as ilu\n'
-        "spec = ilu.spec_from_file_location('loaded', Path(__file__).parents[999] / 'x.py')\n")
+        "spec = ilu.spec_from_file_location('loaded', Path(__file__).parents[999] / 'x.py')\n", encoding="utf-8")
     graph = build_graph(tmp_path, subdirs=None)
     assert graph['uncertainty_kinds'].get('loader.py') == 'dynamic'
 
@@ -212,11 +212,11 @@ def test_file_spec_target_outside_graph_stays_dynamic(tmp_path, location):
     else:
         target = root / 'target.py'
         expression = "Path(__file__).parent / 'target.py'"
-    target.write_text('VALUE = 7\n')
+    target.write_text('VALUE = 7\n', encoding="utf-8")
     (root / 'loader.py').write_text(
         'from pathlib import Path\nimport importlib.util as ilu\n'
         f"spec = ilu.spec_from_file_location('loaded', {expression})\n"
-        'module = ilu.module_from_spec(spec)\nspec.loader.exec_module(module)\n')
+        'module = ilu.module_from_spec(spec)\nspec.loader.exec_module(module)\n', encoding="utf-8")
     assert runpy.run_path(str(root / 'loader.py'))['module'].VALUE == 7
     graph = build_graph(root, subdirs=None,
                         path_filter=lambda rel: location != 'filtered' or rel != 'target.py')

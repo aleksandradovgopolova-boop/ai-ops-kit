@@ -29,7 +29,7 @@ def prepared_linked(tmp_path, monkeypatch):
     primary = base_project.__wrapped__(tmp_path, monkeypatch)
     root = tmp_path / 'linked'
     sessions.git(primary, 'worktree', 'add', '-b', 'prepared-fixture', str(root))
-    (root / '.gitignore').write_text('.ai/runtime/\n')
+    (root / '.gitignore').write_text('.ai/runtime/\n', encoding="utf-8")
     manifest(root)
     sessions.git(root, 'add', '-A')
     sessions.git(root, 'commit', '-qm', 'prepared environment')
@@ -40,7 +40,7 @@ def prepared_linked(tmp_path, monkeypatch):
     task = sessions.load(root, 'codex', 'owner')
     assert task['status'] == 'running' and task['execution']['prepared'] is True
     assert (root / '.git').is_file()
-    (root / 'result.txt').write_text('actual committed result\n')
+    (root / 'result.txt').write_text('actual committed result\n', encoding="utf-8")
     sessions.git(root, 'add', 'result.txt')
     sessions.git(root, 'commit', '-qm', 'result after original base')
     assert task['binding']['head'] != sessions.git(root, 'rev-parse', 'HEAD')
@@ -113,7 +113,7 @@ def stock_prepared(tmp_path, monkeypatch):
     source = tmp_path / 'stock-source'
     source.mkdir()
     data = subprocess.run(['git', 'archive', 'HEAD'], cwd=kit, check=True, capture_output=True).stdout
-    with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+    with tarfile.open(fileobj=io.BytesIO(data), encoding="utf-8") as archive:
         archive.extractall(source, filter='data')
     sessions.git(source, 'init', '-q')
     sessions.git(source, 'config', 'user.email', 'fixture@example.invalid')
@@ -133,9 +133,9 @@ def stock_prepared(tmp_path, monkeypatch):
     stock('init', str(primary))
     import yaml
     path = primary / '.ai-ops.yaml'
-    cfg = yaml.safe_load(path.read_text())
+    cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
     cfg.setdefault('standard', {})['team_session'] = 'required'
-    path.write_text(yaml.safe_dump(cfg, allow_unicode=True))
+    path.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     stock('update', '--in-place')
     sessions.git(primary, 'add', '-A')
     sessions.git(primary, 'add', '-f', '.ai/managed')
@@ -150,7 +150,7 @@ def stock_prepared(tmp_path, monkeypatch):
                      '{"task_type":"quick","size":"small","risk":"low"}']) == 1
     task = sessions.load(root, 'codex', 'owner')
     assert task['execution']['prepared'] is True
-    (root / 'result.txt').write_text('committed product result\n')
+    (root / 'result.txt').write_text('committed product result\n', encoding="utf-8")
     sessions.git(root, 'add', 'result.txt')
     sessions.git(root, 'commit', '-qm', 'product result')
     for name in ('ai_ops_kit/lifecycle/session_prepared_update.py',
@@ -160,7 +160,7 @@ def stock_prepared(tmp_path, monkeypatch):
                  'ai_ops_kit/cli/project_session_completion.py'):
         shutil.copyfile(kit / name, source / name)
     policy = source / sessions.POLICY
-    policy.write_text(policy.read_text() + '\n<!-- Synthetic delivery qualification. -->\n')
+    policy.write_text(policy.read_text(encoding="utf-8") + '\n<!-- Synthetic delivery qualification. -->\n', encoding="utf-8")
     sessions.git(source, 'add', '-A')
     sessions.git(source, 'commit', '-qm', 'qualified policy increment')
     return root, task, source, sessions.git(source, 'rev-parse', 'HEAD')
@@ -215,7 +215,7 @@ def test_incompatible_source_or_shared_driver_is_refused_before_installer(stock_
         line = next(line for line in config.read_bytes().splitlines() if b'driver = python3' in line)
         config.write_bytes(config.read_bytes().replace(line, line.replace(b'= ', b'= "') + b'"'))
     elif damage == 'major':
-        (source / 'VERSION').write_text('5.0.0\n')
+        (source / 'VERSION').write_text('5.0.0\n', encoding="utf-8")
         sessions.git(source, 'add', 'VERSION')
         sessions.git(source, 'commit', '-qm', 'major version fixture')
         revision = sessions.git(source, 'rev-parse', 'HEAD')
@@ -226,9 +226,9 @@ def test_incompatible_source_or_shared_driver_is_refused_before_installer(stock_
         revision = sessions.git(source, 'rev-parse', 'HEAD')
     else:
         path = source / 'ai_ops_kit/lifecycle/project_session.py'
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         assert '"timeout": 15' in text
-        path.write_text(text.replace('"timeout": 15', '"timeout": 14'))
+        path.write_text(text.replace('"timeout": 15', '"timeout": 14'), encoding="utf-8")
         sessions.git(source, 'add', '-A')
         sessions.git(source, 'commit', '-qm', 'different hook definition')
         revision = sessions.git(source, 'rev-parse', 'HEAD')
@@ -261,7 +261,7 @@ def test_old_verification_is_archived_and_concurrent_input_prevents_rollback(sto
     assert saved['binding'] == task['binding']
     path = task_path(root, saved).parent / (saved['request_id'] + '.inputs') / 'new.json'
     path.parent.mkdir()
-    path.write_text('{"new":"independent input"}')
+    path.write_text('{"new":"independent input"}', encoding="utf-8")
     before = pending.protected_files(root)
     installed = store.inventory(root, pending.INSTALL)
     with pytest.raises(ValueError, match='claim|artifacts|session'):
@@ -309,11 +309,11 @@ def test_parent_sitecustomize_cannot_replace_stock_imports(stock_prepared, tmp_p
     marker = tmp_path / 'unexpected-site-effect'
     shadow = tmp_path / 'shadow'
     (shadow / 'ai_ops_kit').mkdir(parents=True)
-    (shadow / 'ai_ops_kit/__init__.py').write_text('raise RuntimeError("unreviewed shadow imported")\n')
-    (site / 'shadow.pth').write_text(f'import pathlib,sys; pathlib.Path({str(marker)!r}).write_text("executed"); sys.path.insert(0,{str(shadow)!r})\n')
+    (shadow / 'ai_ops_kit/__init__.py').write_text('raise RuntimeError("unreviewed shadow imported")\n', encoding="utf-8")
+    (site / 'shadow.pth').write_text(f'import pathlib,sys; pathlib.Path({str(marker)!r}).write_text("executed"); sys.path.insert(0,{str(shadow)!r})\n', encoding="utf-8")
     python = polluted / 'bin/python'
     result = subprocess.run([str(python), '-P', '-c', 'pass'], capture_output=True, timeout=5)
-    assert result.returncode == 0 and marker.read_text() == 'executed'
+    assert result.returncode == 0 and marker.read_text(encoding="utf-8") == 'executed'
     marker.unlink()
     monkeypatch.setattr(sys, 'executable', str(python))
     snapshot = tmp_path / 'isolated-snapshot.json'
@@ -337,7 +337,7 @@ def test_blocked_install_is_bounded_and_never_restarted(prepared_linked, tmp_pat
     script.write_text('import os,json\nfrom pathlib import Path\n'
                       f'fd=os.open({str(fifo)!r},os.O_RDWR)\n'
                       f'Path({str(marker)!r}).write_text(json.dumps({{"pid":os.getpid()}}))\n'
-                      'os.read(fd,1)\n')
+                      'os.read(fd,1)\n', encoding="utf-8")
     kit = Path(__file__).resolve().parents[2]
     snapshot = tmp_path / 'blocked-snapshot.json'
     from ai_ops_kit.lifecycle import session_prepared_update as update
@@ -361,7 +361,7 @@ u.apply(Path({str(root)!r}),Path({str(snapshot)!r}),{captured['sha256']!r},
         while not marker.exists() and parent.poll() is None and time.monotonic() < deadline:
             time.sleep(.02)
         assert marker.exists(), parent.communicate(timeout=3)[1].decode()
-        pid = json.loads(marker.read_text())['pid']
+        pid = json.loads(marker.read_text(encoding="utf-8"))['pid']
         assert alive(pid), 'worker must actually reach the blocking syscall'
         if cancel is not None:
             parent.send_signal(cancel)

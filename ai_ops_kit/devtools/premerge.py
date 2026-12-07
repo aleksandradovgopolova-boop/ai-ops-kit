@@ -198,7 +198,7 @@ def main(argv=None):
     parser.add_argument('--merge', action='store_true')
     args = parser.parse_args(argv)
     try:
-        policy = json.loads((Path(__file__).resolve().parents[2] / 'quality/premerge-checks.json').read_text())
+        policy = json.loads((Path(__file__).resolve().parents[2] / 'quality/premerge-checks.json').read_text(encoding="utf-8"))
         result = execute(args.repo, args.pr, args.head, args.review, args.review_sha256, policy,
                          merge=args.merge, wait_seconds=args.wait_seconds)
     except (AdmissionError, OSError, ValueError, KeyError, TypeError) as exc:

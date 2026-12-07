@@ -20,7 +20,7 @@ def package(tmp_path):
     (tmp_path / 'skills/example').mkdir(parents=True)
     (tmp_path / 'skills/example/SKILL.md').write_text('SKILL_MARKER: проверить границы', encoding='utf-8')
     (tmp_path / 'manifest/ai-ops-manifest.yaml').write_text(yaml.safe_dump(
-        {'skills': {'shipped': [{'id': 'example', 'path': 'skills/example/SKILL.md'}]}}))
+        {'skills': {'shipped': [{'id': 'example', 'path': 'skills/example/SKILL.md'}]}}), encoding="utf-8")
     return tmp_path
 
 

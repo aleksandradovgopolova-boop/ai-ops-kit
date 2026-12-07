@@ -28,10 +28,10 @@ def history(tmp_path_factory):
     (root / VERSION).parent.mkdir(parents=True)
     commits = []
     for version in ("2.0.0", "1.0.0", "2.0.0"):
-        (root / VERSION).write_text(version + "\n")
+        (root / VERSION).write_text(version + "\n", encoding="utf-8")
         (root / CONFIG).write_text(f"parent:\n  installed_version: {version}\n"
                                    '  update_channel: stable\n  update_policy: pr\n'
-                                   '  allowed_version_range: ">=1.0.0 <3.0.0"\n  unrelated: private-extra-value\n')
+                                   '  allowed_version_range: ">=1.0.0 <3.0.0"\n  unrelated: private-extra-value\n', encoding="utf-8")
         git("add", ".")
         git("commit", "-qm", version)
         commits.append(git("rev-parse", "HEAD"))

@@ -66,7 +66,7 @@ def test_labels_are_committed_before_run_and_not_derived_from_payload(runs, mode
     committed = subprocess.check_output(["git", "-C", str(root), "show",
         f"{result['source_revision']}:labels.json"], text=True)
     assert hashlib.sha256(committed.encode()).hexdigest() == result["labels_sha256_before_run"]
-    assert committed == (root / "labels.json").read_text()
+    assert committed == (root / "labels.json").read_text(encoding="utf-8")
     labels = json.loads(committed)
     expected = ["task", "docs/needed.md", "docs/not-selected.md"]
     if mode == "hybrid-labelled":
@@ -81,9 +81,9 @@ def test_actual_writer_input_and_write_exist_without_forbidden_reads(runs, mode)
     result = runs[mode]
     contexts_file = Path(result["writer_contexts_file"])
     root = contexts_file.parent
-    contexts = json.loads(contexts_file.read_text())
+    contexts = json.loads(contexts_file.read_text(encoding="utf-8"))
     assert len(contexts) == 2
-    compiled = Path(result["compiled_payload_file"]).read_text()
+    compiled = Path(result["compiled_payload_file"]).read_text(encoding="utf-8")
     assert compiled.strip()
     assert compiled in contexts[0]
     assert hashlib.sha256(compiled.encode()).hexdigest() == result["compiled_payload_sha256"]
@@ -92,18 +92,18 @@ def test_actual_writer_input_and_write_exist_without_forbidden_reads(runs, mode)
     assert "Запиши ответ из docs/needed.md в src/result.txt" in compiled
     for item in result["context"]["included_items"]:
         if item["source"] != "task":
-            text = (root / item["source"]).read_text()
+            text = (root / item["source"]).read_text(encoding="utf-8")
             assert item["truncated"] is False and text in compiled
             assert item["hash"] == hashlib.sha256(text.encode()).hexdigest()[:12]
     assert hashlib.sha256(contexts_file.read_bytes()).hexdigest() == result["writer_contexts_sha256"]
     written = root / ".ai/worktrees/context-resource/src/result.txt"
-    assert written.read_text() == "LOCAL_CONTEXT_1403\nHYBRID_ALLOWED_1403\n"
+    assert written.read_text(encoding="utf-8") == "LOCAL_CONTEXT_1403\nHYBRID_ALLOWED_1403\n"
     assert result["loop"]["applied_writes"] == 1
     assert result["commit"]["changed_files"] == ["src/result.txt"]
     assert result["observed_source_reads"]["docs/needed.md"] > 0
     assert result["observed_source_reads"]["src/hybrid.py"] > 0
     for source in ("docs/forbidden.md", "src/denied.py", "src/sécret.py"):
-        assert "FORBIDDEN_1403_MUST_NOT_REACH_WRITER" in (root / source).read_text()
+        assert "FORBIDDEN_1403_MUST_NOT_REACH_WRITER" in (root / source).read_text(encoding="utf-8")
     assert result["forbidden_read_calls"] == []
 
 
@@ -113,5 +113,5 @@ def test_budget_stops_the_real_pipeline_before_writer(runs):
     assert result["writer_calls"] == [] and result["output"] is None
     assert not result["context"]["resource_check"]["ok"]
     root = Path(result["writer_contexts_file"]).parent
-    assert json.loads((root / "writer-contexts.json").read_text()) == []
+    assert json.loads((root / "writer-contexts.json").read_text(encoding="utf-8")) == []
     assert not (root / ".ai/worktrees/context-resource/src/result.txt").exists()

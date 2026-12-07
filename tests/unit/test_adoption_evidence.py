@@ -45,8 +45,8 @@ def project(tmp_path):
     identify(root)
     managed = root / ".ai/managed"
     managed.mkdir()
-    (managed / "VERSION").write_text("4.12.0\n")
-    (managed / "engine.py").write_text("# real bytes for integrity\n")
+    (managed / "VERSION").write_text("4.12.0\n", encoding="utf-8")
+    (managed / "engine.py").write_text("# real bytes for integrity\n", encoding="utf-8")
     write_json(managed / ".checksums.json", {
         "schema_version": 1, "algorithm": "sha256", "managed_root": "managed",
         "files": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in managed.iterdir()}})
@@ -114,7 +114,7 @@ def test_incomplete_failed_deferred_and_noop_updates_stay_unknown(project, chang
     (".provenance.json", '{"schema_version":1,"installed_version":"4.11.0"}'),
 ])
 def test_drift_incomplete_and_malformed_installation_stays_unknown(project, target, content):
-    (project / ".ai/managed" / target).write_text(content)
+    (project / ".ai/managed" / target).write_text(content, encoding="utf-8")
     report(project)
     result = inspect(project)
     assert result["installation"]["state"] == result["update"]["state"] == "unknown"
@@ -128,7 +128,7 @@ def test_missing_tracked_managed_file_stays_unknown(project):
 @pytest.mark.parametrize("relative", ["../outside", "/tmp/outside", "a/../../outside", "C:\\outside"])
 def test_unsafe_checksum_paths_do_not_read_outside(project, relative):
     path = project / ".ai/managed/.checksums.json"
-    doc = json.loads(path.read_text())
+    doc = json.loads(path.read_text(encoding="utf-8"))
     doc["files"][relative] = "0" * 64
     write_json(path, doc)
     assert inspect(project)["installation"]["state"] == "unknown"
@@ -270,18 +270,18 @@ def verified_project(project):
                    check=True, env=os_env)
     anchor = git(project, "rev-parse", "HEAD")
     managed = project / ".ai/managed"
-    (managed / "VERSION").write_text("4.11.0\n")
+    (managed / "VERSION").write_text("4.11.0\n", encoding="utf-8")
     prior = commit("test: prior version")
-    (managed / "VERSION").write_text("4.12.0\n")
-    manifest = json.loads((managed / ".checksums.json").read_text())
+    (managed / "VERSION").write_text("4.12.0\n", encoding="utf-8")
+    manifest = json.loads((managed / ".checksums.json").read_text(encoding="utf-8"))
     manifest["files"]["VERSION"] = hashlib.sha256((managed / "VERSION").read_bytes()).hexdigest()
     write_json(managed / ".checksums.json", manifest)
     release = "f" * 40
-    prov = json.loads((managed / ".provenance.json").read_text())
+    prov = json.loads((managed / ".provenance.json").read_text(encoding="utf-8"))
     prov["source_identity"] = {"tag": "v4.12.0", "sha": release[:12], "is_release": True}
     write_json(managed / ".provenance.json", prov)
     installed = commit("test: installed reviewed release")
-    (project / "product.txt").write_text("product change")
+    (project / "product.txt").write_text("product change", encoding="utf-8")
     active = commit("test: deliver product change")
     assert git(project, "diff", "--name-only", installed, active) == "product.txt"
     state = a._state(project)
@@ -465,7 +465,7 @@ def test_grafts_cannot_turn_product_commit_into_version_transition(verified_proj
     prior = git(project, "rev-parse", f"{install}^1")
     row["update"]["commit"] = activity
     graft = project / ".git/info/grafts"
-    graft.write_text(f"{activity} {prior} {install}\n")
+    graft.write_text(f"{activity} {prior} {install}\n", encoding="utf-8")
     assert git(project, "rev-parse", f"{activity}^1") == prior
     data = a.report(project, day, day, [(project, "external")], verification=proof)["verified_adoption"]
     assert data["lower_bounds"]["external"]["installed"] == 1

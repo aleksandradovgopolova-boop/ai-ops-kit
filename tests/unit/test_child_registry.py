@@ -274,8 +274,8 @@ def test_scan_usage_counts_runs_and_task_types_honestly(child):
 def test_collect_gathers_only_registered_children(tmp_path):
     """collect берёт ТОЛЬКО отметившиеся дочки; неотмеченную честно пропускает (не собирает пустоту)."""
     kit = tmp_path / "kit"
-    yes = tmp_path / "yes"; yes.mkdir(); (yes / "VERSION").write_text("4.1.0")
-    no = tmp_path / "no"; no.mkdir(); (no / "VERSION").write_text("4.1.0")
+    yes = tmp_path / "yes"; yes.mkdir(); (yes / "VERSION").write_text("4.1.0", encoding="utf-8")
+    no = tmp_path / "no"; no.mkdir(); (no / "VERSION").write_text("4.1.0", encoding="utf-8")
     cr.register(yes)
     cr.decline(no)
     rep = cr.collect(kit, [yes, no])

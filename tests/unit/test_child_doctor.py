@@ -220,7 +220,7 @@ def test_a_broken_install_really_blocks(installed):
 @pytest.mark.unit
 def test_malformed_session_config_is_diagnosed_instead_of_raising(tmp_path):
     (tmp_path / ".ai/managed").mkdir(parents=True)
-    (tmp_path / ".ai-ops.yaml").write_text("standard: [broken\n")
+    (tmp_path / ".ai-ops.yaml").write_text("standard: [broken\n", encoding="utf-8")
     report = child_doctor.assess(tmp_path)
     check = next(c for c in report["checks"] if c["check"] == "проектное подключение Claude/Codex")
     assert check["ok"] is False

@@ -309,7 +309,7 @@ def _get_test_commands_from_profile(profile: dict, affected_tests: list, child_r
             return []
         if child_root is not None and tokens in (["npm", "test"], ["npm", "run", "test"]):
             try:
-                script = json.loads((Path(child_root) / "package.json").read_text()).get("scripts", {}).get("test")
+                script = json.loads((Path(child_root) / "package.json").read_text(encoding="utf-8")).get("scripts", {}).get("test")
             except (OSError, ValueError):
                 return []
             if script != "vitest run":

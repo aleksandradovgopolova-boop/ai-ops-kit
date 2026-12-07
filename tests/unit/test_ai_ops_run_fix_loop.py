@@ -143,7 +143,7 @@ def test_resume_preserves_saved_limits_or_refuses_unknown_prior_budget(tmp_path,
     target.parent.mkdir(parents=True)
     if mode != "missing":
         target.write_text("corrupt: [" if mode == "corrupt" else yaml.safe_dump(
-            {"kind": "run-plan", "execution_budget": {"max_model_calls": 2}}))
+            {"kind": "run-plan", "execution_budget": {"max_model_calls": 2}}), encoding="utf-8")
     before = target.read_bytes() if target.exists() else None
     calls, seen = [], []
     def pipeline(*args, **kwargs):
@@ -160,7 +160,7 @@ def test_resume_preserves_saved_limits_or_refuses_unknown_prior_budget(tmp_path,
     if mode == "restore":
         assert calls == ["model", "model"] and seen[0].model_calls == 2
         assert rep["budget"]["max_model_calls"] == 2 and rep["budget"]["remaining_calls"] == 0
-        assert yaml.safe_load(target.read_text())["execution_budget"]["max_model_calls"] == 2
+        assert yaml.safe_load(target.read_text(encoding="utf-8"))["execution_budget"]["max_model_calls"] == 2
     else:
         assert rep.get("blocked_by") == "execution-budget" and calls == []
         assert (target.read_bytes() if target.exists() else None) == before

@@ -181,7 +181,7 @@ def review(child_root, wid, reviewer_proposer, base=None, budget=None, persist=T
     path = child_root / "features" / str(wid) / "branch-review.yaml"
     import yaml
     try:
-        previous = yaml.safe_load(path.read_text()) or {}
+        previous = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError):
         previous = {}
     if not isinstance(previous, dict):

@@ -174,18 +174,18 @@ def test_template_skips_honestly_without_a_registry():
 @pytest.mark.parametrize("present", [False, True])
 def test_catalog_registry_is_checked_before_setup_or_network(tmp_path, present):
     """Исполняем поставляемый shell; отсутствие реестра не требует даже Python."""
-    doc = yaml.safe_load((KIT / "templates/ci" / TEMPLATE).read_text())
+    doc = yaml.safe_load((KIT / "templates/ci" / TEMPLATE).read_text(encoding="utf-8"))
     steps = doc["jobs"]["feature-catalog"]["steps"]
     assert steps[1].get("id") == "reg", "поиск реестра должен предшествовать setup/pip/clone"
     if present:
         (tmp_path / "registry").mkdir()
-        (tmp_path / "registry/features.yaml").write_text("features: []\n")
+        (tmp_path / "registry/features.yaml").write_text("features: []\n", encoding="utf-8")
     output = tmp_path / "output"
     result = subprocess.run(["bash", "-eo", "pipefail", "-c", steps[1]["run"]], cwd=tmp_path,
                             env={**os.environ, "GITHUB_OUTPUT": str(output)},
                             text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
-    assert output.read_text().strip() == ("path=registry/features.yaml" if present else "path=")
+    assert output.read_text(encoding="utf-8").strip() == ("path=registry/features.yaml" if present else "path=")
     # Каждая последующая операция (включая setup/install/clone) требует найденного реестра.
     for step in steps[2:]:
         assert "steps.reg.outputs.path != ''" in step.get("if", ""), step
@@ -196,8 +196,8 @@ def test_catalog_registry_is_checked_before_setup_or_network(tmp_path, present):
 
 def test_applicability_optimization_keeps_workflow_events_and_check_names():
     """Проверка остаётся на каждом прежнем событии; skip — внутри job, без pending checks."""
-    record = yaml.load((KIT / "templates/ci/ai-ops-record.yml").read_text(), Loader=yaml.BaseLoader)
-    catalog = yaml.load((KIT / "templates/ci" / TEMPLATE).read_text(), Loader=yaml.BaseLoader)
+    record = yaml.load((KIT / "templates/ci/ai-ops-record.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    catalog = yaml.load((KIT / "templates/ci" / TEMPLATE).read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     assert record["name"] == "ai-ops-record" and set(record["jobs"]) == {"record"}
     assert record["on"] == {"push": {}, "workflow_dispatch": {}}
     # #1626: на ветках задача пропускается условием (skipped = успех), а не сменой события.
@@ -216,5 +216,5 @@ def test_read_only_checks_do_not_rerun_on_main():
     то, что пишет (record, feature-catalog), безопасность (codeql) и выпуск.
     """
     for name in ("ai-ops-validate", "ai-ops-lint", "ai-ops-feature-coverage", "ai-ops-secret-scan"):
-        doc = yaml.load((KIT / "templates/ci" / f"{name}.yml").read_text(), Loader=yaml.BaseLoader)
+        doc = yaml.load((KIT / "templates/ci" / f"{name}.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         assert doc["on"] == {"pull_request": {}, "workflow_dispatch": {}}, name

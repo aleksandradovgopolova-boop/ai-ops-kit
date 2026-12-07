@@ -117,7 +117,7 @@ class TestExecuteInvariant:
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init")
+        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
         subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
         subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
 
@@ -421,7 +421,7 @@ class TestP0SelfHostEngineProtected:
             {"op": "shell", "command": "echo 'GATE = 99' > ai_ops_kit/gates/g.py"}, self_host_repo, policy)
         assert ev["allowed"] is False, "правка движка на self-host без одобрения обязана быть запрещена"
         assert ev["fs_guard"]["violations"], "нарушение protected должно попасть в evidence"
-        assert (self_host_repo / "ai_ops_kit" / "gates" / "g.py").read_text() == "GATE = 1\n", "не откачено"
+        assert (self_host_repo / "ai_ops_kit" / "gates" / "g.py").read_text(encoding="utf-8") == "GATE = 1\n", "не откачено"
 
     def test_self_host_shell_edit_github_reverted(self, self_host_repo):
         policy = tool_broker.sandbox_policy(child_root=str(self_host_repo), write_scope=[".github/"])
@@ -429,7 +429,7 @@ class TestP0SelfHostEngineProtected:
             {"op": "shell", "command": "echo 'on: pull_request' > .github/workflows/ci.yml"},
             self_host_repo, policy)
         assert ev["allowed"] is False
-        assert (self_host_repo / ".github" / "workflows" / "ci.yml").read_text() == "on: push\n"
+        assert (self_host_repo / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8") == "on: push\n"
 
     # ── дочка (не кит): её .github/ в write_scope НЕ сломан ────────────────────────────────────
     def test_ordinary_child_github_write_in_scope_allowed(self, tmp_path):

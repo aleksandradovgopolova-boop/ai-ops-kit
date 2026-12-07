@@ -19,7 +19,7 @@ TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "templates" / "ci" / "ai-o
 
 def test_force_with_lease_used() -> None:
     """Шаблон использует --force-with-lease, а не -f."""
-    content = TEMPLATE_PATH.read_text()
+    content = TEMPLATE_PATH.read_text(encoding="utf-8")
 
     # Должен быть --force-with-lease
     assert "--force-with-lease" in content, "шаблон не содержит --force-with-lease"
@@ -36,7 +36,7 @@ def test_force_with_lease_used() -> None:
 
 def test_permissions_declared() -> None:
     """Permissions задекларированы явно на верхнем уровне."""
-    doc = yaml.safe_load(TEMPLATE_PATH.read_text())
+    doc = yaml.safe_load(TEMPLATE_PATH.read_text(encoding="utf-8"))
     perms = doc.get("permissions")
     assert perms is not None, "permissions не задекларированы на верхнем уровне"
     assert isinstance(perms, dict), "permissions должны быть словарём"

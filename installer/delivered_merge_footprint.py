@@ -62,7 +62,7 @@ def _project_entries(root, tree, entries, managed_rels):
     result = subprocess.run(["git", "-C", str(root), "archive", "--format=tar", tree, "--", *paths],
                             capture_output=True, timeout=60, check=True)
     sizes = {}
-    with tarfile.open(fileobj=io.BytesIO(result.stdout)) as archive:
+    with tarfile.open(fileobj=io.BytesIO(result.stdout), encoding="utf-8") as archive:
         for path in paths:
             member = archive.getmember(path)
             if not member.isfile():

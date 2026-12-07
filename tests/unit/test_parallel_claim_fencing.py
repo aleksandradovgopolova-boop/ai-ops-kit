@@ -52,7 +52,7 @@ def test_late_parallel_completion_preserves_replacement_and_never_delivers(tmp_p
             new_admission = dict(old["auto_admission"], attempt_id="replacement-attempt")
             assert aw.register(registry, "work", "ai-ops/work", ["aa.txt", "bb.txt"],
                                old["owner_session"], child_root=tmp_path, admission=new_admission) == 0
-        report.write_text('{"holder":"replacement","must_survive":true}\n')
+        report.write_text('{"holder":"replacement","must_survive":true}\n', encoding="utf-8")
         expected.update(_owned_bytes(tmp_path))
         current = aw.load(registry)["active"][0]
         assert current != old and current["status"] == "in-progress"
@@ -80,7 +80,7 @@ def test_unchanged_attempt_finishes_but_ready_repeat_does_not_start_new_generati
                                    runner=runner, **auto)
     assert dsp.exit_code(result) == 0
     assert aw.load(registry)["active"][0]["status"] == "done"
-    assert json.loads((tmp_path / "features/work/parallel-report.json").read_text())["proceed"] is True
+    assert json.loads((tmp_path / "features/work/parallel-report.json").read_text(encoding="utf-8"))["proceed"] is True
     before = _owned_bytes(tmp_path)
     repeated = dsp.run_parallel_live("write work", signals, tmp_path, feature="work", provider="mock",
                                      runner=runner, **auto)
@@ -99,10 +99,10 @@ def test_unknown_or_closed_claim_stops_before_delivery_and_report(tmp_path, monk
         if damage == "missing":
             registry.unlink()
         elif damage == "corrupt":
-            registry.write_text("active: [invalid yaml")
+            registry.write_text("active: [invalid yaml", encoding="utf-8")
         else:
             assert aw.finish_cmd(registry, "work", status="blocked", child_root=tmp_path) == 0
-        (tmp_path / "features/work/parallel-report.json").write_text('{"preserve":"previous report"}\n')
+        (tmp_path / "features/work/parallel-report.json").write_text('{"preserve":"previous report"}\n', encoding="utf-8")
         expected.update(_owned_bytes(tmp_path))
         return _passed(tmp_path)
 
@@ -124,7 +124,7 @@ def test_takeover_during_already_admitted_delivery_keeps_receipt_and_new_report(
         rec["delivery"] = {"status": "opened", "sha_verified": True, "receipt": {"already_executed": True}}
         assert aw.register(registry, "work", "ai-ops/work", ["aa.txt", "bb.txt"], "rescue",
                            child_root=tmp_path, takeover=True, takeover_reason="explicit recovery") == 0
-        (tmp_path / "features/work/parallel-report.json").write_text('{"holder":"replacement"}\n')
+        (tmp_path / "features/work/parallel-report.json").write_text('{"holder":"replacement"}\n', encoding="utf-8")
         expected.update(_owned_bytes(tmp_path))
 
     monkeypatch.setattr(dsp, "_deliver_parallel", deliver)

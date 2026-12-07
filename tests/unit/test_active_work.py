@@ -140,7 +140,7 @@ def _automatic_claim_repo(tmp_path):
     gitio.run(["init", "-q", "-b", "main", str(tmp_path)])
     gitio.git(tmp_path, "config", "user.email", "test@example.test")
     gitio.git(tmp_path, "config", "user.name", "Test")
-    (tmp_path / "input.txt").write_text("frozen")
+    (tmp_path / "input.txt").write_text("frozen", encoding="utf-8")
     gitio.git(tmp_path, "add", ".")
     gitio.git(tmp_path, "commit", "-qm", "base")
     admission = {"base_sha": gitio.git(tmp_path, "rev-parse", "HEAD")[1],

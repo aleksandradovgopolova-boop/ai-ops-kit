@@ -155,10 +155,10 @@ def test_selected_policy_and_real_integration_survive_until_canonical_receipt(tm
     from ai_ops_kit.delivery import pr_open
     root, base, _ = _real_repo(tmp_path, monkeypatch)
     live._git(root, "branch", "release")
-    (root / "main-only.txt").write_text("new main\n")
+    (root / "main-only.txt").write_text("new main\n", encoding="utf-8")
     live._git(root, "add", ".")
     live._git(root, "commit", "-qm", "advance main")
-    (root / "seed.txt").write_text("dirty original, never copy\n")
+    (root / "seed.txt").write_text("dirty original, never copy\n", encoding="utf-8")
     before = live._git(root, "status", "--porcelain").stdout
     original_sha = live._git(root, "rev-parse", "HEAD").stdout
     options_seen, external = [], []
@@ -166,7 +166,7 @@ def test_selected_policy_and_real_integration_survive_until_canonical_receipt(tm
     def run(task, signals, clone, **options):
         assert live._git(clone, "rev-parse", "HEAD").stdout.strip() == base
         assert not (clone / "main-only.txt").exists()
-        assert (clone / "seed.txt").read_text() == "base\n"
+        assert (clone / "seed.txt").read_text(encoding="utf-8") == "base\n"
         assert signals["work_package_id"] == options["feature"]
         options_seen.append(options)
         return _real_commit(task, signals, clone, **options)
@@ -202,7 +202,7 @@ def test_selected_policy_and_real_integration_survive_until_canonical_receipt(tm
     assert len(list((root / "features/WG/delivery-outbox").glob("*.receipt.yaml"))) == 1
     assert live._git(root, "status", "--porcelain").stdout == before
     assert live._git(root, "rev-parse", "HEAD").stdout == original_sha
-    assert (root / "seed.txt").read_text() == "dirty original, never copy\n"
+    assert (root / "seed.txt").read_text(encoding="utf-8") == "dirty original, never copy\n"
 
 
 @pytest.mark.unit
@@ -250,7 +250,7 @@ def test_failed_fan_in_never_reaches_external_delivery(tmp_path, monkeypatch):
         pid = options["feature"]
         live._git(clone, "checkout", "-q", "-B", f"ai-ops/{pid}")
         (clone / "features").mkdir(exist_ok=True)
-        (clone / "features/conflict.txt").write_text(pid)
+        (clone / "features/conflict.txt").write_text(pid, encoding="utf-8")
         live._git(clone, "add", "-f", "features/conflict.txt")
         live._git(clone, "commit", "-qm", pid)
         return {"ready_for_pr": True,
@@ -285,7 +285,7 @@ def test_delivery_barrier_failure_retains_source_and_calls_no_external_api(tmp_p
     def runner(*args, **kwargs):
         rec = live.run_live_concurrent(*args, **kwargs)
         if failure == "source":
-            (Path(rec["delivery_plan"]["integration_clone"]) / "aa.py").write_text("tampered\n")
+            (Path(rec["delivery_plan"]["integration_clone"]) / "aa.py").write_text("tampered\n", encoding="utf-8")
         return rec
     rec = dsp.run_parallel_live("T", {}, root, feature="WG", provider="mock", open_pr=True,
                                 run_fn=_real_commit, runner=runner)
@@ -299,7 +299,7 @@ def test_ready_without_pr_is_persisted_and_not_reported_as_opened(tmp_path, monk
     import json
     root, _, _ = _real_repo(tmp_path, monkeypatch)
     rec = dsp.run_parallel_live("T", {}, root, feature="WG", provider="mock", run_fn=_real_commit)
-    saved = json.loads((root / "features/WG/parallel-report.json").read_text())
+    saved = json.loads((root / "features/WG/parallel-report.json").read_text(encoding="utf-8"))
     assert dsp.exit_code(rec) == 0 and saved["delivery"]["status"] == "not-requested"
     source = Path(saved["integration_source"]["integration_clone"])
     assert source.is_dir() and (source / "aa.py").is_file() and (source / "bb.py").is_file()
@@ -343,10 +343,10 @@ def test_unknown_delivery_is_reconciled_before_new_package_calls(tmp_path, monke
     def run(task, signals, clone, **options):
         if phase[0] == 2:
             receipts = list((root / "features/WG/delivery-outbox").glob("*.receipt.yaml"))
-            assert receipts and yaml.safe_load(receipts[0].read_text())["reconciled"] is True
+            assert receipts and yaml.safe_load(receipts[0].read_text(encoding="utf-8"))["reconciled"] is True
         runs.append(options["feature"])
         rep = _real_commit(task, signals, clone, **options)
-        (clone / f"{options['feature']}.py").write_text(f"PHASE = {phase[0]}\n")
+        (clone / f"{options['feature']}.py").write_text(f"PHASE = {phase[0]}\n", encoding="utf-8")
         live._git(clone, "add", ".")
         live._git(clone, "commit", "-qm", f"phase {phase[0]}")
         rep["commit"]["sha"] = live._git(clone, "rev-parse", "HEAD").stdout.strip()
@@ -392,7 +392,7 @@ def test_package_usage_and_safe_evidence_survive_cleanup(tmp_path, monkeypatch, 
                   "input_tokens": 9, "output_tokens": 3, "cost": None, "cost_status": "unavailable",
                   "api_key": "do-not-copy", "prompt": "do-not-copy"}
         ledger.append(clone, options["feature"], [record, record])
-        (clone / "secret-config.txt").write_text("do-not-copy")
+        (clone / "secret-config.txt").write_text("do-not-copy", encoding="utf-8")
         if outcome == "exception":
             raise RuntimeError("do-not-copy")
         result = _real_commit(task, signals, clone, **options)
@@ -401,14 +401,14 @@ def test_package_usage_and_safe_evidence_survive_cleanup(tmp_path, monkeypatch, 
     rec = live.run_live_concurrent(wg, root, base, {"aa": "A", "bb": "B"}, {}, run)
     artifact = rec["package_artifacts"]
     assert artifact["status"] == "preserved" and artifact["new_product_calls"] == 4
-    receipt = json.loads(Path(artifact["receipt"]).read_text())
+    receipt = json.loads(Path(artifact["receipt"]).read_text(encoding="utf-8"))
     assert len(receipt["packages"]) == 2 and receipt["base_sha"] == base
     assert all(item["source_head"] and item["usage_streams"] for item in receipt["packages"])
     assert all(not path.exists() for path in paths), "cleanup follows durable retention"
     assert len(ledger.load_product(root)) == 4
     assert len(ledger.load_task(root, "aa")) == len(ledger.load_task(root, "bb")) == 2
     assert all(row["cost"] is None for row in ledger.load_product(root))
-    assert "do-not-copy" not in Path(artifact["receipt"]).read_text()
+    assert "do-not-copy" not in Path(artifact["receipt"]).read_text(encoding="utf-8")
     assert all("prompt" not in row and "api_key" not in row for row in ledger.load_product(root))
     assert live._git(root, "status", "--porcelain").stdout == before
     if outcome != "pass":
@@ -433,7 +433,7 @@ def test_artifact_failure_keeps_last_source_and_blocks_delivery(tmp_path, monkey
         ledger.append(clone, options["feature"], [{"role": "implementation", "usage_status": "measured",
             "input_tokens": 2, "output_tokens": 1, "cost": None, "cost_status": "unavailable"}])
         if failure == "corrupt":
-            (clone / ".ai/usage/product-ledger.jsonl").write_text("corrupt\n")
+            (clone / ".ai/usage/product-ledger.jsonl").write_text("corrupt\n", encoding="utf-8")
         return _real_commit(task, signals, clone, **options)
     rec = dsp.run_parallel_live("T", {}, root, feature="WG", provider="mock", open_pr=True, run_fn=run)
     assert rec["package_artifacts"]["status"] == "blocked" and dsp.exit_code(rec) != 0
@@ -571,18 +571,18 @@ def _saved_auto(root):
     gitio.git(root, "config", "user.name", "Test")
     signals = {"task_type": "typo", "risk": "low", "size": "small", "execution_budget": {"max_model_calls": 30}}
     cfg = {"session_economy": {"auto_parallel_independent_roots": True}}
-    (root / ".ai-ops.yaml").write_text(yaml.safe_dump(cfg))
+    (root / ".ai-ops.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
     wg = {"schema_version": 1, "kind": "WorkGraph", "id": "WG-001", "feature": "work",
           "execution_mode": "parallel", "packages": [{"id": x, "write_scope": [f"{x}.txt"], "depends_on": []}
                                                         for x in ("aa", "bb")],
           "integration_order": ["aa", "bb"], "aggregate_verification": ["implementation_verification"]}
-    (root / "work-graph.yaml").write_text(yaml.safe_dump(wg))
+    (root / "work-graph.yaml").write_text(yaml.safe_dump(wg), encoding="utf-8")
     for pid in ("work", "aa", "bb"):
         workitem.start(root / "features", pid, f"write {pid}", signals=signals)
         d = root / "features" / pid
-        (d / "run-plan.yaml").write_text(yaml.safe_dump(run_plan.build_plan({**signals, "task_text": f"write {pid}"}, pid)))
+        (d / "run-plan.yaml").write_text(yaml.safe_dump(run_plan.build_plan({**signals, "task_text": f"write {pid}"}, pid)), encoding="utf-8")
         (d / "run-settings.yaml").write_text(yaml.safe_dump({"kind": "run-settings", "workitem_id": pid,
-                                                           "signals": signals, "policy": {}}))
+                                                           "signals": signals, "policy": {}}), encoding="utf-8")
     gitio.git(root, "add", ".")
     gitio.git(root, "commit", "-qm", "base")
     return signals, wg
@@ -611,11 +611,11 @@ def test_saved_auto_refuses_before_dispatch(tmp_path, mutation):
         wg["packages"][0]["task"] = "invented"
     elif mutation == "ceiling":
         (tmp_path / ".ai-ops.yaml").write_text(yaml.safe_dump({"session_economy": {
-            "auto_parallel_independent_roots": True, "max_subsessions_per_session": 4}}))
+            "auto_parallel_independent_roots": True, "max_subsessions_per_session": 4}}), encoding="utf-8")
     elif mutation == "budget":
         signals["execution_budget"] = {"max_model_calls": 999}
     elif mutation == "config":
-        (tmp_path / ".ai-ops.yaml").write_text((tmp_path / ".ai-ops.yaml").read_text() + "# uncommitted config\n")
+        (tmp_path / ".ai-ops.yaml").write_text((tmp_path / ".ai-ops.yaml").read_text(encoding="utf-8") + "# uncommitted config\n", encoding="utf-8")
     elif mutation == "mode":
         (tmp_path / ".ai-ops.yaml").chmod(0o755)
     elif mutation == "tests-passed":
@@ -624,17 +624,17 @@ def test_saved_auto_refuses_before_dispatch(tmp_path, mutation):
         wg["aggregate_verification"] = ["unknown-gate"]
     elif mutation in ("policy", "legacy-budget"):
         p = tmp_path / "features/aa/run-settings.yaml"
-        saved = yaml.safe_load(p.read_text())
+        saved = yaml.safe_load(p.read_text(encoding="utf-8"))
         saved["policy"]["sandbox"] = mutation == "policy"
         if mutation == "legacy-budget":
             saved["signals"]["budget_contract"] = {"max_cost": 1}
-        p.write_text(yaml.safe_dump(saved))
+        p.write_text(yaml.safe_dump(saved), encoding="utf-8")
     else:
         p = tmp_path / "features/aa/workitem.yaml"
-        wi = yaml.safe_load(p.read_text())
+        wi = yaml.safe_load(p.read_text(encoding="utf-8"))
         wi["workflow"] = "CRITICAL"
-        p.write_text(yaml.safe_dump(wi))
-    (tmp_path / "work-graph.yaml").write_text(yaml.safe_dump(wg))
+        p.write_text(yaml.safe_dump(wi), encoding="utf-8")
+    (tmp_path / "work-graph.yaml").write_text(yaml.safe_dump(wg), encoding="utf-8")
     with pytest.raises(ValueError):
         cmd._automatic_roots(tmp_path, "work", signals, None)
     assert not (tmp_path / ".git/ai-ops-parallel").exists()
@@ -652,17 +652,17 @@ def test_ordinary_do_runs_real_isolated_packages_and_exact_fan_in(tmp_path, monk
     from ai_ops_kit.shared import gitio
     from ai_ops_kit.lifecycle import active_work
     signals, _ = _saved_auto(tmp_path)
-    (tmp_path / ".gitignore").write_text("features/\n.ai/\n")
+    (tmp_path / ".gitignore").write_text("features/\n.ai/\n", encoding="utf-8")
     gitio.git(tmp_path, "rm", "-r", "--cached", "-q", "features")
-    (tmp_path / "pyproject.toml").write_text("[project]\nname='fixture'\nversion='0.0.1'\n")
-    cfg = yaml.safe_load((tmp_path / ".ai-ops.yaml").read_text())
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='fixture'\nversion='0.0.1'\n", encoding="utf-8")
+    cfg = yaml.safe_load((tmp_path / ".ai-ops.yaml").read_text(encoding="utf-8"))
     log = tmp_path.parent / (tmp_path.name + "-checks.log")
     (tmp_path / "check.py").write_text("from pathlib import Path\n"
         "files=[p for p in (Path('aa.txt'),Path('bb.txt')) if p.exists()]\n"
         "assert files and all(p.read_text()=='verified\\n' for p in files)\n"
-        f"with open({str(log)!r},'a') as f: f.write(str(Path.cwd())+'|'+','.join(p.name for p in files)+'\\n')\n")
+        f"with open({str(log)!r},'a') as f: f.write(str(Path.cwd())+'|'+','.join(p.name for p in files)+'\\n')\n", encoding="utf-8")
     cfg["verification"] = {"commands": {"test": "python3 check.py"}}
-    (tmp_path / ".ai-ops.yaml").write_text(yaml.safe_dump(cfg))
+    (tmp_path / ".ai-ops.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
     gitio.git(tmp_path, "add", ".")
     gitio.git(tmp_path, "commit", "-qm", "fixture verification")
     gitio.git(tmp_path, "remote", "add", "origin", "https://github.com/example/child.git")
@@ -693,7 +693,7 @@ def test_ordinary_do_runs_real_isolated_packages_and_exact_fan_in(tmp_path, monk
         "url": "https://github.com/example/child/pull/7"})
     rc = ai_ops_cli.main(["do", "write work", str(tmp_path), "--feature", "work",
                           "--provider", "mock", "--signals", json.dumps(signals)])
-    rec = json.loads((tmp_path / "features/work/parallel-report.json").read_text())
+    rec = json.loads((tmp_path / "features/work/parallel-report.json").read_text(encoding="utf-8"))
     assert rc == 0, rec
     assert maximum == [2] and sorted(seen) == ["aa", "bb"]
     assert {row["pkg"] for row in rec["trace"]} == {"aa", "bb"}
@@ -701,11 +701,11 @@ def test_ordinary_do_runs_real_isolated_packages_and_exact_fan_in(tmp_path, monk
                and row["queue_seconds"] >= 0 and row["execution_seconds"] >= 0 for row in rec["trace"])
     assert rec["aggregate"]["tested_revision"] == rec["integration_sha"] and rec["aggregate"]["tree_clean"]
     integration = Path(rec["integration_source"]["integration_clone"])
-    assert all((integration / f"{p}.txt").read_text() == "verified\n" for p in ("aa", "bb"))
+    assert all((integration / f"{p}.txt").read_text(encoding="utf-8") == "verified\n" for p in ("aa", "bb"))
     assert gitio.git(integration, "rev-parse", "HEAD")[1] != original
-    assert any("aa.txt,bb.txt" in line for line in log.read_text().splitlines())
+    assert any("aa.txt,bb.txt" in line for line in log.read_text(encoding="utf-8").splitlines())
     assert rec["budget"]["model_calls"] == 4
-    receipt = json.loads(Path(rec["package_artifacts"]["receipt"]).read_text())
+    receipt = json.loads(Path(rec["package_artifacts"]["receipt"]).read_text(encoding="utf-8"))
     assert {p["package_id"] for p in receipt["packages"]} == {"aa", "bb"}
     assert all(p["package_sha"] and p["gate_report"]["all_pass"] for p in receipt["packages"])
     assert all(not Path(p["clone"]).exists() for p in rec["package_results"].values())
@@ -734,7 +734,7 @@ def test_saved_automatic_preflight_launches_no_forbidden_effects(tmp_path, monke
     elif reason == "stale":
         gitio.git(tmp_path, "commit", "--allow-empty", "-qm", "new base")
     elif reason == "input":
-        (tmp_path / "features/aa/workitem.yaml").write_text("changed after admission")
+        (tmp_path / "features/aa/workitem.yaml").write_text("changed after admission", encoding="utf-8")
     elif reason == "approval":
         sig["_auto_package_signals"]["aa"]["secret_boundary"] = True
     else:

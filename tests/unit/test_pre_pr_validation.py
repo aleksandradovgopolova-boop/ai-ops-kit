@@ -22,7 +22,7 @@ def repo(tmp_path, monkeypatch):
     git(tmp_path, 'init', '-q', '-b', 'main')
     git(tmp_path, 'config', 'user.email', 'test@example.invalid')
     git(tmp_path, 'config', 'user.name', 'test')
-    (tmp_path / 'README.md').write_text('initial\n')
+    (tmp_path / 'README.md').write_text('initial\n', encoding="utf-8")
     git(tmp_path, 'add', '.')
     git(tmp_path, 'commit', '-qm', 'initial')
     git(tmp_path, 'switch', '-qc', 'feature')
@@ -37,10 +37,10 @@ def repo(tmp_path, monkeypatch):
 
 def changes(root, data=True):
     (root / 'planning').mkdir()
-    (root / 'planning/plan.yaml').write_text('work: []\n')
+    (root / 'planning/plan.yaml').write_text('work: []\n', encoding="utf-8")
     if data:
         (root / '.ai/project').mkdir(parents=True)
-        (root / '.ai/project/quality-baseline.json').write_text('{}\n')
+        (root / '.ai/project/quality-baseline.json').write_text('{}\n', encoding="utf-8")
 
 
 def test_untracked_plan_and_json_rejected_by_validate(repo, monkeypatch, capsys):
@@ -53,7 +53,7 @@ def test_untracked_plan_and_json_rejected_by_validate(repo, monkeypatch, capsys)
 
 def test_document_and_plan_allowed(repo):
     changes(repo, data=False)
-    (repo / 'README.md').write_text('changed\n')
+    (repo / 'README.md').write_text('changed\n', encoding="utf-8")
     assert asset_ops._validate_pre_pr(['--base', 'main']) == 0
 
 
@@ -88,9 +88,9 @@ def test_validation_preserves_head_index_and_files(repo):
 def test_install_exception_and_ignored_files_preserved(repo):
     changes(repo)
     (repo / '.ai/managed').mkdir()
-    (repo / '.ai/managed/VERSION').write_text('4.9.3\n')
-    (repo / '.gitignore').write_text('ignored.py\n')
-    (repo / 'ignored.py').write_text('unused\n')
+    (repo / '.ai/managed/VERSION').write_text('4.9.3\n', encoding="utf-8")
+    (repo / '.gitignore').write_text('ignored.py\n', encoding="utf-8")
+    (repo / 'ignored.py').write_text('unused\n', encoding="utf-8")
     assert 'ignored.py' not in safety.working_changed_files(repo, 'main')
     assert asset_ops._validate_pre_pr(['--base', 'main']) == 0
 
@@ -114,11 +114,11 @@ def test_staged_change_hidden_by_worktree_is_checked(repo):
     git(repo, 'commit', '-qm', 'baseline')
     git(repo, 'branch', '-f', 'main', 'HEAD')
     plan = repo / 'planning/plan.yaml'
-    initial = plan.read_text()
-    plan.write_text('work: [staged]\n')
+    initial = plan.read_text(encoding="utf-8")
+    plan.write_text('work: [staged]\n', encoding="utf-8")
     git(repo, 'add', 'planning/plan.yaml')
-    plan.write_text(initial)
-    (repo / '.ai/project/quality-baseline.json').write_text('{"changed": true}\n')
+    plan.write_text(initial, encoding="utf-8")
+    (repo / '.ai/project/quality-baseline.json').write_text('{"changed": true}\n', encoding="utf-8")
     assert 'planning/plan.yaml' in git(repo, 'diff', '--cached', '--name-only').decode()
     assert asset_ops._validate_pre_pr(['--base', 'main']) == 1
 

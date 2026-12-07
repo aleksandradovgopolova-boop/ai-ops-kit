@@ -51,11 +51,11 @@ def test_unknown_cost_and_confidence_are_not_zero(data):
 
 def test_files_prove_real_decisions_and_cli_status(data, tmp_path):
     assert ev.main(['--dataset', str(DATASET), '--out', str(tmp_path)]) == 1
-    report = json.loads((tmp_path / 'report.json').read_text())
+    report = json.loads((tmp_path / 'report.json').read_text(encoding="utf-8"))
     assert len(report['cases']) == len(data['cases']) * 2
     assert report['cases'][0]['decision'] == '0'
     assert (tmp_path / 'report.md').is_file()
-    requests = json.loads((tmp_path / 'requests.json').read_text())
+    requests = json.loads((tmp_path / 'requests.json').read_text(encoding="utf-8"))
     assert requests['dataset_sha256'] == report['dataset_sha256']
     assert 'expected' not in requests['requests'][0]
 
@@ -100,7 +100,7 @@ def test_group_leakage_rejected(data, tmp_path):
     changed = copy.deepcopy(data)
     changed['cases'][-1]['group'] = changed['cases'][0]['group']
     path = tmp_path / 'dataset.json'
-    path.write_text(json.dumps(changed))
+    path.write_text(json.dumps(changed), encoding="utf-8")
     with pytest.raises(ValueError):
         ev.load_dataset(path)
 

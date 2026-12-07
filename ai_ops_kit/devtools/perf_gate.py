@@ -120,8 +120,8 @@ def exit_code(verdict: dict) -> int:
 def read_window() -> dict | None:
     """Снимок машины для чистоты окна; вне Linux недоступен — и тогда пара не запускается."""
     try:
-        vmstat = dict(line.split()[:2] for line in Path("/proc/vmstat").read_text().splitlines())
-        boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        vmstat = dict(line.split()[:2] for line in Path("/proc/vmstat").read_text(encoding="utf-8").splitlines())
+        boot_id = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="utf-8").strip()
         return {"boot_id": boot_id, "pswpin": int(vmstat["pswpin"]), "pswpout": int(vmstat["pswpout"])}
     except (OSError, KeyError, ValueError):
         return None

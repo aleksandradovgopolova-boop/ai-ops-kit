@@ -109,16 +109,16 @@ def _planned_work(tmp_path):
     wi = workitem.start(features, "external", "fixture external runtime")
     wi["workflow"] = "QUICK"
     path = workitem.wi_path(features, "external")
-    path.write_text(yaml.safe_dump(wi))
+    path.write_text(yaml.safe_dump(wi), encoding="utf-8")
     plan = {"schema_version": 1, "kind": "run-plan", "workitem_id": "external",
             "base_workflow": "QUICK", "gates": [*gate_executor.load_workflows()["QUICK"]["quality_gates"], "ux_review"],
             "required_tracks": [{"track": "VISUAL", "reason": "fixture UI", "gates": ["ux_review"]}]}
-    (path.parent / "run-plan.yaml").write_text(yaml.safe_dump(plan))
+    (path.parent / "run-plan.yaml").write_text(yaml.safe_dump(plan), encoding="utf-8")
     evidence = {"intake_completeness": {"status": "pass", "provided": ["classified_type", "size", "risk"]},
                 "implementation_verification": {"status": "pass", "provided": [
                     "build_passed", "lint_passed", "typecheck_passed", "tests_passed", "tested_revision"]}}
     ep = tmp_path / "evidence.json"
-    ep.write_text(json.dumps(evidence))
+    ep.write_text(json.dumps(evidence), encoding="utf-8")
     return features, path, plan, ep, evidence
 
 
@@ -127,7 +127,7 @@ def test_external_status_keeps_run_plan_track_gates(tmp_path):
     result = workitem.status_cmd(features, "external", evidence_file=ep)
     assert result["status"] == "needs_more_evidence"
     assert "ux_review" in result["unmet_gates"]
-    assert yaml.safe_load(path.read_text())["status"] == "needs_more_evidence"
+    assert yaml.safe_load(path.read_text(encoding="utf-8"))["status"] == "needs_more_evidence"
 
 
 @pytest.mark.parametrize("change", [
@@ -136,7 +136,7 @@ def test_external_status_keeps_run_plan_track_gates(tmp_path):
 def test_unusable_run_plan_refuses_without_changing_workitem(tmp_path, change):
     features, path, plan, ep, _ = _planned_work(tmp_path)
     plan.update(change)
-    (path.parent / "run-plan.yaml").write_text(yaml.safe_dump(plan))
+    (path.parent / "run-plan.yaml").write_text(yaml.safe_dump(plan), encoding="utf-8")
     before = path.read_bytes()
     with pytest.raises(SystemExit, match="RunPlan"):
         workitem.status_cmd(features, "external", evidence_file=ep)
@@ -145,7 +145,7 @@ def test_unusable_run_plan_refuses_without_changing_workitem(tmp_path, change):
 
 def test_corrupt_run_plan_is_not_legacy_absence(tmp_path):
     features, path, _, ep, _ = _planned_work(tmp_path)
-    (path.parent / "run-plan.yaml").write_text("gates: [broken")
+    (path.parent / "run-plan.yaml").write_text("gates: [broken", encoding="utf-8")
     before = path.read_bytes()
     with pytest.raises(SystemExit, match="RunPlan"):
         workitem.status_cmd(features, "external", evidence_file=ep)
@@ -161,7 +161,7 @@ def test_legacy_without_run_plan_preserves_base_status(tmp_path):
 def test_track_cannot_disappear_from_flat_gate_list(tmp_path):
     features, path, plan, ep, _ = _planned_work(tmp_path)
     plan["gates"].remove("ux_review")
-    (path.parent / "run-plan.yaml").write_text(yaml.safe_dump(plan))
+    (path.parent / "run-plan.yaml").write_text(yaml.safe_dump(plan), encoding="utf-8")
     before = path.read_bytes()
     with pytest.raises(SystemExit, match="RunPlan"):
         workitem.status_cmd(features, "external", evidence_file=ep)
@@ -174,16 +174,16 @@ def test_all_planned_evidence_can_complete_external_work(tmp_path):
 
     features, path, _, ep, evidence = _planned_work(tmp_path)
     evidence["ux_review"] = {"status": "pass", "provided": gate_executor.load_gates()["ux_review"]["required_evidence"]}
-    ep.write_text(json.dumps(evidence))
+    ep.write_text(json.dumps(evidence), encoding="utf-8")
     result = workitem.status_cmd(features, "external", evidence_file=ep)
     assert result["status"] == "done", result
-    assert yaml.safe_load(path.read_text())["status"] == "done"
+    assert yaml.safe_load(path.read_text(encoding="utf-8"))["status"] == "done"
 
 
 def test_optional_track_gate_metadata_does_not_break_valid_plan(tmp_path):
     features, path, plan, ep, _ = _planned_work(tmp_path)
     del plan["required_tracks"][0]["gates"]
-    (path.parent / "run-plan.yaml").write_text(yaml.safe_dump(plan))
+    (path.parent / "run-plan.yaml").write_text(yaml.safe_dump(plan), encoding="utf-8")
     assert "ux_review" in workitem.status_cmd(features, "external", evidence_file=ep)["unmet_gates"]
 
 
@@ -203,7 +203,7 @@ def test_real_standalone_cli_retains_missing_planned_evidence(tmp_path):
     report = json.loads(result.stdout)
     assert report["status"] == "needs_more_evidence"
     assert "ux_review" in report["unmet_gates"]
-    assert yaml.safe_load(path.read_text())["status"] == "needs_more_evidence"
+    assert yaml.safe_load(path.read_text(encoding="utf-8"))["status"] == "needs_more_evidence"
 
 
 def test_active_conditional_track_cannot_disappear_from_gate_list(tmp_path):
@@ -211,7 +211,7 @@ def test_active_conditional_track_cannot_disappear_from_gate_list(tmp_path):
     plan["required_tracks"] = []
     plan["conditional_tracks"] = [{"track": "VISUAL", "reason": "active fixture", "gates": ["ux_review"]}]
     plan["gates"].remove("ux_review")
-    (path.parent / "run-plan.yaml").write_text(yaml.safe_dump(plan))
+    (path.parent / "run-plan.yaml").write_text(yaml.safe_dump(plan), encoding="utf-8")
     before = path.read_bytes()
     with pytest.raises(SystemExit, match="RunPlan"):
         workitem.status_cmd(features, "external", evidence_file=ep)
@@ -234,7 +234,7 @@ def test_direct_orchestrator_bad_plan_stops_before_provider_or_state(tmp_path):
     from ai_ops_kit.providers import orchestrator
 
     _features, path, _plan, _ep, _evidence = _planned_work(tmp_path)
-    (path.parent / "run-plan.yaml").write_text("not a plan")
+    (path.parent / "run-plan.yaml").write_text("not a plan", encoding="utf-8")
     calls = []
     with pytest.raises(SystemExit, match="RunPlan"):
         orchestrator.run_workflow("QUICK", "fixture", tmp_path, workitem_id="external",
@@ -248,7 +248,7 @@ def test_unknown_plan_gate_stops_before_direct_provider(tmp_path):
 
     _features, path, plan, _ep, _evidence = _planned_work(tmp_path)
     plan["gates"].append("not-a-real-gate")
-    (path.parent / "run-plan.yaml").write_text(yaml.safe_dump(plan))
+    (path.parent / "run-plan.yaml").write_text(yaml.safe_dump(plan), encoding="utf-8")
     calls = []
     with pytest.raises(SystemExit, match="RunPlan"):
         orchestrator.run_workflow("QUICK", "fixture", tmp_path, workitem_id="external",
@@ -262,7 +262,7 @@ def test_incomplete_base_plan_refused_before_provider(tmp_path):
 
     features, path, plan, ep, _ = _planned_work(tmp_path)
     plan["gates"].remove("implementation_verification")
-    (path.parent / "run-plan.yaml").write_text(yaml.safe_dump(plan))
+    (path.parent / "run-plan.yaml").write_text(yaml.safe_dump(plan), encoding="utf-8")
     before = path.read_bytes()
     with pytest.raises(SystemExit, match="RunPlan"):
         workitem.status_cmd(features, "external", evidence_file=ep)
@@ -317,8 +317,8 @@ def test_actual_run_entries_save_consistent_workitem_and_plan(tmp_path, entry):
                                    require_fix=False, author=False, review=False, open_pr=False,
                                    write_scope=[], max_steps=1, base_binding={})
         assert error is None
-    item = yaml.safe_load((features / fid / "workitem.yaml").read_text())
-    plan = yaml.safe_load((features / fid / "run-plan.yaml").read_text())
+    item = yaml.safe_load((features / fid / "workitem.yaml").read_text(encoding="utf-8"))
+    plan = yaml.safe_load((features / fid / "run-plan.yaml").read_text(encoding="utf-8"))
     assert item["workflow"] == plan["base_workflow"] == "ENGINEERING"
     result = workitem.status_cmd(features, fid)
     assert result["status"] != "done"

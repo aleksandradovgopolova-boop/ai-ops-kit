@@ -19,7 +19,7 @@ SetupRun, SetupStopped = module.SetupRun, module.SetupStopped
 
 
 def events(run):
-    return [json.loads(line) for line in run.journal.read_text().splitlines()]
+    return [json.loads(line) for line in run.journal.read_text(encoding="utf-8").splitlines()]
 
 
 def test_success_records_source_step_output_and_unknown_costs(tmp_path):
@@ -33,7 +33,7 @@ def test_success_records_source_step_output_and_unknown_costs(tmp_path):
     assert recorded[0]['USD'] is None
     assert recorded[-1]['status'] == 'completed'
     assert recorded[2]['elapsed_seconds'] > 0
-    assert (run.directory / recorded[2]['stdout_log']).read_text().strip() == 'result'
+    assert (run.directory / recorded[2]['stdout_log']).read_text(encoding="utf-8").strip() == 'result'
 
 
 def test_timeout_keeps_real_side_effect_and_partial_stdout_stderr(tmp_path):
@@ -45,13 +45,13 @@ def test_timeout_keeps_real_side_effect_and_partial_stdout_stderr(tmp_path):
     with pytest.raises(SetupStopped):
         with SetupRun(tmp_path, timeout=1) as run:
             run.command('hang', [sys.executable, '-u', '-c', script])
-    assert marker.read_text() == 'made'
+    assert marker.read_text(encoding="utf-8") == 'made'
     assert not late.exists()
     recorded = events(run)
     step = next(row for row in recorded if row['event'] == 'step_finished')
     assert step['status'] == 'timeout'
-    assert 'partial stdout' in (run.directory / step['stdout_log']).read_text()
-    assert 'partial stderr' in (run.directory / step['stderr_log']).read_text()
+    assert 'partial stdout' in (run.directory / step['stdout_log']).read_text(encoding="utf-8")
+    assert 'partial stderr' in (run.directory / step['stderr_log']).read_text(encoding="utf-8")
     assert recorded[-1]['status'] == 'timeout'
 
 
@@ -116,9 +116,9 @@ def test_parent_termination_leaves_interrupted_journal_and_output(tmp_path):
             parent.communicate()
     journals = list((tmp_path / '.ai/runtime/setup').glob('*/events.jsonl'))
     assert len(journals) == 1
-    rows = [json.loads(line) for line in journals[0].read_text().splitlines()]
+    rows = [json.loads(line) for line in journals[0].read_text(encoding="utf-8").splitlines()]
     assert rows[-1]['status'] == 'interrupted'
-    assert 'before termination' in (journals[0].parent / 'work.stdout.log').read_text()
+    assert 'before termination' in (journals[0].parent / 'work.stdout.log').read_text(encoding="utf-8")
 
 
 @pytest.mark.skipif(os.name != 'posix', reason='POSIX Git hook and signal cleanup')
@@ -126,16 +126,16 @@ def test_timed_out_git_hook_releases_locks_and_allows_retry(child):
     def git(*args):
         return subprocess.run(['git', '-C', str(child), *args], capture_output=True, text=True)
     target = child / 'KIT.txt'
-    target.write_text('kit change\n')
+    target.write_text('kit change\n', encoding="utf-8")
     assert git('add', 'KIT.txt').returncode == 0
     hook = child / '.git/hooks/pre-commit'
-    hook.write_text('#!/bin/sh\necho hook-started\nsleep 20\n')
+    hook.write_text('#!/bin/sh\necho hook-started\nsleep 20\n', encoding="utf-8")
     hook.chmod(0o755)
     with pytest.raises(SetupStopped):
         with SetupRun(child, timeout=1) as run:
             run.command('git-commit', ['git', 'commit', '-m', 'kit change', '--', 'KIT.txt'])
-    assert 'hook-started' in ((run.directory / 'git-commit.stdout.log').read_text()
-                              + (run.directory / 'git-commit.stderr.log').read_text())
+    assert 'hook-started' in ((run.directory / 'git-commit.stdout.log').read_text(encoding="utf-8")
+                              + (run.directory / 'git-commit.stderr.log').read_text(encoding="utf-8"))
     assert not list((child / '.git').glob('*index*.lock'))
     hook.unlink()
     assert git('add', 'KIT.txt').returncode == 0
@@ -147,7 +147,7 @@ def test_timed_out_git_hook_releases_locks_and_allows_retry(child):
 def test_setup_keeps_init_refusal_code_and_stops_before_doctor(child, tmp_path, monkeypatch):
     marker = child / 'refusal-actually-ran'
     refusing = tmp_path / 'refusing_init.py'
-    refusing.write_text(f"from pathlib import Path\nPath({str(marker)!r}).touch()\nraise SystemExit(2)\n")
+    refusing.write_text(f"from pathlib import Path\nPath({str(marker)!r}).touch()\nraise SystemExit(2)\n", encoding="utf-8")
     loader = importlib.util.spec_from_file_location('refusal_installer', SOURCE.with_name('ai_ops.py'))
     installer = importlib.util.module_from_spec(loader)
     loader.loader.exec_module(installer)
@@ -157,7 +157,7 @@ def test_setup_keeps_init_refusal_code_and_stops_before_doctor(child, tmp_path, 
     assert marker.exists(), 'the refusing initializer must actually run'
     assert code == 2
     journal = next((child / '.ai/runtime/setup').glob('*/events.jsonl'))
-    rows = [json.loads(line) for line in journal.read_text().splitlines()]
+    rows = [json.loads(line) for line in journal.read_text(encoding="utf-8").splitlines()]
     assert rows[-1]['status'] == 'failed'
     assert next(row for row in rows if row.get('step') == 'init' and row['event'] == 'step_finished')['exit_code'] == 2
     assert not any(row.get('step') == 'doctor' for row in rows)
@@ -168,7 +168,7 @@ def test_setup_signal_exit_does_not_attribute_runtime_termination_to_human(child
     marker = child / 'initializer-started'
     slow = tmp_path / 'slow_init.py'
     slow.write_text(f"from pathlib import Path\nimport time\nprint('init partial output',flush=True)\n"
-                    f"Path({str(marker)!r}).touch()\ntime.sleep(20)\n")
+                    f"Path({str(marker)!r}).touch()\ntime.sleep(20)\n", encoding="utf-8")
     launcher = (f"import importlib.util,sys; from pathlib import Path; "
                 f"spec=importlib.util.spec_from_file_location('signal_installer',{str(SOURCE.with_name('ai_ops.py'))!r}); "
                 "installer=importlib.util.module_from_spec(spec); spec.loader.exec_module(installer); "
@@ -191,6 +191,6 @@ def test_setup_signal_exit_does_not_attribute_runtime_termination_to_human(child
     assert 'получен сигнал прерывания' in stdout
     assert 'прервана пользователем' not in stdout
     journal = next((child / '.ai/runtime/setup').glob('*/events.jsonl'))
-    rows = [json.loads(line) for line in journal.read_text().splitlines()]
+    rows = [json.loads(line) for line in journal.read_text(encoding="utf-8").splitlines()]
     assert rows[-1]['status'] == 'interrupted'
-    assert 'init partial output' in (journal.parent / 'init.stdout.log').read_text()
+    assert 'init partial output' in (journal.parent / 'init.stdout.log').read_text(encoding="utf-8")

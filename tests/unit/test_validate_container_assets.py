@@ -109,12 +109,12 @@ def container_root(tmp_path):
     """Минимальный реальный build context; target нельзя импортировать валидатором."""
     target = tmp_path / "ai_ops_kit/engine/ai_ops_run.py"
     target.parent.mkdir(parents=True)
-    target.write_text("raise RuntimeError('validator must not execute target')\n")
+    target.write_text("raise RuntimeError('validator must not execute target')\n", encoding="utf-8")
     containers = tmp_path / "containers"
     containers.mkdir()
-    (containers / "Dockerfile").write_text(GOOD_DOCKERFILE)
-    (containers / "run-sandboxed.sh").write_text(GOOD_WRAPPER)
-    (containers / "deliver-run-branches.sh").write_text("for-each-ref fetch ai-ops/*\n")
+    (containers / "Dockerfile").write_text(GOOD_DOCKERFILE, encoding="utf-8")
+    (containers / "run-sandboxed.sh").write_text(GOOD_WRAPPER, encoding="utf-8")
+    (containers / "deliver-run-branches.sh").write_text("for-each-ref fetch ai-ops/*\n", encoding="utf-8")
     return tmp_path
 
 
@@ -194,7 +194,7 @@ def test_static_success_does_not_claim_image_start(capsys):
 
 
 def test_standalone_validator_returns_failure_for_deleted_target(container_root):
-    (container_root / "VERSION").write_text("0.0.0\n")
+    (container_root / "VERSION").write_text("0.0.0\n", encoding="utf-8")
     validator = container_root / "validate_container_assets.py"
     validator.write_bytes((PKG / "ai_ops_kit/validation/validate_container_assets.py").read_bytes())
     target = container_root / "ai_ops_kit/engine/ai_ops_run.py"
@@ -211,7 +211,7 @@ def test_standalone_validator_returns_failure_for_deleted_target(container_root)
 def test_launch_target_outside_build_context_fails_closed(container_root, tmp_path):
     target = container_root / "ai_ops_kit/engine/ai_ops_run.py"
     outside = tmp_path.parent / (tmp_path.name + "-outside.py")
-    outside.write_text("raise RuntimeError('outside build context')\n")
+    outside.write_text("raise RuntimeError('outside build context')\n", encoding="utf-8")
     target.unlink()
     target.symlink_to(outside)
     assert target.resolve() == outside
@@ -220,7 +220,7 @@ def test_launch_target_outside_build_context_fails_closed(container_root, tmp_pa
 
 def test_shipped_launch_command_reaches_cli_from_work_directory(tmp_path):
     """Host smoke с тем же import root/argv, без модели; не runnable-image proof."""
-    text = (PKG / "containers/Dockerfile").read_text()
+    text = (PKG / "containers/Dockerfile").read_text(encoding="utf-8")
     entry = next(line.removeprefix("ENTRYPOINT ") for line in text.splitlines()
                  if line.startswith("ENTRYPOINT "))
     command = json.loads(entry)
@@ -237,12 +237,12 @@ def test_shipped_launch_command_reaches_cli_from_work_directory(tmp_path):
 def test_child_package_cannot_shadow_shipped_controller(tmp_path):
     package = tmp_path / "ai_ops_kit/engine"
     package.mkdir(parents=True)
-    (package.parent / "__init__.py").write_text("")
-    (package / "__init__.py").write_text("")
+    (package.parent / "__init__.py").write_text("", encoding="utf-8")
+    (package / "__init__.py").write_text("", encoding="utf-8")
     target = package / "ai_ops_run.py"
-    target.write_text("print('CHILD_CONTROLLED_ENTRYPOINT')\n")
+    target.write_text("print('CHILD_CONTROLLED_ENTRYPOINT')\n", encoding="utf-8")
     assert target.is_file()  # подмена действительно присутствует в child cwd
-    text = (PKG / "containers/Dockerfile").read_text()
+    text = (PKG / "containers/Dockerfile").read_text(encoding="utf-8")
     command = json.loads(next(line.removeprefix("ENTRYPOINT ") for line in text.splitlines()
                               if line.startswith("ENTRYPOINT ")))
     env = {"PATH": os.defpath, "HOME": str(tmp_path), "PYTHONPATH": str(PKG),
@@ -261,13 +261,13 @@ def test_child_package_cannot_shadow_shipped_controller(tmp_path):
 ])
 def test_dockerignore_cannot_exclude_launch_target(container_root, rule):
     ignore = container_root / ".dockerignore"
-    ignore.write_text(rule + "\n")
-    assert ignore.read_text() == rule + "\n"
+    ignore.write_text(rule + "\n", encoding="utf-8")
+    assert ignore.read_text(encoding="utf-8") == rule + "\n"
     assert any(".dockerignore" in e for e in check_assets(container_root))
 
 
 def test_negation_does_not_bypass_conservative_launch_context_contract(container_root):
-    (container_root / ".dockerignore").write_text("**/*.py\n!ai_ops_kit/engine/ai_ops_run.py\n")
+    (container_root / ".dockerignore").write_text("**/*.py\n!ai_ops_kit/engine/ai_ops_run.py\n", encoding="utf-8")
     assert any(".dockerignore" in e for e in check_assets(container_root))
 
 
@@ -277,19 +277,19 @@ def test_shipped_dockerignore_keeps_launch_source(container_root):
 
 
 def test_dockerfile_specific_ignore_overrides_root_file(container_root):
-    (container_root / ".dockerignore").write_text("**/node_modules\n")
+    (container_root / ".dockerignore").write_text("**/node_modules\n", encoding="utf-8")
     specific = container_root / "containers/Dockerfile.dockerignore"
-    specific.write_text("ai_ops_kit\n")
+    specific.write_text("ai_ops_kit\n", encoding="utf-8")
     assert any(".dockerignore" in e for e in check_assets(container_root))
-    (container_root / ".dockerignore").write_text("ai_ops_kit\n")
-    specific.write_text("**/node_modules\n")
+    (container_root / ".dockerignore").write_text("ai_ops_kit\n", encoding="utf-8")
+    specific.write_text("**/node_modules\n", encoding="utf-8")
     assert check_assets(container_root) == []
 
 
 @pytest.fixture
 def runtime_root(tmp_path):
-    (tmp_path / "VERSION").write_text("0.0.0\n")
-    (tmp_path / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.12"\n')
+    (tmp_path / "VERSION").write_text("0.0.0\n", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.12"\n', encoding="utf-8")
     return tmp_path
 
 
@@ -306,7 +306,7 @@ def test_runtime_rejects_python_below_declared_floor(runtime_root, version):
 def test_runtime_floor_tracks_real_manifest_change_without_writes(runtime_root):
     manifest = runtime_root / "pyproject.toml"
     assert check_runtime_versions((3, 12, 0), "v22.23.4", runtime_root) == []
-    manifest.write_text('[project]\nrequires-python = ">=3.13"\n')
+    manifest.write_text('[project]\nrequires-python = ">=3.13"\n', encoding="utf-8")
     before = manifest.read_bytes()
     assert b">=3.13" in before
     assert any("Python" in e for e in check_runtime_versions((3, 12, 0), "v22.23.4", runtime_root))
@@ -315,7 +315,7 @@ def test_runtime_floor_tracks_real_manifest_change_without_writes(runtime_root):
 
 @pytest.mark.parametrize("spec", ["", '[project]\nrequires-python = "nonsense"\n', '[project]\n', 'not TOML'])
 def test_missing_or_invalid_floor_cannot_default_to_old_python(runtime_root, spec):
-    (runtime_root / "pyproject.toml").write_text(spec)
+    (runtime_root / "pyproject.toml").write_text(spec, encoding="utf-8")
     assert any("pyproject" in e for e in check_runtime_versions((3, 14, 0), "v22.23.4", runtime_root))
 
 
@@ -362,19 +362,19 @@ def test_standalone_runtime_guard_uses_actual_probe_and_manifest(runtime_root, n
     validator = runtime_root / "validate_container_assets.py"
     validator.write_bytes((PKG / "ai_ops_kit/validation/validate_container_assets.py").read_bytes())
     manifest = runtime_root / "pyproject.toml"
-    manifest.write_text(f'[project]\nrequires-python = "{requires}"\n')
+    manifest.write_text(f'[project]\nrequires-python = "{requires}"\n', encoding="utf-8")
     before = manifest.read_bytes()
     bin_dir = runtime_root / "bin"
     bin_dir.mkdir()
     seen = runtime_root / "node-probed"
     node = bin_dir / "node"
-    node.write_text(f"#!/bin/sh\nprintf '%s\\n' {shlex.quote(node_version)}\nprintf probe > {shlex.quote(str(seen))}\n")
+    node.write_text(f"#!/bin/sh\nprintf '%s\\n' {shlex.quote(node_version)}\nprintf probe > {shlex.quote(str(seen))}\n", encoding="utf-8")
     node.chmod(0o700)
     assert node.is_file() and not seen.exists()
     result = subprocess.run([sys.executable, str(validator), "--runtime-floor"], cwd=runtime_root,
                             env={"PATH": str(bin_dir), "PYTHONDONTWRITEBYTECODE": "1"},
                             text=True, capture_output=True, timeout=10)
-    assert seen.read_text() == "probe"  # версия реально запрошена до утверждения о гейте
+    assert seen.read_text(encoding="utf-8") == "probe"  # версия реально запрошена до утверждения о гейте
     assert manifest.read_bytes() == before
     assert result.returncode == returncode, result.stderr
     assert ("CONTAINER-RUNTIME-VERSIONS-OK" in result.stdout) == (returncode == 0)

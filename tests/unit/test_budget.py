@@ -161,7 +161,7 @@ def test_child_schema_declares_actual_runtime_economy_vocabulary():
     import json
     from pathlib import Path
     from ai_ops_kit.engops import session_launcher
-    schema = json.loads((Path(__file__).resolve().parents[2] / "schemas/child-config.schema.json").read_text())
+    schema = json.loads((Path(__file__).resolve().parents[2] / "schemas/child-config.schema.json").read_text(encoding="utf-8"))
     block = schema["properties"]["session_economy"]
     assert set(session_launcher.AUTONOMY_DEFAULTS) <= set(block["properties"])
     assert block["additionalProperties"] is False
@@ -174,7 +174,7 @@ def test_controller_persists_actual_shared_limits(tmp_path):
     rep = ai_ops_run.run("T", {"task_type": "QUICK"}, tmp_path, feature="budget-plan",
                          engine="controller", execute=False, budget=shared)
     assert rep["status"] == "planned" and shared.model_calls == 0
-    plan = yaml.safe_load((tmp_path / "features/budget-plan/run-plan.yaml").read_text())
+    plan = yaml.safe_load((tmp_path / "features/budget-plan/run-plan.yaml").read_text(encoding="utf-8"))
     assert plan["execution_budget"]["max_model_calls"] == 2
 
 

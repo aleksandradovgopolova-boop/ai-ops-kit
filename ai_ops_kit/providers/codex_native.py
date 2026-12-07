@@ -104,7 +104,7 @@ def start(binary: str, directory: Path, expected_command: str, timeout: float, p
             if (directory / name).is_symlink():
                 raise NativeError("native control file не может быть symlink")
             (directory / name).unlink(missing_ok=True)
-        (directory / "context.json").write_text(json.dumps(context))
+        (directory / "context.json").write_text(json.dumps(context), encoding="utf-8")
         args = {"cwd": str(directory), "ephemeral": True, "approvalPolicy": "on-request",
                 "sandbox": "read-only", "modelProvider": "openai"}
         if model is not None:
@@ -118,7 +118,7 @@ def start(binary: str, directory: Path, expected_command: str, timeout: float, p
             raise NativeLifecycleUnavailable(
                 "Доверие native hooks подтверждено, но SessionStart до turn/start не подтверждён; "
                 "это несовместимость lifecycle handshake, а не запрос повторного доверия. Turn не запущен")
-        ack = json.loads((directory / "ack.json").read_text())
+        ack = json.loads((directory / "ack.json").read_text(encoding="utf-8"))
         if ack != dict(context, session_id=thread):
             raise NativeError("SessionStart не подтвердил текущую native session/policy; turn не запущен")
         selected = result.get("model")

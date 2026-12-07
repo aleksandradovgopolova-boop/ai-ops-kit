@@ -125,21 +125,39 @@ def subprocess_kwargs(environment: Mapping[str, str] | None = None) -> dict[str,
     return {"pass_fds": (fd,)} if fd is not None else {}
 
 
+def _lock_exclusive_nonblocking(fd: int) -> None:
+    """flock LOCK_EX|LOCK_NB, на Windows — msvcrt.locking (fcntl там нет, #1641).
+
+    Семантика та же: чужая живая блокировка -> OSError сразу, без ожидания; своя
+    снимается закрытием fd (и при crash — штатно, обе ОС)."""
+    if os.name == "nt":
+        import msvcrt
+        position = os.lseek(fd, 0, os.SEEK_CUR)
+        os.lseek(fd, 0, os.SEEK_SET)
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        finally:
+            os.lseek(fd, position, os.SEEK_SET)
+        return
+    import fcntl
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
 @contextlib.contextmanager
 def host_slot(owner: str, kind: str, *, path: str | Path = DEFAULT_LOCK) -> Iterator[int]:
     """Nonblocking flock; чужой inode не удаляется. Crash закрывает fd штатно."""
     if not owner or kind not in {"local", "self_hosted_ci"} or not Path(path).is_absolute():
         raise ResourceBlocked("нужны owner, kind и общий absolute lock path")
     try:
-        import fcntl
-        fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    except (ImportError, OSError) as exc:
+        fd = os.open(path, os.O_CREAT | os.O_RDWR
+                     | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
+    except OSError as exc:
         raise ResourceBlocked("общий host-slot недоступен; права не менялись") from exc
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ResourceBlocked("host-slot не regular file")
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _lock_exclusive_nonblocking(fd)
         except OSError as exc:
             raise ResourceBlocked("host-slot занят; действующая чужая блокировка сохранена") from exc
         os.ftruncate(fd, 0)

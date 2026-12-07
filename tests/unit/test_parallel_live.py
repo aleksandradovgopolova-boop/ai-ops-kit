@@ -279,13 +279,13 @@ class TestRunLiveConcurrent:
             assert rec["stage"] == "artifact-preservation" and rec["proceed"] is False
             assert rec["delivery"]["open_pr"] is False
             assert (alias / "_package-baselines" / (hashlib.sha256(b"aa").hexdigest() + ".json")).is_symlink()
-            assert json.loads(outside.read_text())["package_id"] == "aa"
+            assert json.loads(outside.read_text(encoding="utf-8"))["package_id"] == "aa"
             assert usage_ledger.load_product(root) == []
         else:
             proof = rec["package_artifacts"]
             assert proof["status"] == "preserved" and proof["new_product_calls"] == 2
             assert rec["proceed"] is True and rec["delivery"]["open_pr"] is True
-            receipt = json.loads(Path(proof["receipt"]).read_text())
+            receipt = json.loads(Path(proof["receipt"]).read_text(encoding="utf-8"))
             assert {p["package_id"] for p in receipt["packages"]} == {"aa", "bb"}
             assert all(p["package_sha"] == rec["package_results"][p["package_id"]]["sha"] for p in receipt["packages"])
             assert len(usage_ledger.load_product(root)) == 2
@@ -470,9 +470,9 @@ def _integration_binding_repo(root, fault):
     _git(root, "init", "-q", "-b", "main")
     _git(root, "config", "user.name", "AI integration fixture")
     _git(root, "config", "user.email", "ci@example.invalid")
-    (root / "source.py").write_text("value = 1\n")
-    (root / ".gitignore").write_text("check-ran.txt\n")
-    (root / "pyproject.toml").write_text("[project]\nname='fixture'\nversion='0.1'\n")
+    (root / "source.py").write_text("value = 1\n", encoding="utf-8")
+    (root / ".gitignore").write_text("check-ran.txt\n", encoding="utf-8")
+    (root / "pyproject.toml").write_text("[project]\nname='fixture'\nversion='0.1'\n", encoding="utf-8")
     code = "from pathlib import Path;Path('check-ran.txt').write_text('ran');"
     if fault in ("tracked", "commit"):
         code += "Path('source.py').write_text('mutated\\n');"
@@ -481,11 +481,11 @@ def _integration_binding_repo(root, fault):
                  "subprocess.run(['git','commit','-qm','mutated by check'],check=True)")
     command = shlex.join([sys.executable, "-c", code])
     (root / ".ai-ops.yaml").write_text(yaml.safe_dump({"verification": {
-        "commands": {"python": {"test": command}}}}))
+        "commands": {"python": {"test": command}}}}), encoding="utf-8")
     _git(root, "add", "-A"); _git(root, "commit", "-qm", "baseline")
     base = _git(root, "rev-parse", "HEAD").stdout.strip()
     _git(root, "checkout", "-qb", "ai-ops/pkg")
-    (root / "package.py").write_text("package_value = 2\n")
+    (root / "package.py").write_text("package_value = 2\n", encoding="utf-8")
     _git(root, "add", "-A"); _git(root, "commit", "-qm", "package")
     _git(root, "checkout", "-q", "main")
     return base
@@ -521,7 +521,7 @@ def test_parallel_aggregate_binds_real_revision_and_postcheck_tree(tmp_path, mon
         runner = make_integration_runner(root, base)
     sha, aggregate, conflicts, moved = runner({"pkg": {"status": "pass"}})
     assert sha != base and conflicts == 0 and moved is False  # fan-in реально создал commit
-    assert (work_root / "check-ran.txt").read_text() == "ran"  # команда РЕАЛЬНО исполнилась с exit0
+    assert (work_root / "check-ran.txt").read_text(encoding="utf-8") == "ran"  # команда РЕАЛЬНО исполнилась с exit0
     post_sha = _git(work_root, "rev-parse", "HEAD").stdout.strip()
     if fault == "tracked":
         assert _git(work_root, "diff", "--name-only").stdout.strip() == "source.py"

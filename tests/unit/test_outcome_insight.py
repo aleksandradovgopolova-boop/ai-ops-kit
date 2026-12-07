@@ -269,10 +269,10 @@ def test_loop_writes_nothing_to_child(tmp_path):
 def test_missing_guardrail_prevents_success_lesson_without_writing_child(tmp_path):
     policy = tmp_path / ".ai-ops/POLICY.yaml"
     policy.parent.mkdir()
-    policy.write_text("enforcement: block\ndefault: require_approval\n")
+    policy.write_text("enforcement: block\ndefault: require_approval\n", encoding="utf-8")
     plan = tmp_path / "planning/plan.yaml"
     plan.parent.mkdir()
-    plan.write_text("goals: []\n")
+    plan.write_text("goals: []\n", encoding="utf-8")
     before = {str(p.relative_to(tmp_path)): p.read_bytes()
               for p in tmp_path.rglob("*") if p.is_file()}
     result = prl.run_post_release(None, tmp_path, contract=CONTRACT,

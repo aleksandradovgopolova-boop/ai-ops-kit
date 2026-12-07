@@ -54,7 +54,7 @@ def _runtime(monkeypatch, tmp_path, *, keys=('qwen', 'kimi'), trust=True):
         built.append((model, base_url, key_env))
         def invoke(prompt):
             calls.append(model)
-            (tmp_path / 'actual-provider-call').write_text(model)
+            (tmp_path / 'actual-provider-call').write_text(model, encoding="utf-8")
             return json.dumps({'done': True, 'summary': 'controlled offline callback'})
         return invoke
 
@@ -73,7 +73,7 @@ def test_runtime_selects_available_qualified_candidate_and_invokes_its_bound_pro
     ai_ops_run_exec._build_run_proposers(ctx, None, None, None)
     action = ctx.prop('controlled bounded task')
     assert action['done'] is True
-    assert calls == ['writer'] and (tmp_path / 'actual-provider-call').read_text() == 'writer'
+    assert calls == ['writer'] and (tmp_path / 'actual-provider-call').read_text(encoding="utf-8") == 'writer'
     assert built[0][2] == 'QWEN_API_KEY'
     assert ctx.model_resolution['provider_availability']['online_health'] is None
     assert 'fixture-not-a-real-key' not in json.dumps(ctx.model_resolution)

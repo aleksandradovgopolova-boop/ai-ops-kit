@@ -159,8 +159,8 @@ def git_repo(path):
     path.mkdir()
     for args in (["init", "-q"], ["config", "user.email", "t@example.invalid"], ["config", "user.name", "t"]):
         subprocess.run(["git", *args], cwd=path, check=True)
-    (path / "f.txt").write_text("x")
-    (path / ".gitignore").write_text("ran.marker\n")
+    (path / "f.txt").write_text("x", encoding="utf-8")
+    (path / ".gitignore").write_text("ran.marker\n", encoding="utf-8")
     subprocess.run(["git", "add", "."], cwd=path, check=True)
     subprocess.run(["git", "commit", "-qm", "init"], cwd=path, check=True)
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=path, text=True).strip()
@@ -216,7 +216,7 @@ class TestRunPair:
         assert not (pair_setup["candidate"] / "ran.marker").exists()
 
     def test_dirty_checkout_is_refused_before_any_command(self, pair_setup):
-        (pair_setup["candidate"] / "f.txt").write_text("changed")
+        (pair_setup["candidate"] / "f.txt").write_text("changed", encoding="utf-8")
         assert self.run(pair_setup)["status"] == "INVALID"
         assert not (pair_setup["base"] / "ran.marker").exists()
 
@@ -246,7 +246,7 @@ class TestCli:
         paths = {}
         for name, data in {"base": receipt(ms=100), "candidate": receipt(ms=200), "memory": receipt()}.items():
             paths[name] = tmp_path / f"{name}.json"
-            paths[name].write_text(json.dumps(data))
+            paths[name].write_text(json.dumps(data), encoding="utf-8")
         output = tmp_path / "verdict.json"
         code = perf_gate.main(["compare", "--base", str(paths["base"]), "--candidate", str(paths["candidate"]),
                                "--memory-baseline", str(paths["memory"]), "--output", str(output)])
@@ -255,7 +255,7 @@ class TestCli:
 
     def test_internal_failure_is_not_reported_as_regression(self, tmp_path, monkeypatch):
         path = tmp_path / "r.json"
-        path.write_text(json.dumps(receipt()))
+        path.write_text(json.dumps(receipt()), encoding="utf-8")
         monkeypatch.setattr(perf_gate, "compare_paired_time", lambda *a: 1 / 0)
         assert perf_gate.main(["compare", "--base", str(path), "--candidate", str(path),
                                "--memory-baseline", str(path)]) == 2

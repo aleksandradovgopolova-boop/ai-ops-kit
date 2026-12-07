@@ -172,8 +172,8 @@ class TestEconomicInputsFailClosed:
         report = {"outcome": roid_outcome_report(1.0, 2.0, 0, "false", root=tmp_path),
                   "comparison": estimate_vs_actual({"estimate_status": "estimated", "cost_median": 1.0}, float("nan"))}
         target = tmp_path / "economic-report.json"
-        target.write_text(json.dumps(report, allow_nan=False))
-        written = json.loads(target.read_text())
+        target.write_text(json.dumps(report, allow_nan=False), encoding="utf-8")
+        written = json.loads(target.read_text(encoding="utf-8"))
         assert written["outcome"]["ai_cost"] == 1.0
         assert written["outcome"]["cost_per_successful_outcome"] is None
         assert written["comparison"]["status"] == "unavailable"

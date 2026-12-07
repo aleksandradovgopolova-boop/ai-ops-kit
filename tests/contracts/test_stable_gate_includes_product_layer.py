@@ -74,7 +74,7 @@ class TestStableGateRequiresProductLayer:
                     {"id": "goal-a", "status": "active"},
                     {"id": "goal-b", "status": "active"},
                 ]
-            }))
+            }), encoding="utf-8")
             # Temporarily override PKG
             orig_pkg = vrc.PKG
             vrc.PKG = pkg
@@ -107,7 +107,7 @@ class TestStableGateRequiresProductLayer:
                     {"id": "goal-a", "status": "achieved"},
                     {"id": "goal-b", "status": "achieved"},
                 ]
-            }))
+            }), encoding="utf-8")
             orig_pkg = vrc.PKG
             vrc.PKG = pkg
             try:

@@ -12,14 +12,14 @@ from tests.unit._installer_helpers import installed, installed_copy, _run_cli
 
 def test_update_delivers_hooks_to_clean_clone_without_author_home(installed_copy, tmp_path):  # noqa: F811 — pytest fixture import
     root = installed_copy
-    (root / "AGENTS.md").write_text("Собственные правила проекта.\n")
+    (root / "AGENTS.md").write_text("Собственные правила проекта.\n", encoding="utf-8")
     cfg_path = root / ".ai-ops.yaml"
-    cfg = yaml.safe_load(cfg_path.read_text())
+    cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
     cfg.setdefault("standard", {})["team_session"] = "required"
-    cfg_path.write_text(yaml.safe_dump(cfg, allow_unicode=True))
+    cfg_path.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     result = _run_cli(root, "update", "--in-place")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "Собственные правила проекта." in (root / "AGENTS.md").read_text()
+    assert "Собственные правила проекта." in (root / "AGENTS.md").read_text(encoding="utf-8")
     subprocess.run(["git", "-C", str(root), "add", "-A"], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(root), "commit", "-qm", "fixture integration"], check=True, capture_output=True)
     clone = tmp_path / "independent-clone"
@@ -74,10 +74,10 @@ def test_failed_update_restores_team_entry_bytes_and_removes_new_hooks(installed
             path.unlink(missing_ok=True)
     before = {name: (root / name).read_bytes() if (root / name).exists() else None for name in paths}
     cfg_path = root / ".ai-ops.yaml"
-    cfg = yaml.safe_load(cfg_path.read_text())
+    cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
     cfg["parent"]["installed_version"] = "4.11.1"
     cfg.setdefault("standard", {})["team_session"] = "required"
-    cfg_path.write_text(yaml.safe_dump(cfg, allow_unicode=True))
+    cfg_path.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     old_config = cfg_path.read_bytes()
     hook = root / ".ai/managed/templates/runtime/team_hook.py"
     hook.unlink()  # прежняя установка ещё не имела bootstrap
@@ -98,7 +98,7 @@ for relative in ('.claude/settings.json', '.codex/hooks.json'):
 (root / '.ai/runtime/rollback-observed.json').write_text(json.dumps({
     'hooks_present': True, 'bootstrap_sha256': hashlib.sha256(hook.read_bytes()).hexdigest()}))
 raise SystemExit(1)
-""")
+""", encoding="utf-8")
     # Подлинный update; checksums фиксируют старую установку без нового bootstrap.
     script = """
 import importlib.util
@@ -118,10 +118,10 @@ raise SystemExit(mod._update_ops().cmd_update(in_place=True,
     proc = subprocess.run([sys.executable, "-c", script, str(INSTALLER), str(probe), failure], cwd=root,
                           capture_output=True, text=True, timeout=180)
     assert proc.returncode == 1, proc.stdout + proc.stderr
-    report = json.loads((root / ".ai/runtime/last-update-report.json").read_text())
+    report = json.loads((root / ".ai/runtime/last-update-report.json").read_text(encoding="utf-8"))
     assert report["status"] == ("rolled_back" if failure == "smoke" else "failed"), proc.stdout + proc.stderr
     if failure == "smoke":
-        observed = json.loads((root / ".ai/runtime/rollback-observed.json").read_text())
+        observed = json.loads((root / ".ai/runtime/rollback-observed.json").read_text(encoding="utf-8"))
         assert observed["hooks_present"] is True
         assert len(observed["bootstrap_sha256"]) == 64
     assert cfg_path.read_bytes() == old_config

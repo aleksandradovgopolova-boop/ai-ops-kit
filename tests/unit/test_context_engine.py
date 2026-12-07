@@ -468,11 +468,11 @@ def test_forbidden_precedes_real_fulltext_graph_semantic_and_resolution(tmp_path
     import hashlib
     from ai_ops_kit.context import context_cost
     (tmp_path / 'src').mkdir()
-    (tmp_path / 'src/main.py').write_text('import helper\nimport denied\n# discount calculation\n')
-    (tmp_path / 'src/helper.py').write_text('# fulfillment\n')
+    (tmp_path / 'src/main.py').write_text('import helper\nimport denied\n# discount calculation\n', encoding="utf-8")
+    (tmp_path / 'src/helper.py').write_text('# fulfillment\n', encoding="utf-8")
     secret = '# discount FORBIDDEN_REAL_SOURCE\n'
     denied = tmp_path / 'src/denied.py'
-    denied.write_text(secret)
+    denied.write_text(secret, encoding="utf-8")
     (tmp_path / 'src/alias.py').symlink_to('denied.py')
     _setup_child_policies(tmp_path)
     afp, dcp, _ = ce.load_child_policies(tmp_path)
@@ -480,7 +480,7 @@ def test_forbidden_precedes_real_fulltext_graph_semantic_and_resolution(tmp_path
     original = next(i for i in baseline['included'] if i['file'] == 'src/denied.py')
     assert original['content_hash'] == hashlib.sha256(secret.encode()).hexdigest()[:12]
     assert context_cost.forbidden({'forbidden': []}, 'src/denied.py', tmp_path) is False
-    (tmp_path / '.ai-ops.yaml').write_text(yaml.safe_dump({'context': {'forbidden': ['src/denied.py']}}))
+    (tmp_path / '.ai-ops.yaml').write_text(yaml.safe_dump({'context': {'forbidden': ['src/denied.py']}}), encoding="utf-8")
     read = Path.read_text
     calls = []
 
@@ -505,8 +505,8 @@ def test_forbidden_precedes_real_fulltext_graph_semantic_and_resolution(tmp_path
 @pytest.mark.unit
 def test_forbidden_mandatory_is_unread_and_blocks_promotion(tmp_path, monkeypatch):
     from ai_ops_kit.context import context_hybrid
-    (tmp_path / 'denied.md').write_text('FORBIDDEN_MANDATORY')
-    (tmp_path / '.ai-ops.yaml').write_text('context:\n  forbidden: [denied.md]\n')
+    (tmp_path / 'denied.md').write_text('FORBIDDEN_MANDATORY', encoding="utf-8")
+    (tmp_path / '.ai-ops.yaml').write_text('context:\n  forbidden: [denied.md]\n', encoding="utf-8")
     _setup_child_policies(tmp_path)
     afp, dcp, _ = ce.load_child_policies(tmp_path)
     read = Path.read_text
@@ -531,10 +531,10 @@ def test_forbidden_mandatory_is_unread_and_blocks_promotion(tmp_path, monkeypatc
 @pytest.mark.unit
 def test_source_policy_fingerprint_changes_without_view_content_change(tmp_path):
     _setup_child_policies(tmp_path)
-    (tmp_path / 'main.py').write_text('# discount\n')
+    (tmp_path / 'main.py').write_text('# discount\n', encoding="utf-8")
     afp, dcp, _ = ce.load_child_policies(tmp_path)
     first = ce.build_context(tmp_path, 'discount', 'executor', sha='a'*40, afp=afp, dcp=dcp)
-    (tmp_path / '.ai-ops.yaml').write_text('context:\n  forbidden: [unrelated.md]\n')
+    (tmp_path / '.ai-ops.yaml').write_text('context:\n  forbidden: [unrelated.md]\n', encoding="utf-8")
     second = ce.build_context(tmp_path, 'discount', 'executor', sha='a'*40, afp=afp, dcp=dcp)
     assert first['included'] == second['included']
     assert first['cache_key'] != second['cache_key']
@@ -546,7 +546,7 @@ def test_external_symlink_is_unread_even_for_mandatory(tmp_path, monkeypatch):
     root = tmp_path / 'child'
     root.mkdir()
     outside = tmp_path / 'outside.py'
-    outside.write_text('# discount OUTSIDE_SOURCE\n')
+    outside.write_text('# discount OUTSIDE_SOURCE\n', encoding="utf-8")
     (root / 'alias.py').symlink_to(outside)
     _setup_child_policies(root)
     afp, dcp, _ = ce.load_child_policies(root)
@@ -568,10 +568,10 @@ def test_external_symlink_is_unread_even_for_mandatory(tmp_path, monkeypatch):
 @pytest.mark.unit
 def test_malformed_source_policy_stops_before_retrieval(tmp_path, monkeypatch):
     source = tmp_path / 'main.py'
-    source.write_text('# discount source\n')
+    source.write_text('# discount source\n', encoding="utf-8")
     _setup_child_policies(tmp_path)
     afp, dcp, _ = ce.load_child_policies(tmp_path)
-    (tmp_path / '.ai-ops.yaml').write_text('context:\n  forbidden: wrong-shape\n')
+    (tmp_path / '.ai-ops.yaml').write_text('context:\n  forbidden: wrong-shape\n', encoding="utf-8")
     read = Path.read_text
     calls = []
 
@@ -589,13 +589,13 @@ def test_malformed_source_policy_stops_before_retrieval(tmp_path, monkeypatch):
 @pytest.mark.unit
 def test_forbidden_gitignore_stops_retrieval_without_reading_it(tmp_path, monkeypatch):
     control = tmp_path / '.gitignore'
-    control.write_text('private-build/\n')
+    control.write_text('private-build/\n', encoding="utf-8")
     (tmp_path / 'private-build').mkdir()
     hidden = tmp_path / 'private-build/source.py'
-    hidden.write_text('# discount PRIVATE_IGNORED_SOURCE\n')
+    hidden.write_text('# discount PRIVATE_IGNORED_SOURCE\n', encoding="utf-8")
     _setup_child_policies(tmp_path)
     afp, dcp, _ = ce.load_child_policies(tmp_path)
-    (tmp_path / '.ai-ops.yaml').write_text('context:\n  forbidden: [.gitignore]\n')
+    (tmp_path / '.ai-ops.yaml').write_text('context:\n  forbidden: [.gitignore]\n', encoding="utf-8")
     read = Path.read_text
     calls = []
 

@@ -19,10 +19,10 @@ def child(tmp_path):
                     '--allow-empty', '-qm', 'fixture'], check=True)
     risk = tmp_path / '.github/workflows/check.yml'
     risk.parent.mkdir(parents=True)
-    risk.write_text('name: risk\n')
+    risk.write_text('name: risk\n', encoding="utf-8")
     script = tmp_path / 'scripts/check-full.sh'
     script.parent.mkdir()
-    script.write_text('printf "%s\\n" "$@" > selected-profile.txt\nexit "${FIXTURE_EXIT:-0}"\n')
+    script.write_text('printf "%s\\n" "$@" > selected-profile.txt\nexit "${FIXTURE_EXIT:-0}"\n', encoding="utf-8")
     return tmp_path
 
 
@@ -37,7 +37,7 @@ def cli(child, intent, *extra, exit_code=0):
 @pytest.mark.parametrize('intent', ['draft', 'ready_for_review', 'merge_candidate'])
 def test_ordinary_full_fallback_executes_existing_pr_profile(child, intent):
     result = cli(child, intent)
-    actual = (child / 'selected-profile.txt').read_text().splitlines()
+    actual = (child / 'selected-profile.txt').read_text(encoding="utf-8").splitlines()
     assert actual == ['--pr']  # Real script effect precedes the policy assertion.
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)['full_command'] is True
@@ -48,7 +48,7 @@ def test_ordinary_full_fallback_executes_existing_pr_profile(child, intent):
 def test_release_full_fallback_keeps_default_nightly_profile(child):
     result = cli(child, 'release_candidate')
     assert (child / 'selected-profile.txt').is_file()
-    assert (child / 'selected-profile.txt').read_text().strip() == ''
+    assert (child / 'selected-profile.txt').read_text(encoding="utf-8").strip() == ''
     assert result.returncode == 0
     assert json.loads(result.stdout)['full_profile'] == 'full-current-python'
     assert json.loads(result.stdout)['full_argv'] == ['bash', 'scripts/check-full.sh']
@@ -56,7 +56,7 @@ def test_release_full_fallback_keeps_default_nightly_profile(child):
 
 def test_failed_full_fallback_propagates_exit_code(child):
     result = cli(child, 'draft', exit_code=7)
-    assert (child / 'selected-profile.txt').read_text().strip() == '--pr'
+    assert (child / 'selected-profile.txt').read_text(encoding="utf-8").strip() == '--pr'
     assert result.returncode == 7
 
 
@@ -84,7 +84,7 @@ def test_default_fast_check_uses_branch_diff_or_refuses_unknown_base(child, has_
     if has_base:
         assert result.returncode == 0, result.stderr
         assert '.github/workflows/check.yml' in json.loads(result.stdout)['changed_files']
-        assert (child / 'selected-profile.txt').read_text().strip() == '--pr'
+        assert (child / 'selected-profile.txt').read_text(encoding="utf-8").strip() == '--pr'
     else:
         assert result.returncode == 2
         assert 'Cannot determine complete change scope' in result.stderr

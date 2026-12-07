@@ -94,12 +94,12 @@ def _child(seed, tmp_path, existing, *, same_version=False):
     # Существующие документы/продуктовый код, не принадлежащие киту, тоже сравниваются побайтно.
     (root / ".ai/custom/owner.txt").write_bytes(b"owner overlay\r\n")
     config = root / ".ai-ops.yaml"
-    cfg = yaml.safe_load(config.read_text())
+    cfg = yaml.safe_load(config.read_text(encoding="utf-8"))
     if not same_version:
         cfg["parent"]["installed_version"] = "4.11.1"
     cfg.setdefault("standard", {})["team_session"] = "required"
     cfg["runtimes"] = {"configured": ["claude-code", "codex", "qwen-code"]}
-    config.write_text(yaml.safe_dump(cfg, allow_unicode=True))
+    config.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     _git(root, "config", "--local", "owner.setting", "preserved")
     if existing:
         _git(root, "config", "--local", "--add", "merge.ai-ops-plan.driver", "owner driver")
@@ -152,7 +152,7 @@ assert (root / '.ai/runtime/ci-templates.json').is_file()
 assert 'team_hook.py' in (root / '.codex/hooks.json').read_text()
 Path({str(observed)!r}).write_text(json.dumps({{'delivered': True}}))
 raise SystemExit({0 if failure == 'success' else 1})
-''')
+''', encoding="utf-8")
     home = tmp_path / "codex"
     home.mkdir(exist_ok=True)
     (home / "settings.json").write_bytes(b'owner runtime settings\r\n')
@@ -165,7 +165,7 @@ raise SystemExit({0 if failure == 'success' else 1})
         env["GIT_CONFIG_GLOBAL"] = "/dev/null"
     proc = subprocess.run([sys.executable, "-c", _RUN, str(INSTALLER), str(probe), failure, str(observed)],
                           cwd=root, env=env, capture_output=True, text=True, timeout=180)
-    report = json.loads((root / ".ai/runtime/last-update-report.json").read_text())
+    report = json.loads((root / ".ai/runtime/last-update-report.json").read_text(encoding="utf-8"))
     return proc, report, observed, home
 
 
@@ -233,11 +233,11 @@ def test_failed_update_restores_plan_history_written_by_migration(seed, tmp_path
     root = _child(seed, tmp_path, existing=False)
     plan = root / "planning/plan.yaml"
     plan.parent.mkdir(exist_ok=True)
-    plan.write_text("work:\n  - {id: closed-work, status: done, result: completed}\n")
+    plan.write_text("work:\n  - {id: closed-work, status: done, result: completed}\n", encoding="utf-8")
     if existing_history:
         history = root / "history/plan-history.yaml"
         history.parent.mkdir(exist_ok=True)
-        history.write_text("schema_version: 1\nwork: []\n# owner history\n")
+        history.write_text("schema_version: 1\nwork: []\n# owner history\n", encoding="utf-8")
     before = _tree(root)
     proc, report, observed, _ = _execute(root, tmp_path, "smoke", clean_git=True)
     assert observed.is_file(), proc.stdout + proc.stderr
@@ -279,7 +279,7 @@ def test_symlink_footprint_is_blocked_before_delivery(seed, tmp_path, linked):
     env = {**os.environ, "CODEX_HOME": str(home), "GIT_CONFIG_GLOBAL": "/dev/null",
            "PYTHONDONTWRITEBYTECODE": "1"}
     proc = _run_cli(root, "update", "--in-place", env=env)
-    report = json.loads((root / ".ai/runtime/last-update-report.json").read_text())
+    report = json.loads((root / ".ai/runtime/last-update-report.json").read_text(encoding="utf-8"))
     assert proc.returncode == 2 and report["status"] == "blocked", proc.stdout + proc.stderr
     assert "символическая ссылка" in report["report"]
     assert _tree(root) == before

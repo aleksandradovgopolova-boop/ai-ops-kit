@@ -189,7 +189,7 @@ class TestBuildPreview:
     def test_preview_kind(self, child_root):
         """build_preview should return kind=ExecutionPreview."""
         subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        (child_root / "package.json").write_text('{"name": "test"}')
+        (child_root / "package.json").write_text('{"name": "test"}', encoding="utf-8")
 
         preview = ai_ops_cli.build_preview(
             intent="plan",

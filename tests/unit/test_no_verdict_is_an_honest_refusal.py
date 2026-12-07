@@ -31,7 +31,7 @@ def _init_git(root):
     subprocess.run(["git", "init"], cwd=root, capture_output=True)
     subprocess.run(["git", "config", "user.email", "t@t"], cwd=root, capture_output=True)
     subprocess.run(["git", "config", "user.name", "t"], cwd=root, capture_output=True)
-    (root / "dummy.txt").write_text("init")
+    (root / "dummy.txt").write_text("init", encoding="utf-8")
     subprocess.run(["git", "add", "."], cwd=root, capture_output=True)
     subprocess.run(["git", "commit", "-m", "init"], cwd=root, capture_output=True)
 

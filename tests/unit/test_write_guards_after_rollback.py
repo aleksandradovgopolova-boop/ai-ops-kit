@@ -18,9 +18,9 @@ def test_failed_same_version_update_restores_enforced_child_policy(tmp_path):
     initialized = _run_cli(root, "init", ".", env=env)
     assert initialized.returncode == 0, initialized.stdout + initialized.stderr
     config = root / ".ai-ops.yaml"
-    data = yaml.safe_load(config.read_text())
+    data = yaml.safe_load(config.read_text(encoding="utf-8"))
     data["protected_paths"] = ["private-assets/"]
-    config.write_text(yaml.safe_dump(data, allow_unicode=True))
+    config.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
     original_config = config.read_bytes()
     entry = root / "ai-ops"
     entry.write_bytes(b"old owner entrypoint\n")
@@ -51,7 +51,7 @@ else:
 Path({str(observed)!r}).write_text(json.dumps({{'installed_guard_executed': True,
                                               'malformed_policy_refused': invalid_refused}}))
 raise SystemExit(1)
-''')
+''', encoding="utf-8")
     driver = '''
 import importlib.util
 from pathlib import Path
@@ -65,9 +65,9 @@ raise SystemExit(module._update_ops().cmd_update(in_place=True, smoke_checks=[[s
     result = subprocess.run([sys.executable, "-c", driver, str(INSTALLER), str(probe)],
                             cwd=root, env=env, capture_output=True, text=True, timeout=180)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert json.loads(observed.read_text()) == {"installed_guard_executed": True,
+    assert json.loads(observed.read_text(encoding="utf-8")) == {"installed_guard_executed": True,
                                                "malformed_policy_refused": True}
-    report = json.loads((root / ".ai/runtime/last-update-report.json").read_text())
+    report = json.loads((root / ".ai/runtime/last-update-report.json").read_text(encoding="utf-8"))
     assert report["status"] == "rolled_back", report
     assert config.read_bytes() == original_config
     assert entry.read_bytes() == original_entry

@@ -21,10 +21,10 @@ def bootstrap(tmp_path, monkeypatch):
     spec.loader.exec_module(module)
     source = tmp_path / "kit"
     (source / "installer").mkdir(parents=True)
-    (source / "requirements.txt").write_text("pyyaml>=6.0.3\n")
-    (source / "installer/ai_ops.py").write_text("raise SystemExit(0)\n")
+    (source / "requirements.txt").write_text("pyyaml>=6.0.3\n", encoding="utf-8")
+    (source / "installer/ai_ops.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
     (source / "examples/first-session").mkdir(parents=True)
-    (source / "examples/first-session/demo.py").write_text("raise SystemExit(0)\n")
+    (source / "examples/first-session/demo.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
     monkeypatch.setattr(module, "SOURCE", source)
     return module
 
@@ -33,7 +33,7 @@ def bootstrap(tmp_path, monkeypatch):
 def project(tmp_path):
     target = tmp_path / "sample with spaces"
     target.mkdir()
-    (target / "product.txt").write_text("keep this\n")
+    (target / "product.txt").write_text("keep this\n", encoding="utf-8")
     subprocess.run(["git", "init", "-q", str(target)], check=True)
     subprocess.run(["git", "-C", str(target), "add", "product.txt"], check=True)
     subprocess.run(["git", "-C", str(target), "-c", "user.name=Sample", "-c",
@@ -67,7 +67,7 @@ def test_delegates_to_existing_setup_without_shell(bootstrap, project, monkeypat
     assert kwargs["env"]["AI_OPS_PYTHON"] == sys.executable
     assert "shell" not in kwargs
     assert "Activate" in capsys.readouterr().out
-    assert (project / "product.txt").read_text() == "keep this\n"
+    assert (project / "product.txt").read_text(encoding="utf-8") == "keep this\n"
 
 
 def test_dependency_failure_never_runs_setup_or_writes_target(bootstrap, project, monkeypatch):
@@ -97,9 +97,9 @@ def test_foreign_environment_is_preserved(bootstrap, project):
     environment = bootstrap.SOURCE / ".ai/runtime/bootstrap/venv"
     environment.mkdir(parents=True)
     sentinel = environment / "foreign-file"
-    sentinel.write_text("not ours")
+    sentinel.write_text("not ours", encoding="utf-8")
     assert bootstrap.main([str(project)]) == 2
-    assert sentinel.read_text() == "not ours"
+    assert sentinel.read_text(encoding="utf-8") == "not ours"
     assert not (environment / "pyvenv.cfg").exists()
     assert not (project / ".ai").exists()
 
@@ -126,15 +126,15 @@ def test_repeat_reuses_environment_without_reinstall(bootstrap, project, monkeyp
     before = config.stat().st_mtime_ns
     assert bootstrap.main([str(project), "--language", "en"]) == 0
     assert config.stat().st_mtime_ns == before
-    assert (project / "product.txt").read_text() == "keep this\n"
+    assert (project / "product.txt").read_text(encoding="utf-8") == "keep this\n"
 
 
 def test_setup_failure_keeps_existing_code_and_is_not_success(bootstrap, project, monkeypatch, capsys):
     monkeypatch.setattr(bootstrap, "prepare_environment", lambda *a, **k: Path(sys.executable))
-    (bootstrap.SOURCE / "installer/ai_ops.py").write_text("raise SystemExit(1)\n")
+    (bootstrap.SOURCE / "installer/ai_ops.py").write_text("raise SystemExit(1)\n", encoding="utf-8")
     assert bootstrap.main([str(project), "--language", "en"]) == 1
     assert "Activate" not in capsys.readouterr().out
-    assert (project / "product.txt").read_text() == "keep this\n"
+    assert (project / "product.txt").read_text(encoding="utf-8") == "keep this\n"
 
 
 def test_concurrent_preparation_refuses_before_target_writes(bootstrap, project):
@@ -146,7 +146,7 @@ def test_concurrent_preparation_refuses_before_target_writes(bootstrap, project)
 
 def test_dependency_requirement_is_read_from_existing_file(bootstrap):
     assert bootstrap.requirement(bootstrap.SOURCE) == "6.0.3"
-    (bootstrap.SOURCE / "requirements.txt").write_text("pyyaml>=6.0.3\nother-package>=1\n")
+    (bootstrap.SOURCE / "requirements.txt").write_text("pyyaml>=6.0.3\nother-package>=1\n", encoding="utf-8")
     with pytest.raises(RuntimeError, match="Unsupported requirements"):
         bootstrap.requirement(bootstrap.SOURCE)
 
@@ -188,14 +188,14 @@ def test_bare_repository_is_refused_before_preparation(bootstrap, project, tmp_p
 def test_delegated_python_ignores_foreign_python_environment(bootstrap, tmp_path, monkeypatch, key):
     shadow = tmp_path / "foreign-python"
     shadow.mkdir()
-    (shadow / "yaml.py").write_text('raise RuntimeError("foreign yaml imported")\n')
+    (shadow / "yaml.py").write_text('raise RuntimeError("foreign yaml imported")\n', encoding="utf-8")
     monkeypatch.setenv(key, str(shadow))
     monkeypatch.setattr(bootstrap, "prepare_environment", lambda *a, **k: Path(sys.executable))
     entry = bootstrap.SOURCE / "examples/first-session/demo.py"
     entry.write_text("import yaml\nfrom pathlib import Path\n"
-                     "Path(__file__).with_suffix('.proof').write_text(yaml.__version__)\n")
+                     "Path(__file__).with_suffix('.proof').write_text(yaml.__version__)\n", encoding="utf-8")
     proof = entry.with_suffix(".proof")
     assert not proof.exists()
     assert bootstrap.main(["--demo", "--language", "en"]) == 0
-    assert proof.read_text() == __import__("yaml").__version__
+    assert proof.read_text(encoding="utf-8") == __import__("yaml").__version__
     assert bootstrap.os.environ[key] == str(shadow), "parent environment must remain unchanged"

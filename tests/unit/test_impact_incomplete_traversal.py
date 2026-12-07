@@ -17,7 +17,7 @@ PROFILE = {'stacks': [{'language': 'python', 'commands': {'test': 'python -m pyt
 def write(root, name, text=''):
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     return path
 
 
@@ -31,7 +31,7 @@ def test_directory_alias_really_imports_changed_code_and_requires_full(tmp_path)
                               cwd=tmp_path, capture_output=True, text=True,
                               env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'PYTEST_ADDOPTS': ''})
     assert run().returncode == 0
-    source.write_text('VALUE = 22\n')
+    source.write_text('VALUE = 22\n', encoding="utf-8")
     failed = run()
     assert failed.returncode == 1 and '22 == 1' in failed.stdout
     result = tiers.select_tests(['real/__init__.py'], tmp_path, profile=PROFILE)

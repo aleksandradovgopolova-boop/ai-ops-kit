@@ -73,7 +73,7 @@ def _plant_inventory(tmp_path, monkeypatch):
 
 def test_collect_names_real_dormant_source_and_preserves_quarantine(tmp_path, monkeypatch):
     module, source = _plant_inventory(tmp_path, monkeypatch)
-    assert source.is_file() and f"import {module}" in source.read_text()
+    assert source.is_file() and f"import {module}" in source.read_text(encoding="utf-8")
     report = garden.collect()
     assert report["dormant_modules"] == [{
         "module": module, "path": "ai_ops_kit/engine/garden_orphan.py",
@@ -90,7 +90,7 @@ def test_real_working_import_removes_candidate_without_changing_sources(tmp_path
     assert garden.collect()["dormant_modules"]
     importer = tmp_path / "worker.py"
     importer.write_text(f"import {module}\n", encoding="utf-8")
-    assert importer.read_text() == f"import {module}\n"
+    assert importer.read_text(encoding="utf-8") == f"import {module}\n"
     before = {str(p.relative_to(tmp_path)): p.read_bytes()
               for p in tmp_path.rglob("*") if p.is_file()}
     report = garden.collect()

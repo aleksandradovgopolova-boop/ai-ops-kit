@@ -158,7 +158,7 @@ class TestRunWorkflowQuick:
         )
         gate_report = Path(run_dir) / "GateReport.json"
         assert gate_report.is_file()
-        report = json.loads(gate_report.read_text())
+        report = json.loads(gate_report.read_text(encoding="utf-8"))
         assert "blocked" in report
 
 
@@ -202,7 +202,7 @@ class TestClaudeWriterRefusalLifecycle:
         assert state["current_phase"] is None
         assert state["completed_checks"] == []
         assert state["artifacts"] == []
-        rec = json.loads((run_dir / "stage-intake.refusal.json").read_text())
+        rec = json.loads((run_dir / "stage-intake.refusal.json").read_text(encoding="utf-8"))
         assert rec["reason"] == "readonly_runtime_unqualified"
         assert "до запуска" in rec["detail"]
         assert state["provider_refusal"] == {"stage": "intake", **rec}
@@ -210,8 +210,8 @@ class TestClaudeWriterRefusalLifecycle:
         assert not list(run_dir.glob("stage-*.md"))
         assert not (run_dir / "TaskHandoff.json").exists()
         if evidence:
-            assert json.loads((run_dir / "GateReport.json").read_text())["blocked"] is False
-        audit = json.loads((child_root / ".ai/runtime/interaction-log.jsonl").read_text())
+            assert json.loads((run_dir / "GateReport.json").read_text(encoding="utf-8"))["blocked"] is False
+        audit = json.loads((child_root / ".ai/runtime/interaction-log.jsonl").read_text(encoding="utf-8"))
         assert audit["status"] == "blocked" and audit["stages"] == 0
         assert "readonly_runtime_unqualified" in capsys.readouterr().out
         assert len(callbacks) == 1
@@ -284,14 +284,14 @@ class TestClaudeWriterRefusalLifecycle:
             runtime="generic-orchestrator", provider_name="claude-cli", execute=True)
         assert report["status"] == "blocked"
         assert report["run_state_materialized"] is True
-        saved = yaml.safe_load(Path(report["run_state"]).read_text())
+        saved = yaml.safe_load(Path(report["run_state"]).read_text(encoding="utf-8"))
         assert saved["status"] == "blocked"
         assert saved["next_action"] == "intake"
         assert saved["provider_refusal"]["reason"] == "readonly_runtime_unqualified"
         assert saved["completed_checks"] == []
         assert report["provider_refusal"] == saved["provider_refusal"]
         assert report["next_action"] == saved["next_action"]
-        assert json.loads((child_root / "features/guarded-controller/run-report.json").read_text()) == report
+        assert json.loads((child_root / "features/guarded-controller/run-report.json").read_text(encoding="utf-8")) == report
         capsys.readouterr()
         ai_ops_run.print_human(report)
         printed = capsys.readouterr().out
@@ -349,7 +349,7 @@ class TestAuditLog:
         )
         log_path = child_root / ".ai" / "runtime" / "interaction-log.jsonl"
         assert log_path.is_file()
-        lines = [l for l in log_path.read_text().strip().split("\n") if l.strip()]
+        lines = [l for l in log_path.read_text(encoding="utf-8").strip().split("\n") if l.strip()]
         assert len(lines) == 2
         record = json.loads(lines[0])
         assert "ts" in record
@@ -375,7 +375,7 @@ class TestHandoffIsolation:
             verbose=False,
             fresh=True,
         )
-        handoff = json.loads((Path(run_dir) / "TaskHandoff.json").read_text())
+        handoff = json.loads((Path(run_dir) / "TaskHandoff.json").read_text(encoding="utf-8"))
         published = handoff["published_artifacts"]
         assert published
         assert all(a.startswith(".ai/runtime/") and "stage-" in a for a in published)

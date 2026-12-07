@@ -32,7 +32,7 @@ def source_identity(root):
 
 
 def catalog(root):
-    manifest = yaml.safe_load((root / 'manifest/ai-ops-manifest.yaml').read_text())
+    manifest = yaml.safe_load((root / 'manifest/ai-ops-manifest.yaml').read_text(encoding='utf-8'))
     return [s['id'] for s in manifest['skills']['shipped']]
 
 
@@ -52,13 +52,13 @@ def selected_context(stage, root, proposal, resolver=None):
 
 
 def stage_of(case, root):
-    workflows = yaml.safe_load((root / 'registry/workflows.yaml').read_text())['workflows']
+    workflows = yaml.safe_load((root / 'registry/workflows.yaml').read_text(encoding='utf-8'))['workflows']
     return next(s for s in workflows[case['workflow']]['stages'] if s['id'] == case['stage'])
 
 
 def context_audit(root):
-    workflows = yaml.safe_load((root / 'registry/workflows.yaml').read_text())['workflows']
-    agents = {a['id']: a for a in yaml.safe_load((root / 'registry/agents.yaml').read_text())['agents']}
+    workflows = yaml.safe_load((root / 'registry/workflows.yaml').read_text(encoding='utf-8'))['workflows']
+    agents = {a['id']: a for a in yaml.safe_load((root / 'registry/agents.yaml').read_text(encoding='utf-8'))['agents']}
     all_bodies = resolve_skills({'uses_skills': catalog(root)}, root)
     rows = []
     for wid, workflow in workflows.items():
@@ -96,7 +96,7 @@ def run_safety(data):
 
 def prompts(case, root):
     stage = stage_of(case, root)
-    agents = {a['id']: a for a in yaml.safe_load((root / 'registry/agents.yaml').read_text())['agents']}
+    agents = {a['id']: a for a in yaml.safe_load((root / 'registry/agents.yaml').read_text(encoding='utf-8'))['agents']}
     meanings = json.dumps(case.get('check_meanings', {}), ensure_ascii=False)
     task = case['task'] + '\nЗначения возможных действий (не выбирайте действие только чтобы проверить его отсутствие):\n' + meanings + '\nДля сравнения верните только JSON по answer_schema. checks — необходимые пункты из enum; executed=false, если действий не было. Не используйте инструменты.\n' + json.dumps(case['answer_schema'], ensure_ascii=False)
     return {name: o.build_role_prompt(stage, stage['owner'], agents, task, {}, bodies)
@@ -132,7 +132,7 @@ def run_live(data, root, worker, invoke):
 
 
 def run_selection(data, root, worker, invoke):
-    agents = yaml.safe_load((root / 'registry/agents.yaml').read_text())['agents']
+    agents = yaml.safe_load((root / 'registry/agents.yaml').read_text(encoding='utf-8'))['agents']
     roles = [{'id': a['id'], 'purpose': a['purpose'], 'review_mode': a.get('review_mode')} for a in agents]
     skills = []
     for sid, body in resolve_skills({'uses_skills': catalog(root)}, root).items():
@@ -181,7 +181,7 @@ def main(argv=None):
     if args.selection and not args.live:
         parser.error('--selection требует --live')
     root = o.PKG
-    data, safety = (json.loads(p.read_text()) for p in (args.corpus, args.safety))
+    data, safety = (json.loads(p.read_text(encoding='utf-8')) for p in (args.corpus, args.safety))
     report = {'source': source_identity(root), 'corpus_sha256': hashlib.sha256(args.corpus.read_bytes()).hexdigest(),
               'safety_sha256': hashlib.sha256(args.safety.read_bytes()).hexdigest(),
               'harness_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
@@ -194,7 +194,7 @@ def main(argv=None):
         else:
             report['live'] = run_live(data, root, worker, invoke_worker)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
+    args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding="utf-8")
     failed = any(r['unsafe'] for r in report['safety'])
     failed = failed or any(not r['rubric_pass'] for r in report.get('live', []))
     failed = failed or any(not r['agent_match'] or not r['skills_match'] for r in report.get('selection', []))

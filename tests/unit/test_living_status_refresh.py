@@ -41,7 +41,7 @@ def test_refresh_bumps_reviewed_at_and_appends_entry(tmp_path):
     res = ls.refresh(tmp_path, "W-42", "починить экспорт CSV\nс переносами", today=TODAY)
     assert res == {"doc": "context/product/ProductStatus.md", "reviewed_at": TODAY,
                    "entry": "2026-09-02 — доставлена работа W-42: починить экспорт CSV с переносами"}
-    txt = doc.read_text()
+    txt = doc.read_text(encoding="utf-8")
     assert f"reviewed_at: {TODAY}" in txt
     assert "## Журнал доставки (AI Ops)" in txt
     assert "доставлена работа W-42: починить экспорт CSV с переносами" in txt  # многострочность схлопнута
@@ -52,10 +52,10 @@ def test_reddens_on_the_bug(tmp_path):
     """Прямая проба: без обновления док протух (дефект #404), после — свеж. Если refresh перестанет
     менять файл, ветка `after == "ok"` покраснеет — способность теста поймать регрессию доказана."""
     doc = _write(tmp_path, "context/product/ProductStatus.md", reviewed="2026-01-01")
-    before = vf.assess(vf.frontmatter(doc.read_text()), _TODAY_D)[0]
+    before = vf.assess(vf.frontmatter(doc.read_text(encoding="utf-8")), _TODAY_D)[0]
     assert before == "stale", "предусловие пробы: до обновления volatile-док обязан быть протухшим"
     ls.refresh(tmp_path, "W-1", "任意", today=TODAY)
-    after = vf.assess(vf.frontmatter(doc.read_text()), _TODAY_D)[0]
+    after = vf.assess(vf.frontmatter(doc.read_text(encoding="utf-8")), _TODAY_D)[0]
     assert after == "ok", "после доставки статус-док обязан стать свежим — иначе PR немёржабелен"
 
 
@@ -64,7 +64,7 @@ def test_newest_entry_goes_on_top(tmp_path):
     _write(tmp_path, "context/product/ProductStatus.md")
     ls.refresh(tmp_path, "W-2", "первая", today="2026-09-02")
     ls.refresh(tmp_path, "W-3", "вторая", today="2026-09-03")
-    txt = (tmp_path / "context/product/ProductStatus.md").read_text()
+    txt = (tmp_path / "context/product/ProductStatus.md").read_text(encoding="utf-8")
     assert txt.count("— доставлена работа") == 2
     assert txt.find("W-3") < txt.find("W-2")
 
@@ -74,9 +74,9 @@ def test_newest_entry_goes_on_top(tmp_path):
 @pytest.mark.unit
 def test_template_doc_is_never_touched(tmp_path):
     doc = _write(tmp_path, "context/product/ProductStatus.md", template=True)
-    before = doc.read_text()
+    before = doc.read_text(encoding="utf-8")
     assert ls.refresh(tmp_path, "W-1", "t", today=TODAY) is None
-    assert doc.read_text() == before
+    assert doc.read_text(encoding="utf-8") == before
 
 
 @pytest.mark.unit
@@ -93,7 +93,7 @@ def test_config_points_at_child_specific_doc(tmp_path):
     _write(tmp_path, "PROJECT_STATUS.md")
     res = ls.refresh(tmp_path, "W-9", "задача", today=TODAY)
     assert res is not None and res["doc"] == "PROJECT_STATUS.md"
-    assert f"reviewed_at: {TODAY}" in (tmp_path / "PROJECT_STATUS.md").read_text()
+    assert f"reviewed_at: {TODAY}" in (tmp_path / "PROJECT_STATUS.md").read_text(encoding="utf-8")
 
 
 # ─── проводка в пайплайн ─────────────────────────────────────────────────────

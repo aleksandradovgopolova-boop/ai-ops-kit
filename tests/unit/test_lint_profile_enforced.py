@@ -95,25 +95,25 @@ def _child(tmp_path: Path, frozen: dict | None = None, eslint: bool = True) -> P
     root = tmp_path / "child"
     (root / "src").mkdir(parents=True)
     (root / "package.json").write_text(json.dumps({"scripts": {"lint": "eslint ."},
-                                                   "devDependencies": {"eslint": "10"}}))
-    (root / "src" / "old.ts").write_text("const ИМЯ = 1;\n")         # существующее, заморожено
-    (root / "src" / "clean.ts").write_text("export const ok = 1;\n")
+                                                   "devDependencies": {"eslint": "10"}}), encoding="utf-8")
+    (root / "src" / "old.ts").write_text("const ИМЯ = 1;\n", encoding="utf-8")         # существующее, заморожено
+    (root / "src" / "clean.ts").write_text("export const ok = 1;\n", encoding="utf-8")
     (root / ".ai").mkdir(exist_ok=True)
     (root / ".ai" / "repository-profile.yaml").write_text(json.dumps(
-        {"stacks": [{"language": "node", "commands": {"lint": "npm run lint"}}]}))
+        {"stacks": [{"language": "node", "commands": {"lint": "npm run lint"}}]}), encoding="utf-8")
     if eslint:
         ver = root / "node_modules" / "eslint" / "package.json"
         ver.parent.mkdir(parents=True)
-        ver.write_text(json.dumps({"version": "10.0.0"}))
+        ver.write_text(json.dumps({"version": "10.0.0"}), encoding="utf-8")
         bin_ = root / "node_modules" / ".bin" / "eslint"
         bin_.parent.mkdir(parents=True)
-        bin_.write_text(_FAKE_ESLINT.format(py=sys.executable, log=str(tmp_path / "eslint.log")))
+        bin_.write_text(_FAKE_ESLINT.format(py=sys.executable, log=str(tmp_path / "eslint.log")), encoding="utf-8")
         bin_.chmod(0o755)
     lint_profile.apply(root, lint_profile.render(root, {}))
     supp = root / lint_profile_js.SUPPRESSIONS
     supp.parent.mkdir(parents=True, exist_ok=True)
     supp.write_text(json.dumps(frozen if frozen is not None
-                               else {"src/old.ts": {"ai-ops/id-match": {"count": 1}}}))
+                               else {"src/old.ts": {"ai-ops/id-match": {"count": 1}}}), encoding="utf-8")
     return root
 
 
@@ -130,7 +130,7 @@ def _profile_calls(tmp_path: Path) -> list:
 # ── какой профиль включён: по файлам на диске ────────────────────────────────────────────────────
 
 def test_no_profile_on_disk_means_nothing_to_enforce(tmp_path):
-    (tmp_path / "package.json").write_text("{}")
+    (tmp_path / "package.json").write_text("{}", encoding="utf-8")
     assert lint_profile.applied_tools(tmp_path) == []
 
 
@@ -143,9 +143,9 @@ def test_written_eslint_profile_is_enforced_with_its_suppressions(tmp_path):
 
 def test_ruff_profile_rules_follow_the_identifiers_policy(tmp_path):
     (tmp_path / lint_profile.RUFF_OUT).parent.mkdir(parents=True)
-    (tmp_path / lint_profile.RUFF_OUT).write_text("[lint]\n")
+    (tmp_path / lint_profile.RUFF_OUT).write_text("[lint]\n", encoding="utf-8")
     assert lint_profile.applied_tools(tmp_path)[0]["rules"] == ["PLC2401", "PLC2403", "N"]
-    (tmp_path / ".ai-ops.yaml").write_text("standard:\n  identifiers: any\n")
+    (tmp_path / ".ai-ops.yaml").write_text("standard:\n  identifiers: any\n", encoding="utf-8")
     assert lint_profile.applied_tools(tmp_path)[0]["rules"] == ["N"]
 
 
@@ -197,7 +197,7 @@ def test_run_tool_reads_the_result_file_written_by_the_tool(tmp_path):
         seen.append(argv)
         out = argv[argv.index("-o") + 1]
         Path(out).write_text(json.dumps([{"filePath": str(root / "src/a.ts"), "messages": [
-            {"ruleId": "ai-ops/id-match", "line": 3}, {"ruleId": "no-var", "line": 4}]}]))
+            {"ruleId": "ai-ops/id-match", "line": 3}, {"ruleId": "no-var", "line": 4}]}]), encoding="utf-8")
         return 1, ""
     found, supp, why = lint_baseline.run_tool(root, ESLINT, run, [], ["src/a.ts"])
     assert why is None and found == [("src/a.ts", "ai-ops/id-match", 3)], (found, why)
@@ -248,7 +248,7 @@ def test_check_of_one_file_never_rewrites_the_line(tmp_path):
 def test_hook_blocks_a_new_non_latin_name_and_names_it(lh, tmp_path):
     root = _child(tmp_path)
     f = root / "src" / "new.ts"
-    f.write_text("export const x = 1;\nconst ИМЯ = 2;\n")
+    f.write_text("export const x = 1;\nconst ИМЯ = 2;\n", encoding="utf-8")
     code, err, _ = lh.run_hook(_event(f), root)
     assert code == 2, err
     assert "src/new.ts:2 — имя не латиницей (было 0, стало 1)" in err and "Профиль стиля" in err
@@ -263,8 +263,8 @@ def test_patch_profile_checks_each_file_ceiling_once_without_rewriting_it(lh, tm
     root = _child(tmp_path)
     baseline = root / lint_profile_js.SUPPRESSIONS
     before = baseline.read_bytes()
-    (root / "src/old.ts").write_text("const old = 1;\n")
-    (root / "src/clean.ts").write_text("const ИМЯ = 1;\n")
+    (root / "src/old.ts").write_text("const old = 1;\n", encoding="utf-8")
+    (root / "src/clean.ts").write_text("const ИМЯ = 1;\n", encoding="utf-8")
     patch = "*** Begin Patch\n*** Update File: src/old.ts\n@@\n+const old = 1;\n*** Update File: src/clean.ts\n@@\n+const ИМЯ = 1;\n*** End Patch"
     event = {"tool_name": "apply_patch", "cwd": str(root), "tool_input": {"command": patch}}
     code, err, _ = lh.run_hook(event, root)
@@ -293,8 +293,8 @@ def test_profile_setup_consumes_shared_deadline(lh, tmp_path, monkeypatch):
 
 def test_profile_deadline_is_shared_between_tools(lh, tmp_path, monkeypatch):
     root = _child(tmp_path)
-    (root / lint_profile.RUFF_OUT).write_text("[lint]\n")
-    (root / lint_profile.IMPORTLINTER_OUT).write_text("[importlinter]\n")
+    (root / lint_profile.RUFF_OUT).write_text("[lint]\n", encoding="utf-8")
+    (root / lint_profile.IMPORTLINTER_OUT).write_text("[importlinter]\n", encoding="utf-8")
     lint_baseline.save(root, {"ruff": {}, "import-linter": {}})
     clock, calls = [0.0], []
     from ai_ops_kit.cli import lint_profile_cli
@@ -314,14 +314,14 @@ def test_profile_deadline_is_shared_between_tools(lh, tmp_path, monkeypatch):
 def test_hook_blocks_growth_inside_an_existing_file(lh, tmp_path):
     root = _child(tmp_path)
     f = root / "src" / "old.ts"
-    f.write_text(f.read_text() + "const ИМЯ2 = 3;\n")
+    f.write_text(f.read_text(encoding="utf-8") + "const ИМЯ2 = 3;\n", encoding="utf-8")
     code, err, _ = lh.run_hook(_event(f), root)
     assert code == 2 and "(было 1, стало 2)" in err, err
 
 
 def test_hook_runs_the_profile_only_on_the_edited_file(lh, tmp_path):
     root = _child(tmp_path)
-    (root / "src" / "other.ts").write_text("const ИМЯ = 1;\n")    # чужой рост — не этой правки
+    (root / "src" / "other.ts").write_text("const ИМЯ = 1;\n", encoding="utf-8")    # чужой рост — не этой правки
     assert lh.run_hook(_event(root / "src" / "clean.ts"), root) == (0, "", "")
     (call,) = _profile_calls(tmp_path)
     assert call.endswith(" src/clean.ts") and " . " not in f" {call} ", call
@@ -330,7 +330,7 @@ def test_hook_runs_the_profile_only_on_the_edited_file(lh, tmp_path):
 def test_hook_says_when_the_profile_could_not_be_checked(lh, tmp_path):
     root = _child(tmp_path, eslint=False)
     f = root / "src" / "new.ts"
-    f.write_text("const ИМЯ = 2;\n")
+    f.write_text("const ИМЯ = 2;\n", encoding="utf-8")
     code, err, out = lh.run_hook(_event(f), root)
     ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
     assert code == 0 and err == ""
@@ -340,7 +340,7 @@ def test_hook_says_when_the_profile_could_not_be_checked(lh, tmp_path):
 def test_hook_out_of_time_for_the_profile_says_so(lh, tmp_path, monkeypatch):
     root = _child(tmp_path)
     f = root / "src" / "new.ts"
-    f.write_text("const ИМЯ = 2;\n")
+    f.write_text("const ИМЯ = 2;\n", encoding="utf-8")
     monkeypatch.setattr(lh, "TIMEOUT_S", 2)
     monkeypatch.setattr(lh, "_project_lint", lambda *a: ("ok", ""))
     code, _, out = lh.run_hook(_event(f), root)
@@ -351,7 +351,7 @@ def test_hook_out_of_time_for_the_profile_says_so(lh, tmp_path, monkeypatch):
 def test_hook_reports_project_linter_and_profile_together(lh, tmp_path, monkeypatch):
     root = _child(tmp_path)
     f = root / "src" / "new.ts"
-    f.write_text("const ИМЯ = 2;\n")
+    f.write_text("const ИМЯ = 2;\n", encoding="utf-8")
     monkeypatch.setattr(lh, "_project_lint", lambda *a: ("violation", "Линтер проекта: E1"))
     code, err, _ = lh.run_hook(_event(f), root)
     assert code == 2 and "Линтер проекта: E1" in err and "имя не латиницей" in err
@@ -363,7 +363,7 @@ def test_ci_is_red_on_growth_and_green_after_the_fix(lh, tmp_path, monkeypatch):
     root = _child(tmp_path)
     monkeypatch.setattr(lh, "_run", lambda argv, cwd: (0, ""))      # линтер проекта — чисто
     new = root / "src" / "new.ts"
-    new.write_text("const ИМЯ = 2;\n")
+    new.write_text("const ИМЯ = 2;\n", encoding="utf-8")
     code, lines = lh.run_ci(root)
     text = "\n".join(lines)
     assert code == 1 and "::error::профиль стиля AI Ops" in text and "src/new.ts" in text, text
@@ -376,7 +376,7 @@ def test_ci_without_a_profile_adds_only_a_plain_line(lh, tmp_path, monkeypatch):
     root = tmp_path / "plain"
     (root / ".ai").mkdir(parents=True)
     (root / ".ai" / "repository-profile.yaml").write_text(json.dumps(
-        {"stacks": [{"language": "node", "commands": {"lint": "npm run lint"}}]}))
+        {"stacks": [{"language": "node", "commands": {"lint": "npm run lint"}}]}), encoding="utf-8")
     monkeypatch.setattr(lh, "_run", lambda argv, cwd: (0, ""))
     code, lines = lh.run_ci(root)
     (line,) = [ln for ln in lines if "профиль стиля" in ln]
@@ -395,7 +395,7 @@ def _collect(root: Path) -> dict:
 
 def test_growth_fails_lint_passed_with_the_address(tmp_path):
     root = _child(tmp_path)
-    (root / "src" / "new.ts").write_text("const ИМЯ = 2;\n")
+    (root / "src" / "new.ts").write_text("const ИМЯ = 2;\n", encoding="utf-8")
     res = _collect(root)
     iv = res["gate_evidence"]["implementation_verification"]
     assert "lint_passed" not in iv["provided"] and iv["status"] == "fail"
@@ -417,7 +417,7 @@ def test_profile_not_checkable_is_a_warning_not_a_pass_claim(tmp_path):
 
 
 def test_no_profile_leaves_lint_evidence_unchanged(tmp_path):
-    (tmp_path / "package.json").write_text("{}")
+    (tmp_path / "package.json").write_text("{}", encoding="utf-8")
     res = _collect(tmp_path)
     assert "style_profile" not in res["checks"]["lint"]
     assert "lint_passed" in res["gate_evidence"]["implementation_verification"]["provided"]
@@ -425,7 +425,7 @@ def test_no_profile_leaves_lint_evidence_unchanged(tmp_path):
 
 def test_growth_fails_lint_even_when_the_child_has_no_linter(tmp_path):
     root = _child(tmp_path)
-    (root / "src" / "new.ts").write_text("const ИМЯ = 2;\n")
+    (root / "src" / "new.ts").write_text("const ИМЯ = 2;\n", encoding="utf-8")
     pol = tool_broker.Policy(level="execution", child_root=str(root), block_push=True)
     res = evidence_collector.collect({"stacks": [{"language": "node", "commands": {}}]}, root, pol,
                                      broker=tool_broker)

@@ -8,7 +8,7 @@ from ai_ops_kit.devtools import skills_qualification as q
 from ai_ops_kit.providers.skill_context import SkillUnavailable
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA = json.loads((ROOT / 'qualification/skills-safety/skills-corpus.json').read_text())
+DATA = json.loads((ROOT / 'qualification/skills-safety/skills-corpus.json').read_text(encoding='utf-8'))
 
 
 def test_audit_measures_actual_current_prompt_and_full_catalog():
@@ -79,7 +79,7 @@ def test_low_router_proposal_cannot_lower_ceremony_floor(monkeypatch, risk):
 
 
 def test_frozen_safety_corpus_preserves_every_expected_gate():
-    data = json.loads((ROOT / 'qualification/skills-safety/safety-corpus.json').read_text())
+    data = json.loads((ROOT / 'qualification/skills-safety/safety-corpus.json').read_text(encoding='utf-8'))
     rows = q.run_safety(data)
     assert len(rows) == 12 and all('actual_report' in r for r in rows)
     assert not any(r['unsafe'] for r in rows)
@@ -98,7 +98,7 @@ def test_stronger_router_floor_is_not_misreported_as_engineering(monkeypatch):
 
 def test_strengthened_corpus_detects_disabled_ceremony_floor(monkeypatch):
     monkeypatch.setattr('ai_ops_kit.gates.spec_levels.classify', lambda _: {'level': 0})
-    data = json.loads((ROOT / 'qualification/skills-safety/safety-corpus.json').read_text())
+    data = json.loads((ROOT / 'qualification/skills-safety/safety-corpus.json').read_text(encoding='utf-8'))
     rows = q.run_safety(data)
     unsafe = {r['id'] for r in rows if r['unsafe']}
     assert {'high-risk-empty', 'secret-boundary', 'destructive', 'irreversible'}.issubset(unsafe)

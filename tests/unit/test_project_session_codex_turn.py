@@ -33,14 +33,14 @@ def rollout(tmp_path, project, monkeypatch):
         ("event_msg", {"type": "task_started", "turn_id": "next"}),
     ]
     def write():
-        path.write_text("".join(json.dumps({"type": k, "payload": v}) + "\n" for k, v in rows))
+        path.write_text("".join(json.dumps({"type": k, "payload": v}) + "\n" for k, v in rows), encoding="utf-8")
     write()
     return {"hook_event_name": "UserPromptSubmit", "session_id": "complete", "cwd": str(project),
             "prompt": "Исследуй", "turn_id": "next", "transcript_path": str(path)}, rows, write
 
 
 def test_retry_keeps_request_and_records_new_turn_once(project, rollout):
-    (project / ".gitignore").write_text(".ai/runtime/\n")
+    (project / ".gitignore").write_text(".ai/runtime/\n", encoding="utf-8")
     sessions.git(project, "add", ".gitignore")
     sessions.git(project, "commit", "-qm", "runtime ignored")
     payload, _, _ = rollout
@@ -73,7 +73,7 @@ def test_long_session_reads_recent_complete_turn_and_rejects_late_delivery(proje
 def test_even_confirmed_model_rejection_needs_pristine_kit_state(project, rollout, damage):
     payload, _, _ = rollout
     if damage == "orphan-openspec":
-        (project / ".gitignore").write_text("openspec/\n.ai/runtime/\n")
+        (project / ".gitignore").write_text("openspec/\n.ai/runtime/\n", encoding="utf-8")
         sessions.git(project, "add", ".gitignore")
         sessions.git(project, "commit", "-qm", "ignored artifacts")
     task = sessions.begin(project, "codex", "complete", payload["prompt"], "first")
@@ -83,16 +83,16 @@ def test_even_confirmed_model_rejection_needs_pristine_kit_state(project, rollou
     elif damage == "orphan-openspec":
         proposal = project / "openspec/changes" / ("session-" + task["request_id"]) / "proposal.md"
         proposal.parent.mkdir(parents=True)
-        proposal.write_text("Earlier preparation")
+        proposal.write_text("Earlier preparation", encoding="utf-8")
         assert sessions.git(project, "check-ignore", "--", str(proposal.relative_to(project)))
     elif damage == "orphan-plan":
         (project / ".ai/runplan" / ("session-" + task["request_id"])).mkdir(parents=True)
     elif damage == "stale-report":
         report = project / ("features/session-" + task["request_id"]) / "run-report.json"
         report.parent.mkdir(parents=True)
-        report.write_text("{}")
+        report.write_text("{}", encoding="utf-8")
     else:
-        (project / ".ai/managed/VERSION").write_text("other version")
+        (project / ".ai/managed/VERSION").write_text("other version", encoding="utf-8")
     with pytest.raises(ValueError):
         cli.hook("codex", payload)
     assert sessions.load(project, "codex", "complete") == task
@@ -145,7 +145,7 @@ def test_stop_persists_missing_finalize_then_normal_verification_can_finish(proj
     transition = response(project, task)["host_actions"]["after_plan"]
     assert transition["required_before_final_answer"] and transition["argv"][4:] == ["finalize", *args]
     dirty = project / "pending-result.txt"
-    dirty.write_text("unfinished local result")
+    dirty.write_text("unfinished local result", encoding="utf-8")
     stop = {"hook_event_name": "Stop", "session_id": "complete", "cwd": str(project), "turn_id": "turn-one"}
     assert cli.hook("codex", dict(stop, turn_id="previous"))["continue"] is False
     assert sessions.load(project, "codex", "complete") == task
@@ -161,7 +161,7 @@ def test_stop_persists_missing_finalize_then_normal_verification_can_finish(proj
     # Launch the advertised command as a new process from the child. A local
     # namesake must not shadow the exact installation which issued the handoff.
     shadow = project / "ai_ops_kit.py"
-    shadow.write_text("raise RuntimeError('shadow package')\n")
+    shadow.write_text("raise RuntimeError('shadow package')\n", encoding="utf-8")
     sessions.git(project, "add", "ai_ops_kit.py")
     sessions.git(project, "commit", "-qm", "child module with kit name")
     proc = subprocess.run(transition["argv"], cwd=project, env=dict(os.environ, PYTHONPATH=transition["pythonpath"]),
