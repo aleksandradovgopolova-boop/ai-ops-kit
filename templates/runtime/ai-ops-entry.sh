@@ -48,10 +48,10 @@ if [ "${1:-}" = update ]; then
 fi
 
 if [ ! -d "$managed" ]; then
-  if [ -e "$here/.ai-ops.yaml" ] || [ -L "$here/.ai-ops.yaml" ] ||
-     [ -e "$here/.ai" ] || [ -L "$here/.ai" ] ||
-     git -C "$here" ls-files -- .ai .ai-ops.yaml 2>/dev/null | grep -q . ||
-     git -C "$here" ls-tree --name-only HEAD -- .ai .ai-ops.yaml 2>/dev/null | grep -q .; then
+  if [ -e "$here/.ai-ops.yaml" ] || [ -L "$here/.ai-ops.yaml" ] \
+    || [ -e "$here/.ai" ] || [ -L "$here/.ai" ] \
+    || git -C "$here" ls-files -- .ai .ai-ops.yaml 2>/dev/null | grep -q . \
+    || git -C "$here" ls-tree --name-only HEAD -- .ai .ai-ops.yaml 2>/dev/null | grep -q .; then
     echo "В проекте есть следы установки Кита, но нет .ai/managed." >&2
     echo "Откройте каталог проекта и проверьте git status --short -- .ai .ai-ops.yaml и текущую ветку." >&2
   else
