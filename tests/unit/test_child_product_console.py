@@ -242,3 +242,21 @@ def test_optional_shared_pages_refresh(tmp_path, prior, valid):
         assert console.read_bytes() == prior
     assert not list(tmp_path.glob("console-stage.*"))
     assert product.read_bytes() == b"product release"
+
+
+def test_upgrade_dedicated_publisher_preserves_owner_edits(tmp_path):
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    previous = (root / "tests/fixtures/console-pages-4.18.3.txt").read_bytes()
+    publisher = tmp_path / ".github/workflows/ai-ops-product-console-pages.yml"
+    publisher.parent.mkdir(parents=True)
+    customized = previous + b"# project settings\n"
+    publisher.write_bytes(customized)
+    with pytest.raises(ValueError, match="изменён владельцем"):
+        build_data.enable_pages(tmp_path)
+    assert publisher.read_bytes() == customized
+
+    publisher.write_bytes(previous)
+    assert build_data.enable_pages(tmp_path) == build_data.enable_pages(tmp_path) == 0
+    assert publisher.read_bytes() == (root / "templates/ci/product-console-pages.yml").read_bytes()

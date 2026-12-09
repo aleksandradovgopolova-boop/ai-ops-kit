@@ -28,6 +28,7 @@ import os
 import tempfile
 import re
 import subprocess
+import shutil
 import sys
 import tarfile
 from pathlib import Path
@@ -1413,8 +1414,19 @@ def enable_pages(root: Path) -> int:
     if not target.exists():
         with target.open("xb") as stream:
             stream.write(content)
-    elif target.read_bytes() != content:
-        raise ValueError("Существующий workflow изменён владельцем")
+    else:
+        previous = target.read_bytes()
+        if previous != content:
+            # Only the unmodified publisher shipped through 4.18.3 can be upgraded.
+            if hashlib.sha256(previous).hexdigest() != "4fa208ade604a870a9c8d971c62be92c948e5cd8f022f59159c2d27d661b4dbb":
+                raise ValueError("Существующий workflow изменён владельцем")
+            with tempfile.TemporaryDirectory(dir=workflows) as tmp:
+                replacement = Path(tmp) / target.name
+                replacement.write_bytes(content)
+                shutil.copymode(target, replacement)
+                if target.is_symlink() or target.read_bytes() != previous:
+                    raise ValueError("Workflow изменился во время подготовки")
+                os.replace(replacement, target)
     print("Workflow подготовлен. Для отдельного сайта пульта выберите GitHub Actions в Settings → Pages "
           "и задайте переменную репозитория AI_OPS_CONSOLE_PAGES=dedicated.")
     return 0
