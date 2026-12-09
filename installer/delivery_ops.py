@@ -382,6 +382,10 @@ RUNTIME_VALIDATORS = frozenset({
     # заморозки базы (`.ai/managed/.../validate_code_duplication.py --write-baseline`). Ядро —
     # поставляемый checks/code_duplication.py.
     "validate_code_duplication",
+    # #1404: сторож фантомных отметок о выполнении проверяет план задачи и критерии приёмки
+    # ДОЧКИ (openspec/changes/*/tasks.md, features/*/spec.yaml) — у кита их почти нет. Зовётся в
+    # дочке ПРОЦЕССОМ (гейт phantom_completion, advisory); ядро — поставляемый checks/phantom_completion.py.
+    "validate_phantom_completion",
 })
 
 

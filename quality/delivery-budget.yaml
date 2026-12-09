@@ -393,7 +393,7 @@ ceilings:
   #   См. `raises`.
   # 2026-09-29: 681 -> 682 под единый формат issue `planning/issue_format.py` (issues-one-format).
   #   См. `raises`.
-  substantive_files: 708
+  substantive_files: 710
   # 2026-12-01: 704 -> 705 под остановку процессов на Windows (#1616): один доставляемый модуль
   #   ai_ops_kit/shared/process_group.py. Реальная установка 703 -> 704. См. запись в `raises`.
   # 2026-10-26: 685 -> 686 под verify-scope-delivered-command (#1321): один доставляемый модуль
@@ -4347,3 +4347,17 @@ raises:
       В дочернем проекте сборщик читает его продуктовые документы, а общий HTML
       отображает снимок даже без сети. Чистая установка на базе #1616 содержала
       704 файла, с шаблоном, сборщиком и workflow для публикации — 707. Потолок объёма прежний.
+
+  - at: "2026-12-09"
+    what: substantive_files
+    from_count: 708
+    to_count: 710
+    measured_before: 707
+    measured_after: 709
+    work: "spec-converges-and-traces-to-code-and-tests (#1404, срез 1): сторож фантомных отметок"
+    files: [ai_ops_kit/checks/phantom_completion.py, ai_ops_kit/validation/validate_phantom_completion.py]
+    why_it_works_in_the_child: >-
+      Отметки о выполнении живут в плане задачи и критериях приёмки дочернего проекта
+      (openspec/changes/*/tasks.md, features/*/spec.yaml); у кита их проверять почти нечего.
+      Валидатор зовётся в проекте процессом, ядро проверки — рядом в checks. Замер штатным
+      init в чистом репозитории: 709 файлов / 6835650 байт с обоими модулями, 708 — только с checks; база main — 707.

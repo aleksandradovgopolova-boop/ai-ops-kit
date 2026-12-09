@@ -690,6 +690,7 @@ Bounded context «Research» (extractable module): контракты ResearchRe
 - `ai_ops_kit/validation/validate_research_artifacts.py` — research-модуль: схемы + связи RR→EV→DP + freshness + quote-конвенция (CI)
 - `ai_ops_kit/validation/validate_knowledge_graph.py`
 - `ai_ops_kit/validation/validate_openspec_change.py`
+- `ai_ops_kit/validation/validate_phantom_completion.py` — сторож фантомных отметок: `[x]` в плане задачи или критериях приёмки без ссылки на существующий код/тест краснеет; непрочитанный источник — unverified (#1404)
 - `ai_ops_kit/validation/validate_presets.py`
 - `ai_ops_kit/validation/validate_references.py`
 - `ai_ops_kit/validation/validate_product_objects.py` — четыре управляющих объекта продукта: утверждение называет основание, решение имеет альтернативы и условие пересмотра, baseline — дату и источник, readout сверяется с контрактом (2026-08-14)
@@ -721,6 +722,7 @@ Bounded context «Research» (extractable module): контракты ResearchRe
 - `ai_ops_kit/engops/branch_policy.py` — BranchContract: защищённые ветки (доставка только PR), имя ветки прогона, **отставание базы** и рассинхрон базы с upstream; unavailable != 0 (v3.19.0)
 - `ai_ops_kit/checks/code_duplication.py` — ядро поиска структурных дублей функций (CODE-003): одно для ратчета кита, онбординга и проверки проекта; база заморозки, охват языков (#827, #1512)
 - `ai_ops_kit/validation/validate_code_duplication.py` — дубли функций В ПРОЕКТЕ: новая группа сверх `.ai/project/code-duplication-baseline.yaml`, без Python — «не проверяется»; шаг child-CI advisory (#1512)
+- `ai_ops_kit/checks/phantom_completion.py` — логика сторожа фантомных отметок о выполнении: доказательство = ссылка на существующий файл (`путь::имя`), вердикты clean/phantom/unverified/not_applicable (#1404)
 - `ai_ops_kit/checks/environment_map.py` — read-only карта окружений: объявлено vs обнаружено (CI environment, .env.<name>); detected_not_declared/declared_not_detected; секреты ТОЛЬКО именами (v3.20.0)
 - `ai_ops_kit/gates/deploy_readiness.py` — честная зрелость поставки absent/configured/runnable/verified; без объявленного отката verified недостижим; платформенная поставка = путь вне репозитория (v3.20.0)
 - `ai_ops_kit/gates/economic_preflight.py` — граница расхода ДО tool loop: оценка по истории usage_ledger против лимитов RunPlan; решение по худшему прогону; нет истории = unavailable, не ноль (v3.21.0)
