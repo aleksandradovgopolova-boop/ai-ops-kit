@@ -110,6 +110,7 @@
 - [Наблюдающие ShellCheck/shfmt и shell policy — #1410](1410-shell-quality-pilot.md).
 
 - [Негативные security-evals существующих ограничений — #1407](1407-agent-security-evals.md).
+- [Секрет не уходит в evidence брокера ни через одно поле — #1407](1407-secret-leak-evals.md).
 
 - [Импорты JS/TS по синтаксическому дереву в проверке слоёв дочки — #1408](1408-jsts-ast.md).
 
