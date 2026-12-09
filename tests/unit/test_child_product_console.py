@@ -283,7 +283,9 @@ def test_console_keeps_product_intro_and_roadmap_goal(tmp_path):
                                   "**Описание.**\n\n## Настройка\n\nСлужебный текст",
                                   "**Описание.**\n\nНастройка\n---------\nЗапустите make.",
                                   "**Описание.**\n\n| ОС | Команда |\n|---|---|",
-                                  "**Описание.**\n\n***\n\nТехнические данные"])
+                                  "**Описание.**\n\n***\n\nТехнические данные",
+                                  "**Описание.**\n***\n\n## Установка",
+                                  "**Описание.**\n_ _ _\nТехнические данные"])
 def test_console_intro_stops_at_document_boundaries(tmp_path, body):
     (tmp_path / "README.md").write_text(f"# Свет\n\n{body}\n", encoding="utf-8")
     expected = {"tagline": "Описание.", "subtitle": None} if body.startswith("**Описание") else None
