@@ -15,6 +15,7 @@ managed="$here/.ai/managed"
 if [ "${1:-}" = init ]; then
   for arg in "$@"; do
     case "$arg" in
+      --) break ;;
       -h | --help)
         echo "Использование: ./ai-ops init <путь-к-репозиторию> [--preset <имя>]"
         echo "Установить Кит в проект. Чтобы выбрать подборку навыков, укажите --preset."
