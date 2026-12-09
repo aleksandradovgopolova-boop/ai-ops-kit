@@ -1285,16 +1285,23 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
             if key == "backlog" and action.get("source"):
                 item["state"] = "filled" if plan else "template"
                 item["path"] = action["source"]
+            if key == "capability" and not caps and not local_source(root, item["path"]).is_file():
+                alternate = capability_map_path(root)
+                if alternate:
+                    nonempty = bool(_read(root, alternate).strip())
+                    item.update(path=alternate, state="documented" if nonempty else "template")
+                    data["modals"][key] = {"title": item["title"], "lead": (
+                        "Карта найдена. Сводка по состояниям недоступна." if nonempty else "Карта пока пуста.")}
             modal = data["modals"].get(key)
             child_doc = {"vision": "ProductVision", "metrics": "ProductMetrics"}.get(key)
             if child_doc and not local_source(root, item["path"]).is_file():
                 path = f".ai/project/context/product/{child_doc}.md"
-                text = _read(root, path)
-                if text:
+                if local_source(root, path).is_file():
+                    text = _read(root, path)
                     item["path"] = path
                     draft = re.search(r"^status:\s*draft\s*$", text, re.M)
                     body = re.sub(r"^---\n.*?\n---\s*", "", text, flags=re.S)
-                    item["state"] = "draft" if draft else "documented"
+                    item["state"] = "draft" if draft else ("documented" if text.strip() else "template")
                     previous = modal if key == "metrics" and modal else {}
                     modal = data["modals"][key] = {**previous, "title": item["title"], "sections": [
                         {"h": heading.strip(), "body": content.strip()}
@@ -1302,7 +1309,9 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
                         if content.strip()] + previous.get("sections", [])}
             if key == "backlog" and not plan and modal:
                 modal["lead"] = "Данные плана пока не подтверждены."
-            if not local_source(root, item["path"]).exists():
+            source = local_source(root, item["path"])
+            found = source.is_dir() if key == "discovery" else source.is_file()
+            if not found:
                 item.update(state="missing", path=None)
                 data["modals"][key] = {"title": item["title"], "lead": "Источник пока отсутствует."}
             elif modal:

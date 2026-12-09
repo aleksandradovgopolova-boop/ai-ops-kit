@@ -325,3 +325,20 @@ def test_pages_recounts_artifact_sources_from_current_child(tmp_path, capsys):
     assert data["artifact_source_status"] == message
     assert next(item for item in data["spine"] if item["key"] == "vision")["state"] == "draft"
     assert original.read_bytes() == old_bytes
+
+
+@pytest.mark.parametrize(("source", "content", "key", "expected"), [
+    ("docs/CAPABILITY_MAP.md", "# Возможности\nПоиск по документам", "capability", "documented"),
+    (".ai/project/context/product/ProductVision.md", "", "vision", "template"),
+    (".research", "обычный файл", "discovery", "missing"),
+])
+def test_source_status_uses_resolved_artifact_type(tmp_path, source, content, key, expected):
+    path = tmp_path / source
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    data = build_data.build(tmp_path, standalone=True)
+    item = next(x for x in data["spine"] if x["key"] == key)
+    assert item["state"] == expected
+    assert item["path"] == (None if expected == "missing" else source)
+    assert data["artifact_source_status"] == ("Источники артефактов не найдены (0 из 8)"
+                                             if expected == "missing" else "Источники артефактов: 1 из 8")
