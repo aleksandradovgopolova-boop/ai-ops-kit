@@ -47,7 +47,11 @@ __all__ = ["Action", "Client", "Issue", "SyncPlan", "LABEL", "sync", "parse_key"
            "candidate_title", "candidate_body"]
 
 LABEL = "task-candidate"
-_KEY_RE = re.compile(r"<!--\s*candidate-sync:\s*([A-Za-z0-9:_-]+)\s*-->")
+_KEY_RE = re.compile(r"<!--\s*candidate-sync:\s*([^\r\n]+?)\s*-->")
+
+class InvalidCandidateId(ValueError):
+    """Идентификатор не помещается в однострочный маркер GitHub."""
+
 
 _SOURCE_LABEL = {
     "roadmap-direction": "непокрытое направление роадмапа",
@@ -148,6 +152,8 @@ def sync(candidates: list[dict], client: Client, apply: bool = False,
                if c.get("id") and _is_desired(c, include_roadmap_directions)]
     desired_keys = {str(c["id"]) for c in desired}
 
+    if any("-->" in key or "\r" in key or "\n" in key or key != key.strip() for key in desired_keys):
+        raise InvalidCandidateId("Идентификатор кандидата содержит крайний пробел, перенос строки или конец HTML-комментария")
     existing = client.list()
     by_key: dict[str, Issue] = {}
     for iss in existing:
@@ -170,7 +176,10 @@ def sync(candidates: list[dict], client: Client, apply: bool = False,
             plan.actions.append(Action("create", key, title, num))
         elif cur.state == "closed" or _canonical(cur.body) != _canonical(body):
             if apply:
-                client.edit(cur.number, body)
+                if cur.state == "closed":
+                    client.reopen(cur.number)
+                if _canonical(cur.body) != _canonical(body):
+                    client.edit(cur.number, body)
             plan.actions.append(Action("update", key, title, cur.number))
 
     # 2) Устаревшие: наши issue (с маркером candidate-sync) вне желаемого — закрыть
