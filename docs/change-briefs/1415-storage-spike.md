@@ -19,9 +19,9 @@ JSONL-журналы, YAML-реестры и их история в git начи
   (дозапись БЕЗ замка);
 - поиск по истории через все работы — `governance/decision_boundary.run_history`
   (обход `features/*/lifecycle-journal.jsonl`);
-- история в git: `features/` и `.ai/usage/` — зона продукта (`engops/commit_policy.zone_of`),
-  установщик `.gitignore` не пишет, значит журналы и ledger могут коммититься владельцем;
-  `.ai/runtime/` коммитить запрещено.
+- история в git: ledger продукта `.ai/usage/*.jsonl` установщик исключает правилом в `.gitignore`
+  дочки (`installer/asset_ops.ensure_gitignore`); журналы и ledger работы в `features/<id>/`
+  коммитятся намеренно; `.ai/runtime/` коммитить запрещено.
 
 Инварианты: код кита не меняется; новых зависимостей нет (замер — stdlib + уже имеющийся pyyaml
 через модули кита; SQLite — только как опорная точка из stdlib `sqlite3`); замер идёт только во

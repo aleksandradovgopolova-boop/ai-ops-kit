@@ -13,7 +13,8 @@ Spike, а не механизм: код кита НЕ меняется, здес
   journal      — цена одной `journal_append` и `journal_read` от длины журнала N;
   history      — `decision_boundary.run_history` (обход всех работ) от числа работ;
   ledger       — `usage_ledger.load_product` + `aggregate` от N записей и тот же запрос в SQLite;
-  git          — рост `.git` и время коммита, когда растущий ledger коммитится в историю.
+  git          — рост `.git` и время коммита, когда растущий ledger коммитится в историю
+                 (штатно ledger продукта исключён установщиком; сценарий — при снятом правиле).
 
 CLI:
   python3 -m ai_ops_kit.devtools.storage_spike [--profile quick|full] [--max-seconds S]
