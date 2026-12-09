@@ -434,3 +434,77 @@ def test_cli_accept_still_works_after_decline_added(tmp_path):
     assert rc_code == 0
     plan = dp.load(repo)
     assert "uncovered-direction" in {w["id"] for w in dp.items(plan)}
+
+
+@pytest.mark.parametrize("as_json", [False, True])
+@pytest.mark.parametrize("state", ["missing", "corrupt", "flow"])
+def test_accept_error_names_the_next_step_for_declared_plan(tmp_path, capsys, as_json, state):
+    import json
+    import re
+    from ai_ops_kit.cli import ai_ops_cli
+
+    rel = "product/работы.yaml"
+    (tmp_path / ".ai-ops.yaml").write_text(
+        yaml.safe_dump({"product_operating_model": {"paths": {"plan": rel}}}, allow_unicode=True),
+        encoding="utf-8")
+    plan = tmp_path / rel
+    if state != "missing":
+        plan.parent.mkdir()
+        value = "goals: [\n" if state == "corrupt" else _PLAN_TEXT.split("work:\n")[0] + "work: []\n"
+        plan.write_text(value, encoding="utf-8")
+    before = plan.read_bytes() if plan.exists() else None
+    args = ["candidates", str(tmp_path), "accept", "cand-dir-uncovered-direction"]
+    assert ai_ops_cli.main(args + (["--json"] if as_json else [])) == 1
+    out = capsys.readouterr().out
+    if as_json:
+        result = json.loads(out)
+        assert result["applied"] is False
+        assert result["error"]
+        hint = result["next_step"]
+        detail = result["error"] + "\n" + hint
+    else:
+        detail = hint = out
+    assert rel in detail.replace("\\", "/")
+    if state == "missing":
+        suggested = re.search(r"\./ai-ops (\S+)", hint)
+        assert suggested and suggested[1] == "bootstrap"
+        assert ai_ops_cli.main([suggested[1], str(tmp_path), "--json"]) == 0
+        preview = json.loads(capsys.readouterr().out)
+        assert rel in preview["will_write"]
+    else:
+        assert ("Исправьте" if state == "corrupt" else "work:") in hint
+        assert "bootstrap" not in hint
+    assert (plan.read_bytes() if plan.exists() else None) == before
+    if state == "flow":
+        plan.write_bytes(before.replace(b"work: []", b"work:"))
+        assert ai_ops_cli.main(args + ["--json"]) == 0
+        assert json.loads(capsys.readouterr().out)["applied"] is True
+        written = yaml.safe_load(plan.read_bytes())
+        assert [w["id"] for w in written["work"]] == ["uncovered-direction"]
+
+
+@pytest.mark.parametrize("obstacle", ["directory", "dangling", "bytes", "work", "goals"])
+def test_unusable_plan_is_an_actionable_refusal_before_any_work(tmp_path, obstacle, capsys):
+    import json
+    from ai_ops_kit.cli import ai_ops_cli
+
+    path = tmp_path / "planning" / "plan.yaml"
+    path.parent.mkdir()
+    if obstacle == "directory":
+        path.mkdir()
+    elif obstacle == "dangling":
+        try:
+            path.symlink_to("missing-target")
+        except OSError:
+            pytest.skip("создание ссылок недоступно")
+    else:
+        path.write_bytes({"bytes": b"work: \xff\n", "work": b"work: true\n",
+                          "goals": b"goals: 1\n"}[obstacle])
+    assert ai_ops_cli.main(["candidates", str(tmp_path), "accept", "example", "--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["applied"] is False
+    assert "plan.yaml" in report["error"] and "bootstrap" not in report["next_step"]
+    if obstacle == "directory":
+        assert ai_ops_cli.main(["bootstrap", str(tmp_path), "--apply", "--json"]) == 1
+        assert not (tmp_path / "ROADMAP.md").exists()
+        assert list(path.iterdir()) == []

@@ -187,7 +187,7 @@ def _accept_candidates(child_root, cands, ids, take_all: bool, js: bool, goal=No
         print(json.dumps(rep, ensure_ascii=False, indent=2))
         return 1 if rep.get("error") else 0
     if rep.get("error"):
-        print(f"Принять не удалось: {rep['error']}")
+        print(f"Принять не удалось: {rep['error']}\n{rep['next_step']}")
         return 1
     added = rep.get("to_add") or []
     skipped = rep.get("skipped_existing") or []

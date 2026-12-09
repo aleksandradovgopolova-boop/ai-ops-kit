@@ -34,6 +34,7 @@ import argparse
 import json
 import posixpath
 import re
+import stat
 import sys
 from pathlib import Path
 
@@ -95,16 +96,27 @@ def load(child_root, path=None):
     вернуть пустоту значило бы ответить «работы нет» на неразобранный файл.
     """
     p = Path(path) if path else plan_path(child_root)
-    if not p.is_file():
+    try:
+        mode = p.stat().st_mode
+    except FileNotFoundError:
+        if p.is_symlink():
+            raise PlanCorrupt(f"{p}: ссылка указывает на отсутствующий файл") from None
         return None
+    except OSError as e:
+        raise PlanCorrupt(f"{p}: путь недоступен ({e})") from e
+    if not stat.S_ISREG(mode):
+        raise PlanCorrupt(f"{p}: ожидался обычный файл плана")
     try:
         data = yaml.safe_load(p.read_text(encoding="utf-8"))
-    except yaml.YAMLError as e:
+    except (OSError, UnicodeError, yaml.YAMLError) as e:
         raise PlanCorrupt(f"{p}: не разбирается ({e})") from e
     if data is None:
         raise PlanCorrupt(f"{p}: пустой файл — «работы нет» и «файл не заполнен» это разные ответы")
     if not isinstance(data, dict):
         raise PlanCorrupt(f"{p}: ожидался mapping, получен {type(data).__name__}")
+    for key in ("goals", "work"):
+        if data.get(key) is not None and not isinstance(data[key], list):
+            raise PlanCorrupt(f"{p}: раздел {key} должен быть списком")
     return data
 
 
