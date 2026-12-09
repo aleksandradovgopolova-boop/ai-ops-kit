@@ -266,6 +266,7 @@ derived_numbers_in_docs:
   - {file: docs/index.md, pattern: '(\d+)\s*<!-- claim:gates-total -->', claim: gates_count}
   - {file: docs/architecture/execution-engine.md, pattern: '(\d+)\s*<!-- claim:gates-total -->', claim: gates_count}
   - {file: docs/architecture/quality-gates.md, pattern: '(\d+)\s*<!-- claim:gates-total -->', claim: gates_count}
+  - {file: docs/architecture/ARCHITECTURE_CONSTITUTION.md, pattern: '(\d+)\s*<!-- claim:gates-total -->', claim: gates_count}
   # Собственный продуктовый контекст кита: до 2026-08-13 он в охват НЕ входил, и именно он разъехался
   # (34/13 гейтов при 35/14, 12/210 связности при 7/52). Дочки этих файлов не получают — это статус
   # САМОГО кита, и врать в нём хуже, чем в README: с него начинается каждая сессия.
