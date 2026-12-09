@@ -441,6 +441,15 @@ def sandbox_policy(child_root=None, write_scope=None, allow_network=True):
                   allow_network=allow_network, block_push=True, shell_scope_guard=True)
 
 
+def _keeps_raw(key, value):
+    """Значение, которым владеет брокер: SHA ревизии и ИЗВЕСТНЫЙ вид операции.
+
+    `op` приходит из action модели как есть, поэтому сырым остаётся только значение из закрытого
+    набора OP_MIN_LEVEL; любое другое скрабится, как прочие строки.
+    """
+    return key == "revision" or (key == "op" and value in OP_MIN_LEVEL)
+
+
 def _scrub_event(value):
     """Копия события, где КАЖДОЕ строковое значение (и вложенное) прошло скраб секретов (#1407).
 
@@ -450,13 +459,13 @@ def _scrub_event(value):
     Скрабится всё событие, а не список полей: новое поле не должно быть лазейкой по умолчанию.
     Исполняемая команда не меняется — затирается только её отражение в evidence. Сбой скраба —
     fail-closed через `_scrub_output`: строка заменяется сообщением, а не отдаётся открытой.
-    Ключи не скрабятся: их задаёт брокер, а не данные, и при сбое скраба структура события
-    должна остаться читаемой.
+    Ключи и значения, которыми владеет брокер (`revision`, известный `op`), не скрабятся: в них нет
+    данных модели, а при сбое скраба по ним вызывающие (`tool_loop`) узнают вид операции.
     """
     if isinstance(value, str):
         return _scrub_output(value)
     if isinstance(value, dict):
-        return {k: _scrub_event(v) for k, v in value.items()}
+        return {k: (v if _keeps_raw(k, v) else _scrub_event(v)) for k, v in value.items()}
     if isinstance(value, list):
         return [_scrub_event(v) for v in value]
     if isinstance(value, tuple):

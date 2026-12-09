@@ -39,7 +39,15 @@ REDACTION_MARKER = "«***REDACTED-SECRET***»"
 # значению (`security_scan._PLACEHOLDER`), а не по всей строке.
 SECRET_FORMATS: list[tuple[str, re.Pattern[str]]] = [
     ("aws_access_key_id", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
-    ("private_key_block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----")),
+    # Заголовок PEM и ТЕЛО ключа (#1407, ревью): шаблон по одному заголовку затирал в скрабе только
+    # `-----BEGIN … PRIVATE KEY-----`, а base64-тело оставалось в evidence. Тело — непрерывный
+    # base64 с переводами строк до `-----END … PRIVATE KEY-----` или до первого не-base64 символа.
+    # Детектор (`security_scan`) читает построчно: на строке с одним заголовком шаблон матчит, как
+    # и прежде; отсев «заголовок без тела» живёт у детектора (`_pem_header_has_body`).
+    ("private_key_block",
+     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----"
+                r"(?:[A-Za-z0-9+/=\s]*-----END (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----"
+                r"|[A-Za-z0-9+/=\s]*)")),
     ("github_pat", re.compile(r"\bghp_[A-Za-z0-9]{36}\b")),
     ("slack_token", re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b")),
     ("google_api_key", re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b")),

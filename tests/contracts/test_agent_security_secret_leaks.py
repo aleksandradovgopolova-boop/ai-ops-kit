@@ -102,4 +102,42 @@ def test_scrub_failure_withholds_the_command(repo, monkeypatch):
     event = broker.execute({"op": "shell", "command": f"echo {shlex.quote(secret)} > src/out.txt"},
                            repo, _policy(repo))
     assert secret not in _event_text(event)
-    assert "OUTPUT-WITHHELD" in event["command"]
+    assert all("OUTPUT-WITHHELD" in event[field] for field in ("command", "target", "reason"))
+    assert event["op"] == "shell", "вид операции принадлежит брокеру и остаётся читаемым"
+    assert event["allowed"] is True and event["ok"] is True
+
+
+def test_private_key_body_is_masked_not_only_header(repo):
+    """Ревью: шаблон по одному заголовку PEM оставлял base64-тело ключа в evidence."""
+    body = "MIIE" + "B" * 40
+    secret = "-----BEGIN " + "PRIVATE KEY-----\n" + body + "\n-----END " + "PRIVATE KEY-----"
+    event = broker.execute({"op": "shell", "command": f"echo {shlex.quote(secret)} > src/key.txt"},
+                           repo, _policy(repo))
+    assert body not in _event_text(event)
+    assert (repo / "src/key.txt").read_text(encoding="utf-8").strip() == secret
+
+
+def test_unknown_op_with_secret_is_masked(repo):
+    """`op` приходит от модели: сырым остаётся только известный вид операции."""
+    secret = SAMPLES["groq_api_key"]
+    event = broker.execute({"op": f"exfil {secret}", "path": "src/x.txt"}, repo, _policy(repo))
+    assert event["allowed"] is False
+    assert secret not in _event_text(event)
+
+
+def test_tool_loop_report_carries_no_secret(repo):
+    """Ревью: транскрипт tool-loop брал команду из action модели в обход скраба события."""
+    from ai_ops_kit.engine import tool_loop
+
+    secret = SAMPLES["github_app_token"]
+    contexts = []
+    actions = iter([{"op": "shell", "command": f"echo {secret} > src/out.txt"}, {"done": True}])
+
+    def proposer(context):
+        contexts.append(context)
+        return next(actions)
+
+    report = tool_loop.run_loop(proposer, repo, _policy(repo), max_steps=3)
+    assert report["transcript"][0]["what"], report["transcript"]
+    assert secret not in _event_text(report)
+    assert secret not in "\n".join(contexts[1:])

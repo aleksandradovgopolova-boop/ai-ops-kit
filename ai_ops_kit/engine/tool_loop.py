@@ -398,7 +398,9 @@ def run_loop(proposer, root, policy, budget=None, max_steps=20, base_context="",
         # брокера, но не команду и не файл. Владелец в такой ситуации видит «кит не справился» без
         # единой зацепки, а сам кит объясняет неудачу неверной причиной («нужен живой провайдер»
         # при работающем провайдере). Команда усечена: транскрипт — след, а не журнал.
-        _what = action.get("path") or action.get("command") or ""
+        # Из СОБЫТИЯ, а не из action (#1407, ревью): событие брокер уже прогнал через скраб секретов,
+        # а action — сырой текст модели; транскрипт уходит в отчёт прогона вместе с evidence.
+        _what = ev.get("target") or ""
         transcript.append({"step": step, "op": ev.get("op"), "allowed": ev["allowed"],
                            "ok": ev.get("ok"), "reason": ev["reason"],
                            "what": str(_what)[:200] or None})
