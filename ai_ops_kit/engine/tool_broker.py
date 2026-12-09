@@ -441,8 +441,38 @@ def sandbox_policy(child_root=None, write_scope=None, allow_network=True):
                   allow_network=allow_network, block_push=True, shell_scope_guard=True)
 
 
+def _scrub_event(value):
+    """Копия события, где КАЖДОЕ строковое значение (и вложенное) прошло скраб секретов (#1407).
+
+    До этого затирался только `output_tail`, а команда (`target`, `command`) и путь
+    (`target`, `path_normalized_from`) ложились в evidence открытым текстом: токен в
+    `curl -H 'Authorization: …'` уезжал в журнал прогона, в контекст ревьюера и в отчёт о сбое.
+    Скрабится всё событие, а не список полей: новое поле не должно быть лазейкой по умолчанию.
+    Исполняемая команда не меняется — затирается только её отражение в evidence. Сбой скраба —
+    fail-closed через `_scrub_output`: строка заменяется сообщением, а не отдаётся открытой.
+    Ключи не скрабятся: их задаёт брокер, а не данные, и при сбое скраба структура события
+    должна остаться читаемой.
+    """
+    if isinstance(value, str):
+        return _scrub_output(value)
+    if isinstance(value, dict):
+        return {k: _scrub_event(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_scrub_event(v) for v in value]
+    if isinstance(value, tuple):
+        return tuple(_scrub_event(v) for v in value)
+    return value
+
+
 def execute(action: dict, root, policy: Policy) -> dict:
-    """Единственная точка исполнения. ВСЕГДА проверяет policy.decide() первым."""
+    """Единственная точка исполнения. ВСЕГДА проверяет policy.decide() первым.
+
+    Событие наружу — только через скраб секретов (`_scrub_event`), на любом пути выхода.
+    """
+    return _scrub_event(_execute(action, root, policy))
+
+
+def _execute(action: dict, root, policy: Policy) -> dict:
     root = Path(root)
     # F-016: абсолютный путь ВНУТРИ рабочего корня приводим к относительному до решения политики.
     # Здесь — единственное место, где корень известен по-настоящему (для worktree он не равен
