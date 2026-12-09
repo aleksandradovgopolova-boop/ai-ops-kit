@@ -299,6 +299,7 @@ experimental:
   # Проверяется числом и списком — quality/gates.yaml -> blocking: false.
   advisory_gates:
     - regression_test_evidence
+    - phantom_completion
     - concurrency_preflight
     - contour_consistency
     - own_medicine

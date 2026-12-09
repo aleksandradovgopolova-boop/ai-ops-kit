@@ -107,7 +107,7 @@ python3 installer/ai_ops.py setup /absolute/path/to/your/project
 <details>
 <summary>Технический состав пакета</summary>
 
-39 <!-- claim:commands-total --> команд, 36 <!-- claim:gates-total --> проверок,
+39 <!-- claim:commands-total --> команд, 37 <!-- claim:gates-total --> проверок,
 42 <!-- claim:agents-total --> роли в реестре. Это объём поставки, а не число
 подтверждённых автономных сценариев. [Как читать возможности](docs/glossary.md).
 
