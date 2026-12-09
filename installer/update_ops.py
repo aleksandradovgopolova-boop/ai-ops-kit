@@ -418,12 +418,12 @@ def cmd_update(force=False, smoke_checks=None, refresh_ci=False, in_place=False,
     if refused:
         print(refused, file=sys.stderr)
         return 2
-    from stack_profiles import install_lock
+    from stack_profiles import INSTALL_BUSY, install_lock
     try:
         with install_lock(_ao().REPO_ROOT):
             return _update_locked(force, smoke_checks, refresh_ci, in_place)
     except BlockingIOError:
-        print("ОШИБКА: другая операция меняет установку в этом проекте")
+        print(f"ОШИБКА: {INSTALL_BUSY}")
         return 2
 
 

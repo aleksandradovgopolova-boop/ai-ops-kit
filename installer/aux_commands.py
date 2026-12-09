@@ -362,10 +362,14 @@ def cmd_migrate():
     for step in chain:
         up = _ao().PKG / "migrations" / step / "up.py"
         if not up.exists():
-            print(f"ОШИБКА: нет {up}"); return 1
+            print(f"ОШИБКА: нет {up}. Проверьте источник Кита для этой версии и изменения "
+                  "в проекте (git status) перед повтором миграции.")
+            return 1
         r = subprocess.run([sys.executable, str(up), str(_ao().REPO_ROOT)])
         if r.returncode != 0:
-            print(f"миграция {step} провалена"); return 1
+            print(f"миграция {step} провалена (код {r.returncode}). Сверьте вывод шага и "
+                  "изменения в проекте (git status) перед повтором миграции.")
+            return 1
         print(f"применена миграция {step}")
     return 0
 
