@@ -191,3 +191,4 @@
 - [Остаточные сбои Кита на Windows](1619-windows-remaining.md)
 - [#1613 — общий продуктовый пульт дочерних проектов](1613-child-product-console.md)
 - [Защита от отката при обновлении](1622-update-source.md)
+- [Автономный пульт проходит упаковку сайта](1613-standalone-console-fonts.md)

@@ -1345,7 +1345,9 @@ def render_child_page(root: Path, page: Path):
         if view.get("sections"):
             data["modals"]["project-sections"] = {"title": "Разделы проекта", "sections": [
                 {"h": row["title"], "body": row["text"]} for row in view["sections"]]}
-    page.write_bytes(Path(__file__).with_name("index.html").read_bytes())
+    template = Path(__file__).with_name("index.html").read_bytes()
+    # Single-file child consoles use the system fallbacks from the shared CSS.
+    page.write_bytes(re.sub(rb"^<link data-hosted-font [^>]*>\r?\n", b"", template, flags=re.MULTILINE))
     if sync_snapshot(page, data) != 1:
         raise ValueError("Шаблон пульта повреждён")
 

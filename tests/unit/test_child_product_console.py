@@ -182,3 +182,22 @@ def test_child_metric_document_and_dated_observations_share_modal(tmp_path):
     assert any("n=1" in section["h"] for section in modal["sections"])
     assert not modal["note"]
     assert data["metrics"]["observations"]["observations"][0]["date"] == "2026-12-02"
+
+
+def test_child_and_pages_use_local_fonts_without_altering_parent_template(tmp_path):
+    from html.parser import HTMLParser
+    from pathlib import Path
+
+    class FontResources(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            if tag == "link":
+                href = dict(attrs).get("href", "")
+                assert "fonts.googleapis.com" not in href and "fonts.gstatic.com" not in href
+
+    template = Path(build_data.__file__).with_name("index.html")
+    original = template.read_bytes()
+    assert build_data.child_console(tmp_path, None) == 0
+    assert build_data.pages_artifact(tmp_path, tmp_path / "site") == 0
+    for page in (tmp_path / "product-console.html", tmp_path / "site/index.html"):
+        FontResources().feed(page.read_text(encoding="utf-8"))
+    assert template.read_bytes() == original
