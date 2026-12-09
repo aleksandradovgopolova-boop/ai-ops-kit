@@ -137,9 +137,9 @@ def product_tagline(root: Path):
     intro = re.split(r"^(?: {4}|\t| {0,3}(?:#{1,6}(?:[ \t]|$)|>|[-*+] |\d+[.)] |`{3}|~{3}))", intro,
                      maxsplit=1, flags=re.MULTILINE)[0]
     paragraphs = re.split(r"\n[ \t]*\n", intro.strip())
-    # A Setext underline turns the preceding paragraph into a section heading.
+    # Setext underlines and table separators both apply to the preceding line.
     for pos, paragraph in enumerate(paragraphs[:3]):
-        if re.search(r"^ {0,3}(?:=+|-+)[ \t]*$", paragraph, re.MULTILINE):
+        if re.search(r"^ {0,3}(?:=+|-+|\*{3,}|_{3,}|\|?[ \t]*:?-+:?(?:[ \t]*\|[ \t]*:?-+:?)+[ \t]*\|?)[ \t]*$", paragraph, re.MULTILINE):
             paragraphs = paragraphs[:pos]
             break
     if not paragraphs:
