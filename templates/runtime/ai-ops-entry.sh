@@ -11,6 +11,19 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 managed="$here/.ai/managed"
 
+# Справка init доступна и без локального установщика или сети.
+if [ "${1:-}" = init ]; then
+  for arg in "$@"; do
+    case "$arg" in
+      -h | --help)
+        echo "Использование: ./ai-ops init <путь-к-репозиторию> [--preset <имя>]"
+        echo "Установить Кит в проект. Чтобы выбрать подборку навыков, укажите --preset."
+        exit 0
+        ;;
+    esac
+  done
+fi
+
 if [ "${1:-}" = update ]; then
   for arg in "$@"; do
     case "$arg" in

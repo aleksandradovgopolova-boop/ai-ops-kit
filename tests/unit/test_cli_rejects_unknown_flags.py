@@ -90,3 +90,13 @@ def test_init_help_describes_optional_preset_without_installing(tmp_path, args):
     assert result.returncode == 0, result.stderr
     assert "ai-ops init" in result.stdout and "[--preset" in result.stdout
     assert _snapshot(tmp_path) == []
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="нужен sh")
+def test_child_init_help_before_installer_lookup(tmp_path):
+    wrapper = tmp_path / "ai-ops"
+    shutil.copyfile(ENTRY, wrapper)
+    result = subprocess.run(["sh", str(wrapper), "init", "new-project", "--help"],
+                            cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", timeout=10)
+    assert result.returncode == 0 and "./ai-ops init" in result.stdout
+    assert _snapshot(tmp_path) == ["ai-ops"]

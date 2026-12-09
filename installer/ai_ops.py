@@ -308,7 +308,7 @@ def _unknown_flags(cmd, unknown):
     if cmd == "update" and "--dry-run" in unknown:
         text += (" Посмотреть, что придёт, без изменений: ./ai-ops check-update; при"
                  " update_policy: pr обновление и так готовится в отдельной ветке.")
-    return text + f" Справка: ai-ops {cmd} --help"
+    return text + f" Справка: повторите вызов {cmd} с --help."
 
 
 def _dispatch(argv):
