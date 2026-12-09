@@ -82,3 +82,39 @@ def test_child_wrapper_refuses_unknown_update_flag_before_cloning(tmp_path):
     r = subprocess.run(["bash", str(wrapper), "update", "--in-place"], cwd=tmp_path, env=ENV,
                        capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert "ОТКАЗ" not in r.stderr and "не установлен" in r.stderr
+
+
+@pytest.mark.parametrize("args", [("--help",), ("new-project", "-h")])
+def test_init_help_describes_optional_preset_without_installing(tmp_path, args):
+    result = _installer(tmp_path, "init", *args)
+    assert result.returncode == 0, result.stderr
+    assert "ai-ops init" in result.stdout and "[--preset" in result.stdout
+    assert _snapshot(tmp_path) == []
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="нужен sh")
+def test_child_init_help_before_installer_lookup(tmp_path):
+    wrapper = tmp_path / "ai-ops"
+    shutil.copyfile(ENTRY, wrapper)
+    result = subprocess.run(["sh", str(wrapper), "init", "new-project", "--help"],
+                            cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", timeout=10)
+    assert result.returncode == 0 and "./ai-ops init" in result.stdout
+    assert _snapshot(tmp_path) == ["ai-ops"]
+
+
+def test_init_installs_into_help_named_project_after_option_terminator(tmp_path):
+    project = tmp_path / "--help"
+    project.mkdir()
+    subprocess.run(["git", "init", "--quiet"], cwd=project, check=True)
+    result = _installer(tmp_path, "init", "--preset", "dashboard", "--", "--help")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (project / ".ai-ops.yaml").is_file()
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="нужен sh")
+def test_child_init_preserves_literal_help_after_option_terminator(tmp_path):
+    wrapper = tmp_path / "ai-ops"
+    shutil.copyfile(ENTRY, wrapper)
+    result = subprocess.run(["sh", str(wrapper), "init", "--preset", "dashboard", "--", "--help"],
+                            cwd=tmp_path, env=ENV, capture_output=True, text=True, encoding="utf-8", timeout=10)
+    assert result.returncode == 2 and "не установлен" in result.stderr

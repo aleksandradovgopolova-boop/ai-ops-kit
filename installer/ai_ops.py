@@ -308,7 +308,7 @@ def _unknown_flags(cmd, unknown):
     if cmd == "update" and "--dry-run" in unknown:
         text += (" Посмотреть, что придёт, без изменений: ./ai-ops check-update; при"
                  " update_policy: pr обновление и так готовится в отдельной ветке.")
-    return text + f" Справка: ai-ops {cmd} --help"
+    return text + f" Справка: повторите вызов {cmd} с --help."
 
 
 def _dispatch(argv):
@@ -336,6 +336,14 @@ def _dispatch(argv):
         return _update_ops().cmd_update(force="--force" in argv, refresh_ci="--refresh-ci" in argv,
                           in_place="--in-place" in argv, allow_downgrade="--allow-downgrade" in argv,
                           allow_untagged="--allow-untagged" in argv)
+    if cmd == "init":
+        for arg in argv[2:]:
+            if arg == "--":
+                break
+            if arg in ("--help", "-h"):
+                print("Использование: ai-ops init <путь-к-репозиторию> [--preset <имя>]\n"
+                      "Установить Кит в проект. Чтобы выбрать подборку навыков, укажите --preset.")
+                return 0
     if cmd == "capability" or cmd == "bundle" or (cmd == "init" and len(argv) > 3):
         core = _core()
         import yaml
