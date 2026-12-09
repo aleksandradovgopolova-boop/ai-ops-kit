@@ -280,7 +280,8 @@ def test_console_keeps_product_intro_and_roadmap_goal(tmp_path):
 
 @pytest.mark.parametrize("body", ["Обычное введение.\n\n**Позднее выделение**",
                                   "## Настройка\n\n**Шлюз моделей**",
-                                  "**Описание.**\n\n## Настройка\n\nСлужебный текст"])
+                                  "**Описание.**\n\n## Настройка\n\nСлужебный текст",
+                                  "**Описание.**\n\nНастройка\n---------\nЗапустите make."])
 def test_console_intro_stops_at_document_boundaries(tmp_path, body):
     (tmp_path / "README.md").write_text(f"# Свет\n\n{body}\n", encoding="utf-8")
     expected = {"tagline": "Описание.", "subtitle": None} if body.startswith("**Описание") else None
