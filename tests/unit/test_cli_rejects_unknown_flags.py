@@ -82,3 +82,11 @@ def test_child_wrapper_refuses_unknown_update_flag_before_cloning(tmp_path):
     r = subprocess.run(["bash", str(wrapper), "update", "--in-place"], cwd=tmp_path, env=ENV,
                        capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert "ОТКАЗ" not in r.stderr and "не установлен" in r.stderr
+
+
+@pytest.mark.parametrize("args", [("--help",), ("new-project", "-h")])
+def test_init_help_describes_optional_preset_without_installing(tmp_path, args):
+    result = _installer(tmp_path, "init", *args)
+    assert result.returncode == 0, result.stderr
+    assert "ai-ops init" in result.stdout and "[--preset" in result.stdout
+    assert _snapshot(tmp_path) == []
