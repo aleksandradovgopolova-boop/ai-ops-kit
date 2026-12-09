@@ -196,6 +196,7 @@ def test_child_and_pages_use_local_fonts_without_altering_parent_template(tmp_pa
 
     template = Path(build_data.__file__).with_name("index.html")
     original = template.read_bytes()
+    assert b'rel="stylesheet" href="https://fonts.googleapis.com/' in original
     assert build_data.child_console(tmp_path, None) == 0
     assert build_data.pages_artifact(tmp_path, tmp_path / "site") == 0
     for page in (tmp_path / "product-console.html", tmp_path / "site/index.html"):
