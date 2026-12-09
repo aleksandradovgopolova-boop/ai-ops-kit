@@ -350,12 +350,18 @@ def section_ledger(tmp: Path, prof: JsonDict, budget: Budget) -> list[JsonDict]:
 
 # ─── история в git ───────────────────────────────────────────────────────────────────────────────
 
+# Потолок одной git-операции замера: `git gc` на 100 000 записей занимал до ~50 с; зависший git не
+# должен вешать прогон (контракт tests/contracts/test_no_unbounded_git.py).
+GIT_TIMEOUT_S = 600
+
+
 def _git(repo: Path, *args: str) -> float:
     env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
            "GIT_AUTHOR_NAME": "spike", "GIT_AUTHOR_EMAIL": "spike@example.invalid",
            "GIT_COMMITTER_NAME": "spike", "GIT_COMMITTER_EMAIL": "spike@example.invalid"}
     t0 = time.perf_counter()
-    subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True)
+    subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True,
+                   timeout=GIT_TIMEOUT_S)
     return time.perf_counter() - t0
 
 
@@ -412,7 +418,7 @@ RUNNERS = {"concurrency": section_concurrency, "journal": section_journal,
 
 
 def environment() -> JsonDict:
-    git = subprocess.run(["git", "--version"], capture_output=True, text=True, check=False)
+    git = subprocess.run(["git", "--version"], capture_output=True, text=True, check=False, timeout=15)
     return {"python": platform.python_version(), "platform": platform.platform(),
             "machine": platform.machine(), "cpu_count": os.cpu_count(), "git": git.stdout.strip(),
             "fsync_note": ("на macOS os.fsync не делает F_FULLFSYNC: цена fsync здесь ниже, чем на "
