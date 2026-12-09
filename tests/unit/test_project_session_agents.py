@@ -151,6 +151,7 @@ def test_native_job_reaches_existing_acceptance_without_nested_provider(project,
     task, args, output = pending_review(project, monkeypatch, capsys)
     handoff = output["host_actions"]
     assert handoff["status"] == "awaiting_dispatch" and handoff["jobs"]
+    assert handoff["required_before_final_answer"] is True
     job = next(j for j in handoff["jobs"] if j["gate"] == "acceptance")
     request = project / job["request"]
     assert request.is_file() and sessions.digest(request.read_bytes()) == job["request_sha256"]
@@ -265,3 +266,34 @@ def test_known_failed_verification_can_be_fixed_without_reconcile_loop(project, 
     assert repaired["verification"]["phase"] == "finished"
     assert repaired["host_actions"]["status"] == "awaiting_dispatch"
     assert len(list(sessions.session_dir(project, "codex", "complete").glob("*.execution-claim"))) == 1
+
+
+@pytest.mark.parametrize("phase", [None, "running", "failed"])
+def test_active_transition_is_required_before_final_answer(project, monkeypatch, phase):
+    task, _ = start(project, monkeypatch, "codex", "research")
+    if phase:
+        task = dict(task, verification={"phase": phase})
+    state = sessions.load(project, "codex", "complete")
+    action = agents.response(project, task)["host_actions"]
+    assert action["required_before_final_answer"] is True
+    assert action["retry_without_new_evidence"] is False
+    assert sessions.load(project, "codex", "complete") == state
+
+
+def test_waiting_for_specialist_does_not_skip_available_review(project, pending_specialist):
+    action = agents.response(project, pending_specialist)["host_actions"]
+    assert action["jobs"] and action["next_action"] == "dispatch_review_jobs"
+    assert action["required_before_final_answer"] is True
+    assert action["retry_without_new_evidence"] is False
+
+
+def test_external_wait_allows_precise_blocker_without_repeating_finalize(project, pending_specialist):
+    _, digests = reviewer_receipts(project, pending_specialist, "codex", skip={"ai_red_team"})
+    waiting = agents.finalize(project, "codex", "complete", digests)
+    action = agents.response(project, waiting)["host_actions"]
+    assert action["jobs"] == [] and action["next_action"] == "await_external_evidence"
+    assert action["required_before_final_answer"] is False
+    assert action["retry_without_new_evidence"] is False
+    before = {p: p.read_bytes() for p in (project / ".ai/runtime").rglob("*") if p.is_file()}
+    assert agents.response(project, waiting)["host_actions"] == action
+    assert all(p.read_bytes() == raw for p, raw in before.items())

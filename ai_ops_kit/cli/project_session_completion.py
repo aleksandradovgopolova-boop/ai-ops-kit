@@ -674,6 +674,12 @@ def response(root, task, *, before_read=None, retry_digests=None, inherited=Fals
                 "Перед finalize сохрани содержательный ответ с выводами и ссылками на источники в proposal, "
                 "а выполненные проверки, результаты и известные ограничения — в verification. "
                 "Проверь diff и зафиксируй результат только в пределах своих прав.")
+    # Это обязательство текущего хоста в уже открытом ходе, не запуск новой модели.
+    action["required_before_final_answer"] = (
+        action["status"] in ("execute_plan", "refresh_review", "reconcile_execution", "resolve_checks")
+        or bool(action["jobs"])
+        or action.get("next_action") == "inspect_specialist_evidence")
+    action["retry_without_new_evidence"] = False
     result["host_actions"] = action
     return result
 
