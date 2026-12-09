@@ -751,6 +751,7 @@ Bounded context «Research» (extractable module): контракты ResearchRe
 - `ai_ops_kit/engine/tool_broker.py` — Tool Broker + Policy Engine: модель предлагает, политика решает (v2.36)
 - `ai_ops_kit/engine/tool_loop.py` — tool-calling петля: proposer → Policy → Broker → Evidence → контекст (механика, v2.42); + независимый ревьюер `make_reviewer_proposer`/`run_review` под read-only (writer ≠ judge, v2.83)
 - `ai_ops_kit/devtools/jsts_import_compare.py` — замер: импорты JS/TS регулярным выражением против синтаксического дерева (dev-only, #1408; итоги — `docs/evidence/1408-jsts-ast/`)
+- `ai_ops_kit/devtools/storage_spike.py` — замер пределов хранилища состояния: конкурентная дозапись JSONL, поиск по истории, рост истории в git, опорная точка SQLite (dev-only, #1415; итоги и триггеры перехода — `docs/evidence/1415-storage-spike/`)
 - `ai_ops_kit/devtools/workflow_contexts.py` — workflow GitHub: контекст на уровне workflow/job, где он недоступен, — GitHub отвергает файл целиком (dev-only, #1409)
 - `ai_ops_kit/devtools/mutation_probe.py` — прогон мутационных проб: снятие охраны обязано ронять названный тест (dev-only, 2026-08-14)
 - `docs/change-briefs/1482-mutation-executed-test.md` — mutation kill требует выполненного падающего test call; ошибки запуска не засчитываются.
@@ -827,6 +828,7 @@ workflow (release.yml: VERSION в main -> тег + Release; идемпотент
 
 - `.github/workflows/performance-baseline.yml` — гейт скорости и памяти (#1409): вручную и ночью по main; время — парой база/кандидат на одной машине, память — против принятой базы.
 - `tests/unit/test_performance_baseline_workflow.py` — триггеры, pinned actions и выбор базы гейта скорости и памяти.
+- `tests/unit/test_storage_spike.py` — проверки целостности замера #1415 не врут: целый журнал целый, разорванная строка и пропуск seq ловятся, конкурентная дозапись действительно происходит.
 - `tests/unit/test_perf_gate.py` — парное время, память против принятой базы, отказы до команд и повторный разбор CI-квитанций 13.11.2026.
 - `.github/workflows/package-quality.yml`
 - `.github/workflows/pr-smoke.yml`
