@@ -80,6 +80,31 @@ gates:
       {"done": true, "behavior_unchanged": "<причина>"} — причина попадает в warnings и в отчёт.
       Отсутствие команды тестов в стеке даёт unverifiable, НЕ «доказано».
 
+  phantom_completion:
+    id: phantom_completion
+    prevents: phantom_completion
+    evidence: {field: pending, false_positives: unavailable}
+    closed_by: validator
+    purpose: >
+      Отметка о выполнении ([x] в плане задачи openspec/changes/<id>/tasks.md или в критериях
+      приёмки features/<wid>/spec.yaml) обязана называть существующий файл реализации или теста
+      (`путь`, `путь::имя_теста`). Класс: phantom completion — пункт отмечен «сделано», а кода
+      за ним нет, и следующая сессия верит чекбоксу (#1404). Ссылка на несуществующий файл
+      краснеет так же, как её отсутствие; непрочитанный источник даёт unverified, а не «чисто».
+      Граница: ссылка доказывает привязку к коду, а не смысловое выполнение критерия — это
+      acceptance_verify.
+    stage: verification
+    blocking: false          # advisory до обкатки на живых прогонах; MVP-blocking ≤ 8 не трогаем
+    responsible_role: final-verifier
+    review_mode: read-only
+    validator: validate-phantom-completion   # runnable: ai_ops_kit/validation/validate_phantom_completion.py
+    human_approval: false
+    applicability: [QUICK, ENGINEERING, PRODUCT, VISUAL, AI_FEATURE, CRITICAL]   # пишущие в код
+    required_evidence: [checked_items_referenced]
+    exemption_policy: >
+      Пункт без кода (согласование, решение) закрывается пометкой «без кода: <причина>» или
+      «no-code: <причина>» — причина попадает в предупреждения отчёта; пустая причина краснеет.
+
   concurrency_preflight:
     id: concurrency_preflight
     prevents: concurrent_edit_collision

@@ -61,6 +61,7 @@ LLM-судьи или решение человека. В отчёте прог�
 | `knowledge_freshness` | validator | совещательный | validate-freshness |
 | `knowledge_integrity` | validator | совещательный | validate-references + validate-claims |
 | `own_medicine` | validator | совещательный | validate-own-medicine |
+| `phantom_completion` | validator | совещательный | validate-phantom-completion |
 | `plan_readiness` | validator | блокирующий | validate-plan |
 | `regression_test_evidence` | validator | совещательный | validate-regression-evidence |
 | `requirements` | validator | блокирующий | validate-requirements |
@@ -87,7 +88,7 @@ LLM-судьи или решение человека. В отчёте прог�
 | `visual_regression` | judge | блокирующий | final-verifier |
 
 
-**Итого: 19 машиной, 17 судьёй, 0 писателем, 0 человеком** (гейт `security` поднимается до
+**Итого: 20 машиной, 17 судьёй, 0 писателем, 0 человеком** (гейт `security` поднимается до
 человека сигналами задачи, а не постоянно).
 
 **Что изменилось 20.08.2026.** `documentation_updated` переведён из самозаявления в машинный:

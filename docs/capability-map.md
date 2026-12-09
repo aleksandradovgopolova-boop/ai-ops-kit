@@ -45,9 +45,9 @@ README ссылаются на неё, а не дублируют список �
 | Категория | Сколько |
 |---|---|
 | Команды владельца (`./ai-ops …`) | 39 |
-| Quality gates — всего | 36 |
+| Quality gates — всего | 37 |
 | — из них enforced (blocking) | 23 |
-| — из них advisory (partial) | 13 |
+| — из них advisory (partial) | 14 |
 | Роли в реестре | 42 |
 | **built≠wired модулей** | **1** |
 | planned / unsupported | 4 |
@@ -142,6 +142,7 @@ README ссылаются на неё, а не дублируют список �
 | `knowledge_integrity` | sync | partial (advisory) | Ссылки пакета резолвятся и утверждения документации согласованы с кодом (drift-control). |
 | `observability_readiness` | release | partial (advisory) | Мониторинг определён — логи, метрики, алерты, SLO для нового поведения. |
 | `own_medicine` | verify | partial (advisory) | Кит применяет к СЕБЕ ту культуру, которую доставляет дочкам. Перечень берётся из кода доставки (`deliver_assets` / `cmd_init`, разбор AST), а не переписывается руками, поэтому отстать от доставки може |
+| `phantom_completion` | verification | partial (advisory) | Отметка о выполнении ([x] в плане задачи openspec/changes/<id>/tasks.md или в критериях приёмки features/<wid>/spec.yaml) обязана называть существующий файл реализации или теста (`путь`, `путь::имя_те |
 | `plan_readiness` | plan-critique | built (enforced) | План исполним; зависимости и write-scope определены. |
 | `regression_test_evidence` | implementation | partial (advisory) | Правка ПОДТВЕРЖДЕНА: тест, приехавший вместе с ней, падает на коде ДО правки и проходит после. implementation_verification доказывает, что ничего не сломалось; этот гейт — что починилось то, что чинил |
 | `release_safety` | release | partial (advisory) | Релиз безопасен — feature flag предусмотрен, rollback описан, rollout спланирован. |

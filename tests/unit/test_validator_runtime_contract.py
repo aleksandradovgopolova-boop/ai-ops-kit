@@ -72,6 +72,7 @@ STANDALONE = [
     "validate_openspec_change",
     "validate_own_medicine",
     "validate_package_boundaries",
+    "validate_phantom_completion",  # #1404: standalone, на ките — not_applicable (rc 0)
     "validate_parallel_safety",   # 20.08.2026: standalone, читает свой registry/coordination-files.yaml
     "validate_pr_size",           # 28.08.2026: standalone, читает свой quality/pr-budget.yaml (fail-open без --base)
     "validate_pipeline_e2e",
