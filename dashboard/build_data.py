@@ -1307,6 +1307,10 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
                 data["modals"][key] = {"title": item["title"], "lead": "Источник пока отсутствует."}
             elif modal:
                 modal["path"] = item["path"]
+        sources = sum(bool(item["path"]) for item in data["spine"])
+        total = len(data["spine"])
+        data["artifact_source_status"] = (f"Источники артефактов: {sources} из {total}" if sources else
+                                          f"Источники артефактов не найдены (0 из {total})")
         if not (root / ".research").is_dir():
             data["discovery"] = None
     return data
@@ -1367,6 +1371,7 @@ def render_child_page(root: Path, page: Path):
     page.write_bytes(re.sub(rb"^<link data-hosted-font [^>]*>\r?\n", b"", template, flags=re.MULTILINE))
     if sync_snapshot(page, data) != 1:
         raise ValueError("Шаблон пульта повреждён")
+    print(data["artifact_source_status"], file=sys.stderr)
 
 
 def answer_offer(root: Path, answer: str) -> int:
