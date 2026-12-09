@@ -1405,7 +1405,7 @@ def enable_pages(root: Path) -> int:
             continue
         contents = local_source(root, str(path.relative_to(root))).read_text(encoding="utf-8")
         if re.search(r"deploy-pages@|upload-pages-artifact@|pages:\s*write|gh-pages", contents, re.I):
-            raise ValueError("В проекте уже есть издатель Pages. Включите --pages-output в его сборку.")
+            raise ValueError("В проекте уже есть издатель Pages. Обновляйте снимок отдельно от обязательных проверок и выпуска продукта (см. ai-run).")
     workflows.mkdir(parents=True, exist_ok=True)
     content = template.read_bytes()
     if target.is_symlink():

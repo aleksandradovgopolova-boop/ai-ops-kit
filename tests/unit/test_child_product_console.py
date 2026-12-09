@@ -125,6 +125,8 @@ def test_dedicated_pages_is_opt_in_and_repeatable(tmp_path):
     assert "AI_OPS_CONSOLE_PAGES == 'dedicated'" in build["if"]
     assert "default_branch" in build["if"]
     assert build["permissions"] == {"contents": "read"}
+    assert build["name"] == "ai-ops-console-build"
+    assert doc["jobs"]["deploy"]["name"] == "ai-ops-console-publish"
     assert doc["jobs"]["deploy"]["needs"] == "build"
     assert set(doc.get("on", doc.get(True))) == {"push", "schedule", "workflow_dispatch"}
 
@@ -202,3 +204,41 @@ def test_child_and_pages_use_local_fonts_without_altering_parent_template(tmp_pa
     for page in (tmp_path / "product-console.html", tmp_path / "site/index.html"):
         FontResources().feed(page.read_text(encoding="utf-8"))
     assert template.read_bytes() == original
+
+
+@pytest.mark.parametrize("prior", [None, b"previous snapshot"])
+@pytest.mark.parametrize("valid", [False, True])
+def test_optional_shared_pages_refresh(tmp_path, prior, valid):
+    import subprocess
+    from pathlib import Path
+
+    import yaml
+
+    kit = Path(build_data.__file__).resolve().parents[1]
+    guide = (kit / "commands/task/ai-run.md").read_text(encoding="utf-8")
+    snippet = re.search(r"```yaml\n(- name: Обновить снимок пульта\n.*?)\n```", guide, re.S)
+    step, = yaml.safe_load(snippet[1])
+    assert step["continue-on-error"] is True
+    managed = tmp_path / ".ai/managed"
+    managed.mkdir(parents=True)
+    (managed / "dashboard").symlink_to(kit / "dashboard", target_is_directory=True)
+    if valid:
+        build_data.child_console(tmp_path, None)
+    dest = tmp_path / "_site"
+    dest.mkdir()
+    console = dest / "product-console.html"
+    if prior is not None:
+        console.write_bytes(prior)
+    product = dest / "index.html"
+    product.write_bytes(b"product release")
+    result = subprocess.run([step["shell"], "-c", step["run"]], cwd=tmp_path, capture_output=True)
+    assert (b"::warning::" in result.stdout) == (not valid)
+    assert (result.returncode == 0) == valid
+    if valid:
+        assert len(snapshot(console)["spine"]) == 8
+    elif prior is None:
+        assert not console.exists()
+    else:
+        assert console.read_bytes() == prior
+    assert not list(tmp_path.glob("console-stage.*"))
+    assert product.read_bytes() == b"product release"

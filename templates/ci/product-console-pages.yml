@@ -11,6 +11,7 @@ permissions: {}
 
 jobs:
   build:
+    name: ai-ops-console-build
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && vars.AI_OPS_CONSOLE_PAGES == 'dedicated'
     runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
     timeout-minutes: 10
@@ -39,6 +40,7 @@ jobs:
           path: ${{ runner.temp }}/console-site
 
   deploy:
+    name: ai-ops-console-publish
     concurrency:
       group: github-pages
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
