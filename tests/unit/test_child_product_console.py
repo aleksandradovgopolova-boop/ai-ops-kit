@@ -295,3 +295,50 @@ def test_console_intro_stops_at_document_boundaries(tmp_path, body):
 def test_unpunctuated_roadmap_goal_ends_before_next_paragraph():
     title = "Разработчик видит, какие проверки обязательны для проекта"
     assert build_data._road_bullets(f"- {title}\n\nСлужебное пояснение.\n")["items"] == [title]
+
+
+def test_empty_console_reports_missing_artifact_sources_without_blocking(tmp_path, capsys):
+    assert build_data.child_console(tmp_path, None) == 0
+    page = tmp_path / "product-console.html"
+    message = "Источники артефактов не найдены (0 из 8)"
+    output = capsys.readouterr()
+    assert output.out.strip() == str(page)
+    assert message in output.err
+    assert snapshot(page)["artifact_source_status"] == message
+
+
+def test_pages_recounts_artifact_sources_from_current_child(tmp_path, capsys):
+    assert build_data.child_console(tmp_path, None) == 0
+    original = tmp_path / "product-console.html"
+    old_bytes = original.read_bytes()
+    capsys.readouterr()
+    doc = tmp_path / ".ai/project/context/product/ProductVision.md"
+    doc.parent.mkdir(parents=True)
+    doc.write_text("---\nstatus: draft\n---\n## Цель\nОписание", encoding="utf-8")
+    dest = tmp_path / "site"
+    assert build_data.pages_artifact(tmp_path, dest) == 0
+    output = capsys.readouterr()
+    message = "Источники артефактов: 1 из 8"
+    assert output.out.strip() == str(dest / "index.html")
+    assert message in output.err
+    data = snapshot(dest / "index.html")
+    assert data["artifact_source_status"] == message
+    assert next(item for item in data["spine"] if item["key"] == "vision")["state"] == "draft"
+    assert original.read_bytes() == old_bytes
+
+
+@pytest.mark.parametrize(("source", "content", "key", "expected"), [
+    ("docs/CAPABILITY_MAP.md", "# Возможности\nПоиск по документам", "capability", "documented"),
+    (".ai/project/context/product/ProductVision.md", "", "vision", "template"),
+    (".research", "обычный файл", "discovery", "missing"),
+])
+def test_source_status_uses_resolved_artifact_type(tmp_path, source, content, key, expected):
+    path = tmp_path / source
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    data = build_data.build(tmp_path, standalone=True)
+    item = next(x for x in data["spine"] if x["key"] == key)
+    assert item["state"] == expected
+    assert item["path"] == (None if expected == "missing" else source)
+    assert data["artifact_source_status"] == ("Источники артефактов не найдены (0 из 8)"
+                                             if expected == "missing" else "Источники артефактов: 1 из 8")

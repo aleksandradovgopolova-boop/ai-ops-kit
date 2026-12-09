@@ -2080,7 +2080,9 @@
       const when=d.generated_at?new Date(d.generated_at):null;
       const stamp=when&&!Number.isNaN(when.getTime())?`${when.getDate()}.${String(when.getMonth()+1).padStart(2,"0")}.${when.getFullYear()} ${String(when.getHours()).padStart(2,"0")}:${String(when.getMinutes()).padStart(2,"0")}`:"";
       $("src").classList.toggle("live", !!LIVE);
-      $("src-text").textContent=(d.archived_snapshot?"архивный снимок · ":LIVE?"данные загружены · ":"снимок · свежие данные недоступны · ")+(stamp||"дата неизвестна");
+      const sourceLabel=d.standalone && d.artifact_source_status ? `снимок · ${d.artifact_source_status} · ` :
+        d.archived_snapshot?"архивный снимок · ":LIVE?"данные загружены · ":"снимок · свежие данные недоступны · ";
+      $("src-text").textContent=sourceLabel+(stamp||"дата неизвестна");
     }
 
     // ── модальные окна разделов карты продукта ──────────────────────────────
