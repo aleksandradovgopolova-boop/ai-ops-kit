@@ -128,18 +128,36 @@ def product_tagline(root: Path):
 
     Источник — README.md (реальный артефакт), не выдумка. Нет README → None.
     """
-    t = _read(root, "README.md")
-    m = re.search(r"^#\s+.+?\n+\*\*(.+?)\*\*", t, re.DOTALL)
-    if not m:
+    readme = _read(root, "README.md")
+    heading = re.match(r"#[ \t]+[^\n]+\n", readme)
+    if not heading:
         return None
-    tagline = " ".join(m.group(1).split())
-    sub = None
-    rest = t[m.end():]
-    pm = re.search(r"^\s*([^\n#>].+?)(?:\n\n|\n#|\Z)", rest, re.DOTALL)
-    if pm:
-        first = re.split(r"(?<=[.])\s", " ".join(pm.group(1).split()))[0]
-        sub = first
-    return {"tagline": tagline, "subtitle": sub}
+    intro = readme[heading.end():]
+    # An introductory paragraph ends at a block boundary, even without a blank line.
+    intro = re.split(r"^ {0,3}(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$", intro,
+                     maxsplit=1, flags=re.MULTILINE)[0]
+    intro = re.split(r"^(?: {4}|\t| {0,3}(?:#{1,6}(?:[ \t]|$)|>|[-*+] |\d+[.)] |`{3}|~{3}))", intro,
+                     maxsplit=1, flags=re.MULTILINE)[0]
+    paragraphs = re.split(r"\n[ \t]*\n", intro.strip())
+    # Setext underlines and table separators both apply to the preceding line.
+    for pos, paragraph in enumerate(paragraphs[:3]):
+        if re.search(r"^ {0,3}(?:=+|-+|\|?[ \t]*:?-+:?(?:[ \t]*\|[ \t]*:?-+:?)+[ \t]*\|?)[ \t]*$", paragraph, re.MULTILINE):
+            paragraphs = paragraphs[:pos]
+            break
+    if not paragraphs:
+        return None
+    nav = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", paragraphs[0])
+    if nav in ("**Русский · English**", "**English · Русский**"):
+        paragraphs = paragraphs[1:]
+    if not paragraphs:
+        return None
+    lead = re.match(r"\*\*(.+?)\*\*", paragraphs[0], re.DOTALL)
+    if not lead:
+        return None
+    tagline = " ".join(lead[1].split())
+    following = paragraphs[0][lead.end():].strip() or (paragraphs[1] if len(paragraphs) > 1 else "")
+    subtitle = re.split(r"(?<=[.!?])\s+", " ".join(following.split()), maxsplit=1)[0]
+    return {"tagline": tagline, "subtitle": subtitle or None}
 
 
 def north_star(root: Path):
@@ -509,9 +527,9 @@ def _road_entries(block: str):
     """Ёмкие названия направлений из буллитов секции — на понятном языке, без id и YAML.
 
     Жирный заголовок, в том числе после `` `goal-id` — ``, — готовое название направления.
-    Без жирного заголовка берём фразу после id до первого предложения или запятой.
+    Без жирного заголовка берём фразу после id до конца первого предложения.
     """
-    for m in re.finditer(r"^-\s+(.+?)(?=\n-\s|\n\(|\n##\s|\Z)", block, re.DOTALL | re.MULTILINE):
+    for m in re.finditer(r"^-\s+(.+?)(?=\n[ \t]*\n|\n-\s|\n\(|\n##\s|\Z)", block, re.DOTALL | re.MULTILINE):
         raw = " ".join(m.group(1).split())
         goal = re.match(r"^`([^`]+)`\s*[—-]\s*", raw)
         rest = raw[goal.end():] if goal else raw
@@ -519,10 +537,8 @@ def _road_entries(block: str):
         if bold:
             label = bold.group(1)
         else:
-            label = re.split(r"[.,](?:\s|$)", rest)[0]
+            label = re.split(r"(?<=[.!?])(?:\s|$)", rest, maxsplit=1)[0]
         label = label.replace("`", "").strip().rstrip(":—- .").strip()
-        if not bold and len(label) > 90:
-            label = label[:88].rstrip() + "…"
         if label:
             yield goal.group(1) if goal else None, label
 

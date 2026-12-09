@@ -260,3 +260,38 @@ def test_upgrade_dedicated_publisher_preserves_owner_edits(tmp_path):
     publisher.write_bytes(previous)
     assert build_data.enable_pages(tmp_path) == build_data.enable_pages(tmp_path) == 0
     assert publisher.read_bytes() == (root / "templates/ci/product-console-pages.yml").read_bytes()
+
+
+def test_console_keeps_product_intro_and_roadmap_goal(tmp_path):
+    readme = "# Свет\n\n**Русский · [English](README.en.md)**\n\n**Свет для\nкоманды.**\nОписание сервиса. Остальные детали.\n"
+    title = "Команда видит, какие работы готовы к выпуску"
+    road = f"# Карта\n\n## Сейчас\n- `visible-work` — {title}. Пояснение.\n"
+    (tmp_path / "README.md").write_text(readme, encoding="utf-8")
+    (tmp_path / "ROADMAP.md").write_text(road, encoding="utf-8")
+    assert build_data.child_console(tmp_path, None) == 0
+    data = snapshot(tmp_path / "product-console.html")
+    assert data["product_tagline"] == {"tagline": "Свет для команды.", "subtitle": "Описание сервиса."}
+    assert data["roadmap"][0]["items"] == [title]
+    plan = {"goals": [{"id": "visible-work", "status": "active"}]}
+    assert build_data.goals(plan, road)["titles"]["visible-work"] == title
+    assert (tmp_path / "README.md").read_text(encoding="utf-8") == readme
+    assert (tmp_path / "ROADMAP.md").read_text(encoding="utf-8") == road
+
+
+@pytest.mark.parametrize("body", ["Обычное введение.\n\n**Позднее выделение**",
+                                  "## Настройка\n\n**Шлюз моделей**",
+                                  "**Описание.**\n\n## Настройка\n\nСлужебный текст",
+                                  "**Описание.**\n\nНастройка\n---------\nЗапустите make.",
+                                  "**Описание.**\n\n| ОС | Команда |\n|---|---|",
+                                  "**Описание.**\n\n***\n\nТехнические данные",
+                                  "**Описание.**\n***\n\n## Установка",
+                                  "**Описание.**\n_ _ _\nТехнические данные"])
+def test_console_intro_stops_at_document_boundaries(tmp_path, body):
+    (tmp_path / "README.md").write_text(f"# Свет\n\n{body}\n", encoding="utf-8")
+    expected = {"tagline": "Описание.", "subtitle": None} if body.startswith("**Описание") else None
+    assert build_data.product_tagline(tmp_path) == expected
+
+
+def test_unpunctuated_roadmap_goal_ends_before_next_paragraph():
+    title = "Разработчик видит, какие проверки обязательны для проекта"
+    assert build_data._road_bullets(f"- {title}\n\nСлужебное пояснение.\n")["items"] == [title]
