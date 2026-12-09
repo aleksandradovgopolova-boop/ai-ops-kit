@@ -79,7 +79,7 @@ def outcome_decision_candidates(child_root) -> list:
     return proj.get("candidates") or []
 
 
-def gather_candidates(child_root) -> list:
+def gather_candidates(child_root, *, roadmap=None) -> list:
     """Union кандидатов из ТРЁХ источников: находки дочек + непокрытые направления роадмапа +
     недобравшие фичи как продуктовые решения.
 
@@ -88,12 +88,14 @@ def gather_candidates(child_root) -> list:
     `outcome_decision_candidates`, делает диск-I/O по `features/*/` перед чистым проектором: его
     ОБОРАЧИВАЕМ симметрично инбоксу, чтобы сбой сбора исходов не ронял команду `candidates`. Глушителя
     `except: pass` тут нет — на сбое честно берём пустой список этого источника (это НЕ «кандидатов
-    нет», а «источник не собрался»; остальные два всё равно отработают). -> list[dict]."""
+    нет», а «источник не собрался»; остальные два всё равно отработают). Можно передать результат чтения роадмапа, чтобы CLI использовал один снимок."""
     from ai_ops_kit.intelligence import child_findings, roadmap_candidates
     root = Path(child_root)
     out: list = []
     out.extend(child_findings.project_findings(root).get("candidates") or [])
-    out.extend(roadmap_candidates.project_uncovered_directions(root).get("candidates") or [])
+    if roadmap is None:
+        roadmap = roadmap_candidates.project_uncovered_directions(root)
+    out.extend(roadmap["candidates"])
     try:
         decision = outcome_decision_candidates(root)
     except Exception:  # noqa: BLE001 — сбой источника исходов не роняет команду candidates
@@ -132,12 +134,18 @@ def _source_label(cand: dict) -> str:
     return _SOURCE_LABEL.get(str(cand.get("source") or ""), "наблюдение из прогона")
 
 
-def _list_candidates(child_root, cands, js: bool) -> int:
+def _list_candidates(cands, roadmap, js: bool) -> int:
     """Показать кандидатов (только чтение)."""
     if js:
-        print(json.dumps({"kind": "TaskCandidates", "count": len(cands), "candidates": cands},
-                         ensure_ascii=False, indent=2))
+        report = {"kind": "TaskCandidates", "count": len(cands), "candidates": cands}
+        if not roadmap["readable"]:
+            report.update(plan_readable=False, note=roadmap["note"], next_step=roadmap["next_step"])
+        print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0
+    if not roadmap["readable"]:
+        print(f"Список неполон: {roadmap['note']}\n{roadmap['next_step']}")
+        if not cands:
+            return 0
     if not cands:
         print("Кандидатов нет: непокрытых направлений роадмапа и открытых наблюдений не найдено.\n"
               "Это не «нечего делать» — это «резать пока нечего» по прочитанным источникам.")
@@ -149,11 +157,13 @@ def _list_candidates(child_root, cands, js: bool) -> int:
         print(f"    откуда: {_source_label(c)}")
         if c.get("rationale"):
             print(f"    почему: {c['rationale']}")
-        print(f"    принять: ./ai-ops candidates accept {c.get('id')}")
+        if roadmap["readable"]:
+            print(f"    принять: ./ai-ops candidates accept {c.get('id')}")
         if str(c.get("source") or "") == "child-finding":
             # Наблюдение-кандидат можно СНЯТЬ как неактуальное (уже исправлено/протухло) — с причиной.
             print(f"    снять:   ./ai-ops candidates decline {c.get('id')} --why \"уже исправлено\"")
-    print("\nПринять всех: ./ai-ops candidates accept --all")
+    if roadmap["readable"]:
+        print("\nПринять всех: ./ai-ops candidates accept --all")
     return 0
 
 
@@ -304,11 +314,21 @@ def run_candidates(child_root, a) -> int:
     root = Path(child_root)
     args = _positionals(a)
     verb = (args[0].strip().lower() if args else "list")
-    cands = gather_candidates(root)
+    from ai_ops_kit.intelligence import roadmap_candidates
+    roadmap = roadmap_candidates.project_uncovered_directions(root)
+    take_all = bool(getattr(a, "all", False))
+    if verb == "accept" and take_all and not roadmap["readable"]:
+        if js:
+            print(json.dumps({"ok": False, "applied": False, "to_add": [], "skipped_existing": [],
+                              "skipped_no_goal": [], "skipped_collision": [], "error": roadmap["note"],
+                              "next_step": roadmap["next_step"]}, ensure_ascii=False))
+        else:
+            print(f"Принять не удалось: {roadmap['note']}\n{roadmap['next_step']}")
+        return 1
+    cands = gather_candidates(root, roadmap=roadmap)
     if verb in ("", "list"):
-        return _list_candidates(root, cands, js)
+        return _list_candidates(cands, roadmap, js)
     if verb == "accept":
-        take_all = bool(getattr(a, "all", False))
         ids = args[1:]
         return _accept_candidates(root, cands, ids, take_all, js, goal=getattr(a, "goal", None))
     if verb in ("decline", "dismiss", "resolve"):

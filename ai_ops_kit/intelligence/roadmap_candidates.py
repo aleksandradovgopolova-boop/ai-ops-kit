@@ -64,7 +64,7 @@ def project_uncovered_directions(child_root) -> dict:
     """READ-ONLY проекция непокрытых направлений роадмапа в задачи-кандидаты.
 
     -> {"schema_version", "kind": "RoadmapDirectionCandidates", "readable", "direction_count",
-        "uncovered_count", "candidates": [...], ["note"]}.
+        "uncovered_count", "candidates": [...], ["note"], ["next_step"]}.
 
     `readable: false` — план не прочитан (нет файла или битый): честное «не знаю», а НЕ «резать
     нечего». Ничего не пишет и не бросает: обратный канал обогащает очередь владельца, а не является
@@ -76,15 +76,16 @@ def project_uncovered_directions(child_root) -> dict:
     root = Path(child_root)
 
     try:
-        plan = _plan.load(root)
+        plan_path = _plan.plan_path(root)
+        plan = _plan.load(root, path=plan_path)
     except _plan.PlanCorrupt as e:
         return {**base, "readable": False, "direction_count": 0, "uncovered_count": 0,
-                "candidates": [], "note": f"план не прочитан ({e}) — состояние покрытия неизвестно, "
-                                          f"это не «непокрытых направлений нет»"}
+                "candidates": [], "note": f"план не прочитан ({e})",
+                "next_step": "Исправьте ошибку в указанном файле и проверьте список: ./ai-ops candidates"}
     if plan is None:
         return {**base, "readable": False, "direction_count": 0, "uncovered_count": 0,
-                "candidates": [], "note": "плана нет — резать направления не из чего; это «не знаю», "
-                                          "а не «всё покрыто»"}
+                "candidates": [], "next_step": "Посмотрите, какой план предложит Кит: ./ai-ops bootstrap",
+                "note": f"план не найден ({plan_path.relative_to(root).as_posix()})"}
 
     # История опциональна и на ОТБОР непокрытых не влияет (покрытость = сам факт work_ids, а
     # горизонт SHIPPED считается по исходам, не по истории). Битую историю не выдаём за пустую —

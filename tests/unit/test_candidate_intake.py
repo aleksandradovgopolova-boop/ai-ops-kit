@@ -508,3 +508,77 @@ def test_unusable_plan_is_an_actionable_refusal_before_any_work(tmp_path, obstac
         assert ai_ops_cli.main(["bootstrap", str(tmp_path), "--apply", "--json"]) == 1
         assert not (tmp_path / "ROADMAP.md").exists()
         assert list(path.iterdir()) == []
+
+
+@pytest.mark.parametrize("as_json", [False, True])
+@pytest.mark.parametrize("state", ["missing", "corrupt"])
+def test_bulk_accept_unreadable_plan_is_not_an_empty_queue(tmp_path, capsys, state, as_json):
+    import json
+    from ai_ops_kit.cli import ai_ops_cli
+
+    path = tmp_path / "planning" / "plan.yaml"
+    path.parent.mkdir()
+    args = ["candidates", str(tmp_path), "accept", "--all"]
+    if as_json:
+        args.append("--json")
+    if state == "corrupt":
+        path.write_bytes(b"work: [\n")
+    assert ai_ops_cli.main(args) == 1
+    out = capsys.readouterr().out
+    hint = "./ai-ops bootstrap" if state == "missing" else "Исправьте"
+    if as_json:
+        refusal = json.loads(out)
+        assert refusal["applied"] is False and refusal["error"] and hint in refusal["next_step"]
+    else:
+        assert hint in out
+    assert (path.read_bytes() if path.exists() else None) == (b"work: [\n" if state == "corrupt" else None)
+
+
+def test_bulk_accept_recovers_then_reports_verified_empty_queue(tmp_path, capsys):
+    import json
+    from ai_ops_kit.cli import ai_ops_cli
+
+    repo = _fixture_repo(tmp_path)
+    path = dp.plan_path(repo)
+    path.write_text("work: true\n", encoding="utf-8")
+    args = ["candidates", str(repo), "accept", "--all", "--json"]
+    assert ai_ops_cli.main(args) == 1
+    assert json.loads(capsys.readouterr().out)["applied"] is False
+    path.write_text(_PLAN_TEXT, encoding="utf-8")
+    assert ai_ops_cli.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["applied"] is True
+    accepted = path.read_bytes()
+    assert [item["id"] for item in dp.items(dp.load(repo))].count("uncovered-direction") == 1
+    assert ai_ops_cli.main(args) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "ok": True, "to_add": [], "skipped_existing": [], "applied": False, "reason": "кандидатов нет"}
+    assert path.read_bytes() == accepted
+
+
+@pytest.mark.parametrize("as_json", [False, True])
+def test_list_keeps_child_finding_but_bulk_accept_refuses_partial_plan(tmp_path, capsys, as_json):
+    import json
+    from ai_ops_kit.cli import ai_ops_cli
+
+    _write_obs(tmp_path, "obs-example", state="delivered")
+    path = tmp_path / "planning" / "plan.yaml"
+    path.parent.mkdir()
+    path.write_bytes(b"goals: [\n")
+    flags = ["--json"] if as_json else []
+    argv = ["candidates", str(tmp_path)]
+    assert ai_ops_cli.main(argv + flags) == 0
+    output = capsys.readouterr().out
+    if as_json:
+        report = json.loads(output)
+        assert [c["id"] for c in report["candidates"]] == ["cand-obs-example"]
+        assert report["plan_readable"] is False and report["next_step"]
+    else:
+        assert "cand-obs-example" in output and "Список неполон" in output
+        assert "candidates accept --all" not in output
+    assert ai_ops_cli.main(argv + ["accept", "--all"] + flags) == 1
+    if as_json:
+        refusal = json.loads(capsys.readouterr().out)
+        for field in ("to_add", "skipped_existing", "skipped_no_goal", "skipped_collision"):
+            assert refusal[field] == []
+    assert path.read_bytes() == b"goals: [\n"
+    assert _obs_doc(tmp_path, "obs-example")["state"] == "delivered"
