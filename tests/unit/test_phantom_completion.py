@@ -223,3 +223,58 @@ def test_validator_unverified_is_not_zero(repo):
     res = _run(repo, "--json")
     assert res.returncode == 1
     assert json.loads(res.stdout)["verdict"] == "unverified"
+
+
+# ─── ревью #1404: фенсы, неизвестная форма раздела, формы ссылок ─────────────────────────────────
+
+@pytest.mark.parametrize("fence", ["```", "~~~"])
+def test_checkbox_inside_code_fence_is_not_an_item(repo, fence):
+    _tasks(repo, f"Пример разметки:\n{fence}markdown\n- [x] example\n{fence}\n"
+                 "- [x] 1.1 `src/pricing.py`\n")
+    rep = pc.scan(repo)
+    assert rep["verdict"] == "clean", rep
+    assert rep["checked"] == 1
+
+
+@pytest.mark.parametrize("node", [
+    "    criteria:\n      - '[x] AC-1 tests/test_pricing.py'\n",
+    "    items:\n      - '[x] AC-1'\n",
+    "    status: complete\n",
+])
+def test_unknown_dict_shape_of_acceptance_is_unverified(repo, node):
+    _write(repo, "features/pricing/spec.yaml",
+           "sections:\n  acceptance_criteria:\n" + node)
+    assert pc.scan(repo)["verdict"] == "unverified"
+
+
+@pytest.mark.parametrize("status", ["missing", "declined", "not_applicable", "needs_human"])
+def test_not_provided_acceptance_status_is_honest_silence(repo, status):
+    _write(repo, "features/pricing/spec.yaml",
+           f"sections:\n  acceptance_criteria:\n    status: {status}\n")
+    assert pc.scan(repo)["verdict"] in {"clean", "not_applicable"}
+
+
+def test_list_items_with_own_marker_are_not_double_wrapped(repo):
+    _write(repo, "features/pricing/spec.yaml",
+           "sections:\n  acceptance_criteria:\n"
+           "    - '- [x] AC-1 без ссылки'\n    - '[x] AC-2 tests/test_pricing.py'\n")
+    rep = pc.scan(repo)
+    assert rep["checked"] == 2
+    assert rep["verdict"] == "phantom"
+    assert rep["findings"][0]["item"] == "AC-1 без ссылки"
+
+
+@pytest.mark.parametrize("ref", [
+    "`src/pricing.py:1`", "src/pricing.py:1-2", "[код](src/pricing.py)", "`./src/pricing.py`",
+    "`src/`", "src/",
+])
+def test_reference_forms_resolve(repo, ref):
+    _tasks(repo, f"- [x] 1.1 готово {ref}\n")
+    assert pc.scan(repo)["verdict"] == "clean", ref
+
+
+def test_dangling_reason_suggests_marking_intentional_removal(repo):
+    _tasks(repo, "- [x] 1.1 удалить `src/old.py`\n")
+    rep = pc.scan(repo)
+    assert rep["verdict"] == "phantom"
+    assert "без кода: удалён" in rep["findings"][0]["reason"]

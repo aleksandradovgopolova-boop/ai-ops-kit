@@ -7,12 +7,14 @@
 
 ЧТО СЧИТАЕТСЯ ДОКАЗАТЕЛЬСТВОМ (решено по коду кита, а не придумано). Ссылка в тексте отмеченного
 пункта (с его строками-продолжениями) на СУЩЕСТВУЮЩИЙ файл репозитория: `путь` в обратных кавычках
-или голый путь с «/» и расширением; для теста — `путь::имя`, и тогда имя обязано встречаться в
-файле. Опора — два прецедента: `evidence`/`finding` в плане обязаны резолвиться от корня
+или голый путь с «/» и расширением, `путь:12`/`путь:12-20`, цель markdown-ссылки `[т](путь)`,
+каталог `src/`; для теста — `путь::имя`. `путь::имя` — СЛАБАЯ привязка: проверяется лишь, что имя
+встречается в файле, а не что там определён такой тест. Блоки кода (```/~~~) пунктами не считаются. Опора — два прецедента: `evidence`/`finding` в плане обязаны резолвиться от корня
 (`planning.delivery_plan`), а цитата судьи заземляется в названном файле (`engine.acceptance_verify`).
 Ссылка на несуществующий файл хуже её отсутствия — она краснеет так же, как отсутствие ссылки.
 
-ЧЕСТНАЯ ГРАНИЦА. Ссылка доказывает, что отметка ПРИВЯЗАНА к реальному коду или тесту, а не что
+ЧЕСТНАЯ ГРАНИЦА. Эвристики по глаголам («удалить `src/old.py`») нет: ссылка на удалённый файл
+краснеет, а причина подсказывает пометить намеренное удаление «без кода: удалён». Ссылка доказывает, что отметка ПРИВЯЗАНА к реальному коду или тесту, а не что
 критерий ВЫПОЛНЕН по смыслу: смысловую сверку делает `acceptance_verify` (независимый судья), и
 сторож её не подменяет. Что названный тест проходит, сторож тоже не утверждает.
 
@@ -37,8 +39,19 @@ import yaml
 
 _ITEM = re.compile(r"^(?P<indent>\s*)(?:[-*+]|\d+[.)])\s+\[(?P<mark>[ xX])\]\s*(?P<body>.*)$")
 _BACKTICK = re.compile(r"`([^`\s]+)`")
-_REF = re.compile(r"^(?P<path>[\w./-]+\.(?P<ext>[A-Za-z][A-Za-z0-9]{0,9}))"
+# Цель markdown-ссылки `[текст](src/a.py)` — тоже ссылка на файл.
+_MD_LINK = re.compile(r"\]\(([^)\s]+)\)")
+# `путь:12` и `путь:12-20` — ссылка на строки файла; суффикс снимается, проверяется сам файл.
+_REF = re.compile(r"^(?P<path>[\w./-]+\.(?P<ext>[A-Za-z][A-Za-z0-9]{0,9}))(?::\d+(?:-\d+)?)?"
                   r"(?:::(?P<name>[A-Za-z_][\w.\[\]:-]*))?$")
+# Каталог (`src/`) — ссылка, если оканчивается «/»: «реализация в каталоге» тоже называет место.
+_DIR_REF = re.compile(r"^(?P<path>[\w.-][\w./-]*/)$")
+_FENCE = re.compile(r"^\s*(```|~~~)")
+_ITEM_MARKER = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
+# Статусы раздела, не заполненного НАМЕРЕННО (словарь spec_levels.SECTION_STATUSES): критериев нет
+# честно, а не «не прочитали». `needs_human` — долг, но отметок `[x]` в нём ещё нет.
+_NOT_PROVIDED = {"missing", "declined", "not_applicable", "needs_human"}
+_SECTION_META_KEYS = {"status", "note"}
 _EXEMPT = re.compile(r"(?:без кода|no-code)\s*:\s*(?P<reason>[^)\n]*)", re.IGNORECASE)
 _TRIM = ",.;:!?()[]{}«»\"'"
 # Путь без «/» засчитывается ссылкой только с узнаваемым расширением файла: иначе `config.timeout`
@@ -61,6 +74,9 @@ def _rel(path: Path, root: Path) -> str:
 
 def _candidate(token: str, backticked: bool):
     token = token.strip(_TRIM) if not backticked else token
+    d = _DIR_REF.match(token)
+    if d:
+        return d["path"], None
     m = _REF.match(token)
     if not m:
         return None
@@ -72,9 +88,9 @@ def _candidate(token: str, backticked: bool):
 def references(text: str) -> list:
     """Ссылки на файлы в тексте пункта -> [(путь, имя|None)] без повторов, в порядке появления."""
     found = []
-    for tok in _BACKTICK.findall(text):
+    for tok in _BACKTICK.findall(text) + _MD_LINK.findall(text):
         found.append(_candidate(tok, backticked=True))
-    for tok in _BACKTICK.sub(" ", text).split():
+    for tok in _MD_LINK.sub(" ", _BACKTICK.sub(" ", text)).split():
         found.append(_candidate(tok, backticked=False))
     out = []
     for ref in found:
@@ -88,6 +104,8 @@ def _resolve_problem(root: Path, path: str, name) -> str | None:
     target = (root / path).resolve()
     if not target.is_relative_to(root.resolve()):
         return f"`{path}` указывает за пределы репозитория"
+    if path.endswith("/"):
+        return None if target.is_dir() else f"названный каталог `{path}` не существует"
     if not target.is_file():
         return f"названный файл `{path}` не существует"
     if name:
@@ -108,8 +126,15 @@ def checked_items(text: str) -> list:
     реализацию часто стоит строкой ниже. Соседний пункт продолжением не бывает, поэтому ссылка из
     неотмеченного соседа отмеченному не засчитывается.
     """
-    items, cur = [], None
+    items, cur, fence = [], None, None
     for no, line in enumerate(text.splitlines(), start=1):
+        f = _FENCE.match(line)
+        if f and (fence is None or f.group(1) == fence):
+            fence = None if fence else f.group(1)     # пример в блоке кода — не пункт
+            cur = None
+            continue
+        if fence:
+            continue
         m = _ITEM.match(line)
         if m:
             cur = None
@@ -131,7 +156,8 @@ def judge_item(root: Path, item: dict) -> dict:
     problems = [p for p in (_resolve_problem(root, path, name) for path, name in refs) if p]
     if problems:
         return {"status": "phantom", "kind": "dangling_reference",
-                "reason": "отмечено выполненным, но " + "; ".join(problems)}
+                "reason": "отмечено выполненным, но " + "; ".join(problems)
+                + " (если файл удалён намеренно — пометь пункт «без кода: удалён»)"}
     if refs:
         return {"status": "proven", "kind": None, "reason": None}
     ex = _EXEMPT.search(item["text"])
@@ -156,6 +182,24 @@ def _read_text(path: Path) -> str:
         raise SourceError(f"файл не читается ({exc.strerror or exc})") from exc
 
 
+def _dict_section_text(node: dict) -> str:
+    """{status, content|text|value} -> текст. Иная форма (`{criteria: […]}`, `{status: complete}`
+    без текста) — НЕ «критериев нет», а непрочитанный источник: молчание было бы ложным зелёным."""
+    status = node.get("status")
+    for key in _SPEC_TEXT_KEYS:
+        if key in node:
+            val = node[key]
+            if val is not None and not isinstance(val, str):
+                raise SourceError(f"acceptance_criteria.{key}: неизвестная форма")
+            if (val or "").strip() or status in _NOT_PROVIDED:
+                return val or ""
+            raise SourceError(f"acceptance_criteria: статус {status!r}, а текста нет")
+    if status in _NOT_PROVIDED and set(node) <= _SECTION_META_KEYS:
+        return ""
+    raise SourceError("acceptance_criteria: неизвестная форма раздела "
+                      f"(ключи {sorted(map(str, node))})")
+
+
 def _section_text(node) -> str:
     if node is None:
         return ""
@@ -164,14 +208,9 @@ def _section_text(node) -> str:
     if isinstance(node, list):
         if not all(isinstance(x, str) for x in node):
             raise SourceError("acceptance_criteria: пункт списка не строка")
-        return "\n".join(f"- {x}" for x in node)
+        return "\n".join(x if _ITEM_MARKER.match(x) else f"- {x}" for x in node)
     if isinstance(node, dict):
-        for key in _SPEC_TEXT_KEYS:
-            if key in node:
-                if node[key] is None or isinstance(node[key], str):
-                    return node[key] or ""
-                raise SourceError(f"acceptance_criteria.{key}: неизвестная форма")
-        return ""
+        return _dict_section_text(node)
     raise SourceError("acceptance_criteria: неизвестная форма раздела")
 
 
