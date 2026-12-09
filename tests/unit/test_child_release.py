@@ -105,6 +105,11 @@ def test_workflow_is_delivered_and_tags_only_after_checks_and_ready():
     # запись — только у джобы выпуска; весь workflow читает (контракт цепочки поставки дочек)
     assert wf["permissions"] == {"contents": "read"}
     assert wf["jobs"]["release"]["permissions"] == {"contents": "write"}
+    # The child release must not run the console builder or wait for its workflow.
+    triggers = wf.get("on", wf.get(True))
+    release_inputs = yaml.safe_dump({"on": triggers, "jobs": wf["jobs"]}).lower()
+    for console_entry in ("product console pages", "ai-ops-console-", "product-console", "dashboard/build_data.py"):
+        assert console_entry not in release_inputs
     steps = wf["jobs"]["release"]["steps"]
     order = [next(i for i, s in enumerate(steps) if key in s.get("run", "")) for key in
              ("child_release.py checks", "child_release.py notes", "--stage ready", "gh release create")]

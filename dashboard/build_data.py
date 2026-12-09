@@ -28,6 +28,7 @@ import os
 import tempfile
 import re
 import subprocess
+import shutil
 import sys
 import tarfile
 from pathlib import Path
@@ -1345,7 +1346,9 @@ def render_child_page(root: Path, page: Path):
         if view.get("sections"):
             data["modals"]["project-sections"] = {"title": "Разделы проекта", "sections": [
                 {"h": row["title"], "body": row["text"]} for row in view["sections"]]}
-    page.write_bytes(Path(__file__).with_name("index.html").read_bytes())
+    template = Path(__file__).with_name("index.html").read_bytes()
+    # Single-file child consoles use the system fallbacks from the shared CSS.
+    page.write_bytes(re.sub(rb"^<link data-hosted-font [^>]*>\r?\n", b"", template, flags=re.MULTILINE))
     if sync_snapshot(page, data) != 1:
         raise ValueError("Шаблон пульта повреждён")
 
@@ -1403,7 +1406,7 @@ def enable_pages(root: Path) -> int:
             continue
         contents = local_source(root, str(path.relative_to(root))).read_text(encoding="utf-8")
         if re.search(r"deploy-pages@|upload-pages-artifact@|pages:\s*write|gh-pages", contents, re.I):
-            raise ValueError("В проекте уже есть издатель Pages. Включите --pages-output в его сборку.")
+            raise ValueError("В проекте уже есть издатель Pages. Обновляйте снимок отдельно от обязательных проверок и выпуска продукта (см. ai-run).")
     workflows.mkdir(parents=True, exist_ok=True)
     content = template.read_bytes()
     if target.is_symlink():
@@ -1411,8 +1414,19 @@ def enable_pages(root: Path) -> int:
     if not target.exists():
         with target.open("xb") as stream:
             stream.write(content)
-    elif target.read_bytes() != content:
-        raise ValueError("Существующий workflow изменён владельцем")
+    else:
+        previous = target.read_bytes()
+        if previous != content:
+            # Only the unmodified publisher shipped through 4.18.3 can be upgraded.
+            if hashlib.sha256(previous).hexdigest() != "4fa208ade604a870a9c8d971c62be92c948e5cd8f022f59159c2d27d661b4dbb":
+                raise ValueError("Существующий workflow изменён владельцем")
+            with tempfile.TemporaryDirectory(dir=workflows) as tmp:
+                replacement = Path(tmp) / target.name
+                replacement.write_bytes(content)
+                shutil.copymode(target, replacement)
+                if target.is_symlink() or target.read_bytes() != previous:
+                    raise ValueError("Workflow изменился во время подготовки")
+                os.replace(replacement, target)
     print("Workflow подготовлен. Для отдельного сайта пульта выберите GitHub Actions в Settings → Pages "
           "и задайте переменную репозитория AI_OPS_CONSOLE_PAGES=dedicated.")
     return 0
