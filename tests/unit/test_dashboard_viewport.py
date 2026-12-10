@@ -314,7 +314,7 @@ def test_project_can_choose_theme_blocks_and_sections(tmp_path, dashboard_data):
         "text": "КомандаТекст", "focus": True}
 
 
-@pytest.fixture(scope="module", params=[390, 1280])
+@pytest.fixture(scope="module", params=[320, 390, 1280])
 def public_console_page(request, tmp_path_factory):
     """Execute the shipped reader/renderer; only the public API is a fixture."""
     width = request.param
@@ -328,6 +328,7 @@ def public_console_page(request, tmp_path_factory):
     build_data.render_child_page(work, page)
     data = build_data.build(work, standalone=True)
     data.update(product_name='Child', version='0.1.0-rc.13', channel='candidate', repo={'owner':'owner','name':'child','blob_base':'https://github.com/owner/child/blob/'+'a'*40})
+    data['roadmap']=[{'key':key,'label':label,'items':['Подтверждённый пункт'],'total':1} for key,label in [('now','Сейчас'),('next','Дальше'),('later','Позже')]]
     data['github_sources'] = {'public_api':True,'checks':['dashboard-check.yml','quality.yml'],'deployment':{'workflow':'pages.yml','job':'publish'}}
     data['product_metric_definitions'] = [{'id':str(i),'name':name,'value':None,'state':'unmeasured','source':'metrics.md'} for i,name in enumerate(['Время сборки','Доля без ручных исправлений','Количество дашбордов'])]
     build_data.sync_snapshot(page, data)
@@ -360,12 +361,27 @@ def public_console_page(request, tmp_path_factory):
       await until(()=>health().includes('Опубликовано: aaaaaaa')&&!q('#github-refresh').disabled);
       const confirmed={text:health(),links:[...q('#health-evidence').querySelectorAll('a')].map(a=>a.href),metrics:q('#overview').textContent,overflow:document.documentElement.scrollWidth>innerWidth+1};
       const after=evidenceRequests.length;
+      const spineTarget=q('#spine [data-modal=metrics]');
+      const target=spineTarget?.offsetParent!==null?spineTarget:q('#overview [data-modal=metrics]');
+      const returnContainer=target.closest('[id]').id;
+      const key=target.getAttribute('data-modal');target.focus();target.click();
+      await until(()=>!q('#backdrop').hidden);
+      q('#github-refresh').click();await until(()=>!q('#github-refresh').disabled);
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+      await until(()=>q('#backdrop').hidden);
+      const focusReturned=document.activeElement.getAttribute('data-modal')===key&&document.activeElement.closest('[id]').id===returnContainer;
+      const horizon=q('#road .rh.next');horizon.focus();horizon.click();
+      await until(()=>!q('#backdrop').hidden);
+      q('#github-refresh').click();await until(()=>!q('#github-refresh').disabled);
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+      await until(()=>q('#backdrop').hidden);
+      const siblingFocus=document.activeElement.matches('#road .rh.next');
       evidencePhase='issues-offline';q('#github-refresh').click();
       await until(()=>q('#src-text').textContent.includes('не обновлён')&&!q('#github-refresh').disabled);
       const partial={health:health(),tasks:q('#tasks-count').textContent,footer:q('#src-text').textContent};
       evidencePhase='offline';q('#github-refresh').click();
       await until(()=>q('#src-text').textContent.includes('не обновлён')&&!q('#github-refresh').disabled);
-      return {confirmed,partial,before,after,fallback:health(),footer:q('#src-text').textContent,requests:evidenceRequests};
+      return {confirmed,partial,before,after,focusReturned,siblingFocus,fallback:health(),fallbackOverflow:document.documentElement.scrollWidth>innerWidth+1,footer:q('#src-text').textContent,requests:evidenceRequests};
     })()'''
     result = measure_in_chrome(chrome,page,width,1000,probe)
     result['file_unchanged'] = page.read_bytes() == original
@@ -384,6 +400,7 @@ def test_child_console_api_failure_preserves_confirmed_evidence(public_console_p
     assert 'Опубликовано: aaaaaaa' in public_console_page['fallback']
     assert '2/2' in public_console_page['fallback']
     assert 'не обновлён' in public_console_page['footer']
+    assert not public_console_page['fallbackOverflow']
 
 
 def test_child_console_refresh_is_read_only_without_second_deploy(public_console_page):
@@ -405,3 +422,11 @@ def test_child_console_stale_issue_list_is_not_labeled_fresh(public_console_page
     assert "список из снимка" in partial["tasks"]
     assert "не обновлён" in partial["footer"]
     assert "Опубликовано: aaaaaaa" in partial["health"]
+
+
+def test_child_console_background_refresh_keeps_dialog_return_focus(public_console_page):
+    assert public_console_page["focusReturned"]
+
+
+def test_child_console_refresh_returns_to_same_horizon_not_first_sibling(public_console_page):
+    assert public_console_page["siblingFocus"]

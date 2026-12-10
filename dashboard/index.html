@@ -2305,7 +2305,7 @@
     }
     function closeModal(){
       const bd=$("backdrop"); if(bd.hidden) return;
-      bd.classList.remove("on"); setTimeout(()=>{bd.hidden=true;},170);
+      bd.classList.remove("on"); setTimeout(()=>{bd.hidden=true;if(pendingPublicData){const next=pendingPublicData;pendingPublicData=null;commitPublicData(next);}},170);
       if(lastTrigger&&lastTrigger.focus) lastTrigger.focus();
       lastTrigger=null;
     }
@@ -2403,6 +2403,24 @@
     }
     /* PUBLIC-SOURCES:END */
 
+    let pendingPublicData=null;
+    function commitPublicData(next){
+      // Do not replace the dialog's return target while a person reads details.
+      if(!$("backdrop").hidden){pendingPublicData=next;return;}
+      const active=document.activeElement;
+      const id=active?.id,key=active?.getAttribute("data-modal"),owner=active?.closest("[id]")?.id;
+      const label=active?.getAttribute("aria-label")?.split(". ")[0];
+      const visible=el=>el&&el.offsetParent!==null;
+      const matches=el=>visible(el)&&(key?el.getAttribute("data-modal")===key:label&&el.getAttribute("aria-label")?.startsWith(label));
+      const beforeScope=(owner&&$(owner))||document;
+      const ordinal=[...beforeScope.querySelectorAll("[data-modal],button[aria-label]")].filter(matches).indexOf(active);
+      render(next);
+      if(active&&!active.isConnected){
+        const scope=(owner&&$(owner))||document;
+        const replacement=id?$(id):[...scope.querySelectorAll("[data-modal],button[aria-label]")].filter(matches)[Math.max(0,ordinal)];
+        if(visible(replacement))replacement.focus();
+      }
+    }
     let LIVE=false;
     try{render(SNAPSHOT||{});}catch(e){}
     if (SNAPSHOT?.standalone){
@@ -2412,15 +2430,16 @@
           if(busy)return;
           busy=true; $("github-refresh").disabled=true;
           try{
-            const facts=await sourceEvidence(DATA.repo,DATA.github_sources);
+            const current=pendingPublicData||DATA;
+            const facts=await sourceEvidence(current.repo,current.github_sources);
             if(facts.tech.state==="unknown"&&facts.deploy.state==="unknown")throw Error(facts.tech.detail);
-            const before=DATA.metrics.delivery_evidence||{};
+            const before=current.metrics.delivery_evidence||{};
             // An API failure never erases an already confirmed observation.
             const tech=facts.tech.state==="unknown"&&before.tech&&before.tech.state!=="unknown"?before.tech:facts.tech;
             const deploy=facts.deploy.state==="unknown"&&before.deploy&&before.deploy.state!=="unknown"?before.deploy:facts.deploy;
-            render({...DATA,issues:facts.issues??DATA.issues,metrics:{...DATA.metrics,delivery_evidence:{...before,tech,deploy}},github_observed_at:(facts.tech.state!=="unknown"&&facts.deploy.state!=="unknown"&&!facts.issues_error)?facts.observed_at:DATA.github_observed_at,github_refresh_error:facts.tech.state==="unknown"?facts.tech.detail:facts.deploy.state==="unknown"?facts.deploy.detail:facts.issues_error||null,github_issues_error:facts.issues_error||null});
+            commitPublicData({...current,issues:facts.issues??current.issues,metrics:{...current.metrics,delivery_evidence:{...before,tech,deploy}},github_observed_at:(facts.tech.state!=="unknown"&&facts.deploy.state!=="unknown"&&!facts.issues_error)?facts.observed_at:current.github_observed_at,github_refresh_error:facts.tech.state==="unknown"?facts.tech.detail:facts.deploy.state==="unknown"?facts.deploy.detail:facts.issues_error||null,github_issues_error:facts.issues_error||null});
             if(facts.deploy.pending&&polls++<2)timer=setTimeout(refresh,30000);
-          }catch(error){render({...DATA,github_refresh_error:String(error)});}
+          }catch(error){commitPublicData({...(pendingPublicData||DATA),github_refresh_error:String(error)});}
           finally{busy=false;$("github-refresh").disabled=false;}
         };
         $("github-refresh").addEventListener("click",()=>{clearTimeout(timer);polls=0;refresh();});
