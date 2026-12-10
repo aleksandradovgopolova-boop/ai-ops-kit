@@ -40,7 +40,7 @@ def _text(v) -> str:
     return str(v or "").strip()
 
 
-def load_findings(kit_root) -> list[dict]:
+def load_findings(kit_root, *, strict=False) -> list[dict]:
     """Наблюдения из `findings/from-children/*.yaml` (кит-сторона канала §28). Read-only, не бросает.
 
     Путь и разбор берём у единственного владельца канала — engops.kit_feedback, чтобы не завести
@@ -50,10 +50,19 @@ def load_findings(kit_root) -> list[dict]:
     root = Path(kit_root)
     d = root / kit_feedback.KIT_DIR
     out: list[dict] = []
-    if not d.is_dir():
-        return out
-    for f in sorted(d.glob("*.yaml")):
+    if strict:
+        try:
+            files = sorted(f for f in d.iterdir() if f.suffix == ".yaml")
+        except FileNotFoundError:
+            if d.is_symlink() or (d.parent.is_symlink() and not d.parent.exists()):
+                raise
+            return out
+    else:
+        files = sorted(d.glob("*.yaml"))
+    for f in files:
         doc, err = kit_feedback._load(f)
+        if strict and (err or not doc or not doc.get("id") or kit_feedback.check(doc)):
+            raise ValueError(f"Не удалось прочитать наблюдение {f}")
         if err or not isinstance(doc, dict):
             continue
         out.append(doc)
@@ -87,14 +96,14 @@ def _candidate_from_observation(obs: dict) -> dict:
     }
 
 
-def project_findings(kit_root) -> dict:
+def project_findings(kit_root, *, strict=False) -> dict:
     """READ-ONLY проекция канала §28 в планирование: кандидаты (из открытых) + уроки-прецеденты (из всех).
 
     -> {"observation_count", "open_count", "candidates": [...], "precedents": [...]}.
     Кандидаты — только из ОТКРЫТЫХ наблюдений (ждут разбора). Прецеденты — из ВСЕХ наблюдений
     (накопленный опыт: факт + число случаев + контексты, без причинности — #586). Ничего не пишет."""
     from ai_ops_kit.intelligence import precedent_ledger
-    observations = load_findings(kit_root)
+    observations = load_findings(kit_root, strict=strict)
     open_obs = [o for o in observations if _text(o.get("state")) in _OPEN_STATES]
     candidates = [_candidate_from_observation(o) for o in open_obs]
     precedents = precedent_ledger.precedents_from_observations(observations)

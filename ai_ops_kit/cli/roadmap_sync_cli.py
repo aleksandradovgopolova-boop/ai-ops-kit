@@ -13,30 +13,40 @@ import json
 class GhIssueClient:
     """Адаптер порта трекера к `gh` в каталоге дочки. Сеть и побочные эффекты — здесь, не в ядре."""
 
-    def __init__(self, root):
+    def __init__(self, root, *, label, description):
+        self._label = label
+        self._description = description
         self._root = str(root)
         self._label_ensured = False
 
     def _run(self, args, *, input=None, check=True):
         import subprocess
         return subprocess.run(["gh", *args], cwd=self._root, input=input,
-                              capture_output=True, text=True, check=check)
+                              capture_output=True, encoding="utf-8", check=check)
 
     def list(self):
         from ai_ops_kit.planning import roadmap_issue_sync as _s
-        r = self._run(["issue", "list", "--label", _s.LABEL, "--state", "all",
-                       "--json", "number,title,body,state", "--limit", "500"])
-        rows = json.loads(r.stdout or "[]")
-        return [_s.Issue(number=int(x["number"]), title=x.get("title") or "",
-                         body=x.get("body") or "", state=(x.get("state") or "").lower())
-                for x in rows]
+        issues = []
+        page = 1
+        while True:
+            r = self._run(["api", "--method", "GET", "repos/{owner}/{repo}/issues",
+                           "-f", "state=all", "-f", f"labels={self._label}", "-f", "sort=created",
+                           "-f", "direction=asc", "-F", "per_page=100", "-F", f"page={page}"])
+            rows = json.loads(r.stdout)
+            if not isinstance(rows, list):
+                raise ValueError("GitHub вернул неполный список задач")
+            issues.extend(_s.Issue(number=int(x["number"]), title=x["title"],
+                                   body=x["body"] or "", state=x["state"].lower())
+                          for x in rows if "pull_request" not in x)
+            if len(rows) < 100:
+                return issues
+            page += 1
 
     def _ensure_label(self):
-        from ai_ops_kit.planning import roadmap_issue_sync as _s
         if self._label_ensured:
             return
-        self._run(["label", "create", _s.LABEL, "--color", "1d76db",
-                   "--description", "Трекер направления роадмапа (sync-issues)"], check=False)
+        self._run(["label", "create", self._label, "--color", "1d76db",
+                   "--description", self._description], check=False)
         self._label_ensured = True
 
     def create(self, title, body, labels):
@@ -45,11 +55,16 @@ class GhIssueClient:
         for lb in labels:
             args += ["--label", lb]
         r = self._run(args, input=body)
-        url = (r.stdout or "").strip().splitlines()[-1]
+        if not (r.stdout or "").strip():
+            raise ValueError("GitHub не вернул номер созданной задачи")
+        url = r.stdout.strip().splitlines()[-1]
         return int(url.rstrip("/").split("/")[-1])
 
     def edit(self, number, body):
         self._run(["issue", "edit", str(number), "--body-file", "-"], input=body)
+
+    def reopen(self, number):
+        self._run(["issue", "reopen", str(number)])
 
     def close(self, number):
         self._run(["issue", "close", str(number)])
@@ -77,7 +92,7 @@ def run_roadmap_sync(child_root, a):
         return 1
     plan_yaml = _plan.load(child_root)
     items = _plan.items(plan_yaml) if plan_yaml else []
-    client = GhIssueClient(child_root)
+    client = GhIssueClient(child_root, label=sync_mod.LABEL, description="Трекер направления роадмапа (sync-issues)")
     try:
         result = sync_mod.sync(rep, items, client, apply=apply)
     except FileNotFoundError:

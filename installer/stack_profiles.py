@@ -21,7 +21,8 @@ def _catalog(manifest):
 def _members(catalog, kind, name, skills):
     table = {key: [key] for key in skills} if kind == 'capability' else catalog['bundles']
     if name not in table:
-        raise ValueError(f'неизвестный {kind}: {name}')
+        label = 'набор' if kind == 'bundle' else 'навык'
+        raise ValueError(f"неизвестный {kind}: {name}. Выберите {label}: {', '.join(sorted(table))}")
     members = table[name]
     if not members or not set(members) <= skills.keys():
         raise ValueError(f'неизвестный навык в {kind} {name}')
@@ -37,7 +38,8 @@ def init_cli(argv, kit, manifest, init):
     try:
         preset = catalog['presets'][args.preset]
     except KeyError:
-        raise ValueError(f'неизвестный профиль: {args.preset}') from None
+        names = ', '.join(sorted(catalog['presets']))
+        raise ValueError(f'неизвестный профиль: {args.preset}. Выберите профиль: {names}') from None
     if not set(preset['skills']) <= skills.keys() or not all(
             (kit / 'presets' / (name + '.yaml')).is_file() for name in preset['agents']):
         raise ValueError('профиль ссылается на отсутствующий компонент')
@@ -119,6 +121,11 @@ def add_cli(argv, kind, kit, core):
     config = root / '.ai-ops.yaml'
     if config.is_symlink() or not config.is_file() or not (root / '.ai/managed/.checksums.json').is_file():
         raise ValueError('команду нужно запустить в установленном дочернем проекте')
+    try:
+        import fcntl  # noqa: F401
+    except ImportError:
+        raise ValueError('добавлению нужна POSIX-блокировка flock. Выполните эту команду '
+                         'в рабочей копии проекта на Linux или macOS и передайте изменения через Git.') from None
     catalog, skills = _catalog(core.manifest())
     members = _members(catalog, kind, argv[1], skills)
     _check_sources(kit, skills, members)
@@ -127,10 +134,6 @@ def add_cli(argv, kind, kit, core):
     if str(kit) not in sys.path:
         sys.path.insert(0, str(kit))
     from ai_ops_kit.lifecycle import session_migration_store
-    try:
-        import fcntl  # noqa: F401
-    except ImportError:
-        raise ValueError('для согласованного добавления требуется файловая блокировка flock') from None
     with session_migration_store.barrier(root), install_lock(root) as fd:
         before = config.read_bytes()
         cfg = yaml.safe_load(before)
@@ -174,6 +177,10 @@ def add_cli(argv, kind, kit, core):
 
 
 
+INSTALL_BUSY = ("другая операция меняет установку в этом проекте. "
+                "Дождитесь завершения текущей операции, затем повторите команду.")
+
+
 @contextmanager
 def install_lock(root):
     """The directory inode survives a config rename; no stale lock file on crash."""
@@ -184,7 +191,10 @@ def install_lock(root):
         return
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise BlockingIOError(exc.errno, INSTALL_BUSY) from exc
         yield fd
     finally:
         os.close(fd)

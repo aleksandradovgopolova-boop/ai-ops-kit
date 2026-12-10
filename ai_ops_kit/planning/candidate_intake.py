@@ -144,11 +144,14 @@ def accept_candidates(child_root, candidate_ids, candidates, *, goal: str | None
     result = {"to_add": [], "skipped_existing": [], "skipped_no_goal": [],
               "skipped_collision": [], "applied": False}
     try:
-        plan = _plan.load(root)
+        plan_path = _plan.plan_path(root)
+        plan = _plan.load(root, path=plan_path)
     except _plan.PlanCorrupt as e:
-        return {**result, "error": f"план не прочитан ({e}) — приёмка небезопасна"}
+        return {**result, "error": f"план не прочитан ({e}) — приёмка небезопасна",
+                "next_step": "Исправьте ошибку в указанном файле и проверьте список: ./ai-ops candidates"}
     if plan is None:
-        return {**result, "error": "плана нет — дописывать кандидатов не во что"}
+        return {**result, "error": f"плана нет ({plan_path.relative_to(root).as_posix()})",
+                "next_step": "Посмотрите, какой план предложит Кит: ./ai-ops bootstrap"}
 
     model = _contours.load_model()
     existing = {w.get("id") for w in _plan.items(plan) if w.get("id")}
@@ -187,7 +190,10 @@ def accept_candidates(child_root, candidate_ids, candidates, *, goal: str | None
     if apply and result["to_add"]:
         err = _apply_to_plan_file(root, result["to_add"])
         if err:
-            result["error"] = err          # applied остаётся False — на диск ничего не легло
+            result["error"] = err
+            result["next_step"] = (f"Проверьте раздел work: в {plan_path.relative_to(root).as_posix()}. "
+                                   "В пустом разделе оставьте строку work: без []. Существующие работы "
+                                   "сохраните списком с новой строки с отступом в два пробела.")
         else:
             result["applied"] = True
     return result
