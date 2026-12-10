@@ -353,6 +353,7 @@ def public_console_page(request, tmp_path_factory):
     page.write_text(page.read_text(encoding='utf-8').replace('<script>',prelude+'<script>',1),encoding='utf-8')
     original = page.read_bytes()
     probe = r'''(async()=>{
+      while(document.readyState!=='complete')await new Promise(r=>setTimeout(r,20));
       const q=s=>document.querySelector(s),health=()=>q('#health-preview').textContent;
       const until=async(test)=>{for(let i=0;i<150;i++){if(test())return;await new Promise(r=>setTimeout(r,20));}throw Error('Evidence did not update: '+health());};
       await until(()=>health().includes('2/2')&&health().includes('Публикация завершается')&&!q('#github-refresh').disabled);
@@ -364,10 +365,16 @@ def public_console_page(request, tmp_path_factory):
       const spineTarget=q('#spine [data-modal=metrics]');
       const target=spineTarget?.offsetParent!==null?spineTarget:q('#overview [data-modal=metrics]');
       const returnContainer=target.closest('[id]').id;
+      const realFrame=window.requestAnimationFrame,realCancel=window.cancelAnimationFrame;
+      let delayedFrame=null;
+      window.requestAnimationFrame=callback=>{delayedFrame=callback;return 31337;};
+      window.cancelAnimationFrame=id=>{if(id===31337)delayedFrame=null;else realCancel(id);};
       const key=target.getAttribute('data-modal');target.focus();target.click();
       await until(()=>!q('#backdrop').hidden);
       q('#github-refresh').click();await until(()=>!q('#github-refresh').disabled);
       document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+      if(delayedFrame)delayedFrame();
+      window.requestAnimationFrame=realFrame;window.cancelAnimationFrame=realCancel;
       await until(()=>q('#backdrop').hidden);
       const focusReturned=document.activeElement.getAttribute('data-modal')===key&&document.activeElement.closest('[id]').id===returnContainer;
       const horizon=q('#road .rh.next');horizon.focus();horizon.click();

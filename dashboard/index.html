@@ -2101,7 +2101,7 @@
     }
 
     // ── модальные окна разделов карты продукта ──────────────────────────────
-    let DATA=null, lastTrigger=null;
+    let DATA=null, lastTrigger=null, modalFrame=null;
     const focusablesIn=el=>[...el.querySelectorAll('a[href],button,summary,[tabindex]:not([tabindex="-1"])')]
       .filter(x=>!x.disabled&&x.offsetParent!==null);
     function artifactModal(d,key){
@@ -2303,10 +2303,13 @@
       }
       $("modal-body").closest(".modal").scrollTop=0;
       const bd=$("backdrop"); bd.hidden=false;
-      requestAnimationFrame(()=>{bd.classList.add("on"); ($("modal-x")||bd).focus();});
+      if(modalFrame!==null)cancelAnimationFrame(modalFrame);
+      modalFrame=requestAnimationFrame(()=>{modalFrame=null;if(bd.hidden)return;bd.classList.add("on"); ($("modal-x")||bd).focus();});
     }
     function closeModal(){
       const bd=$("backdrop"); if(bd.hidden) return;
+      if(modalFrame!==null)cancelAnimationFrame(modalFrame);
+      modalFrame=null;
       bd.classList.remove("on"); setTimeout(()=>{bd.hidden=true;if(pendingPublicData){const next=pendingPublicData;pendingPublicData=null;commitPublicData(next);}},170);
       if(lastTrigger&&lastTrigger.focus) lastTrigger.focus();
       lastTrigger=null;
