@@ -1,5 +1,8 @@
 # Grok и Cursor как peer-runtime кита
 
+Dogfood и **единая очередь** (`planning/plan.yaml` → `./ai-ops next`) на parent-репозитории кита:
+[kit-grok-autonomous-loop.md](kit-grok-autonomous-loop.md).
+
 **Основной режим — как Claude Code / Codex:** кит генерирует команды и политику; модель и
 оплата на стороне Cursor/Grok Build. **`XAI_API_KEY` в `.ai-ops.yaml` для этого не нужен.**
 

@@ -21,8 +21,27 @@ def test_registry_includes_cursor_and_grok_runtimes():
 
 
 @pytest.mark.unit
-def test_materialize_cursor_commands_when_configured(tmp_path, monkeypatch):
-    monkeypatch.setattr(delivery_ops, "_configured_runtimes", lambda: ["cursor"])
+def test_materialize_runtime_uses_child_config_not_cwd(tmp_path, monkeypatch):
+    """Parent dogfood (cwd grok-only) не должен обнулять claude-команды при init в child."""
+    (tmp_path / ".ai-ops.yaml").write_text(
+        "parent:\n  installed_version: \"4.0.0\"\nruntimes:\n  default: claude-code\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        delivery_ops,
+        "_child_cfg_data",
+        lambda: {"runtimes": {"configured": ["grok"]}},
+    )
+    out = delivery_ops.materialize_runtime(tmp_path)
+    assert out["claude_commands"] >= 14
+
+
+@pytest.mark.unit
+def test_materialize_cursor_commands_when_configured(tmp_path):
+    (tmp_path / ".ai-ops.yaml").write_text(
+        "parent:\n  installed_version: \"4.0.0\"\nruntimes:\n  configured: [cursor]\n",
+        encoding="utf-8",
+    )
     delivery_ops.materialize_runtime(tmp_path)
     dst = tmp_path / ".cursor" / "commands" / "ai-engineering.md"
     assert dst.is_file(), "команды должны материализоваться в .cursor/commands/"
