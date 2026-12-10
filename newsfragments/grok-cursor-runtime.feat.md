@@ -1,0 +1,1 @@
+Cursor/Grok: generated-commands в `.cursor/commands/`, политика в `AGENTS.md` и `.cursor/rules/`, провайдер xAI для orchestrator. См. `docs/agent-guides/grok-cursor-runtime.md`.
