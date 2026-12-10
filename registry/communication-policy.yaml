@@ -271,7 +271,7 @@ adapters:
   - id: cursor-runtime-layer
     kind: runtime-instruction
     path: templates/runtime/cursor-communication.md
-    delivered_by: installer/asset_ops.py -> _install_cursor_runtime_adapter
+    delivered_by: installer/cursor_runtime_setup.py -> _install_cursor_runtime_adapter
     delivered_to: AGENTS.md (блок между маркерами AI-OPS-COMMUNICATION-POLICY) и .cursor/rules/ai-ops-kit.mdc
     delivered_on: [init, update]
     gated_by: runtimes.configured содержит cursor или grok

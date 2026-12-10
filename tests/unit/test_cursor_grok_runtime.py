@@ -32,19 +32,19 @@ def test_materialize_cursor_commands_when_configured(tmp_path, monkeypatch):
 
 @pytest.mark.unit
 def test_cursor_adapter_skipped_without_runtime(tmp_path, monkeypatch):
-    from installer import asset_ops
+    from installer import cursor_runtime_setup
 
-    monkeypatch.setattr(asset_ops, "_cursor_runtime_layer_active", lambda: False)
-    res = asset_ops._install_cursor_runtime_adapter(tmp_path)
+    monkeypatch.setattr(cursor_runtime_setup, "_cursor_runtime_layer_active", lambda: False)
+    res = cursor_runtime_setup._install_cursor_runtime_adapter(tmp_path)
     assert res.get("skipped") == "runtime-not-configured"
 
 
 @pytest.mark.unit
 def test_cursor_adapter_writes_agents_and_rules(tmp_path, monkeypatch):
-    from installer import asset_ops
+    from installer import cursor_runtime_setup
 
-    monkeypatch.setattr(asset_ops, "_cursor_runtime_layer_active", lambda: True)
-    res = asset_ops._install_cursor_runtime_adapter(tmp_path)
+    monkeypatch.setattr(cursor_runtime_setup, "_cursor_runtime_layer_active", lambda: True)
+    res = cursor_runtime_setup._install_cursor_runtime_adapter(tmp_path)
     assert res.get("skipped") is None
     agents = tmp_path / "AGENTS.md"
     assert agents.is_file()

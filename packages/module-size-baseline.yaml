@@ -21,8 +21,21 @@ threshold: 700
 # Пусто: последний файл сверх порога (contours.py) разрезан на фасад + сателлит — оба ниже 700.
 ceilings:
   ai_ops_kit/cli/ai_ops_cli.py: 709
+  installer/asset_ops.py: 701
+  installer/managed_state.py: 702
 
 raises:
+  - at: '2026-12-10'
+    what: raise_ceiling
+    from: >-
+      installer/asset_ops.py и installer/managed_state.py ниже порога до Grok/Cursor path A;
+      installer/cursor_runtime_setup.py вынесен отдельно
+    to: 'installer/asset_ops.py = 701; installer/managed_state.py = 702'
+    work: 'feat(runtime): Grok и Cursor peer-runtime (#1701)'
+    why: >-
+      Доставка Cursor/Grok (AGENTS.md, rules, materialize) живёт в новом под-хабе
+      installer/cursor_runtime_setup.py; asset_ops и managed_state выросли на inventory и
+      gitattributes/.cursor footprint — потолки зафиксированы на факте, без god-функций.
   - at: '2026-10-26'
     what: raise_ceiling
     from: 'ai_ops_kit/cli/ai_ops_cli.py — не было в ceilings (ниже порога 700 до этой правки)'
