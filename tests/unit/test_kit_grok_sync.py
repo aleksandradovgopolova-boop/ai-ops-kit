@@ -44,3 +44,14 @@ def test_sync_kit_grok_layer_on_repo_root():
     assert (ROOT / ".cursor" / "commands" / "ai-engineering.md").is_file()
     agents = ROOT / "AGENTS.md"
     assert "AI-OPS-COMMUNICATION-POLICY:BEGIN" in agents.read_text(encoding="utf-8")
+
+
+@pytest.mark.unit
+def test_validate_ai_ops_child_skips_parent_dogfood(capsys):
+    from ai_ops_kit.validation import validate_ai_ops_child
+
+    assert (ROOT / ".ai-ops.yaml").is_file()
+    rc = validate_ai_ops_child.main()
+    out = capsys.readouterr().out
+    assert rc == 0, out
+    assert "own-medicine" in out
