@@ -94,4 +94,3 @@ def test_missing_classification_resumes_same_intake_as_research(project, monkeyp
     assert result["host_actions"]["after_plan"]["research_outputs"]
     assert saved["request_id"] == task["request_id"] and saved.get("input_events") == task.get("input_events")
     assert len(list(directory.glob("*.execution-claim"))) == 1
-
