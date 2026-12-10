@@ -95,6 +95,11 @@ ALLOWED = (
     # main с деревом PR и чтение итогов уже прошедшего прогона через API. Сам набор гоняет pytest;
     # логика решения — tests/unit/test_release_pr_gate.py.
     re.compile(r"^python3?\s+-m\s+ai_ops_kit\.devtools\.release_pr_gate\s"),
+    # Формат новых коммитов в PR (release gate): детерминированный вызов `cz check` по не-merge
+    # коммитам в диапазоне base..HEAD. Логика — tests/unit/test_commit_format_check.py и
+    # tests/unit/test_release_gates.py; pytest-only инвариант — test_kit_pr_size_job /
+    # test_validator_runtime_contract (validate_agents_checklist).
+    re.compile(r"^python3?\s+-m\s+ai_ops_kit\.devtools\.commit_format_check\b"),
 )
 
 # Workflow целиком операционный: ручной замер, который ПРОИЗВОДИТ сырые данные (артефакты прогона),
