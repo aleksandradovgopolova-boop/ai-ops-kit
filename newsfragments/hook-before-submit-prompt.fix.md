@@ -1,1 +1,0 @@
-Хук project_session для Cursor/Grok: событие `beforeSubmitPrompt` больше не блокирует Cloud-агента как неподдерживаемое.
