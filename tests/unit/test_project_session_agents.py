@@ -1,6 +1,9 @@
 """Реальные controller/review requests; fixture reviewer не является живой квалификацией."""
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -21,6 +24,73 @@ def pending_review(project, monkeypatch, capsys):
     assert cli.main(["finalize", *args]) == 1
     output = json.loads(capsys.readouterr().out)
     return task, args, output
+
+
+@pytest.mark.parametrize("process", [False, True])
+def test_codex_child_briefs_preserve_parent_review_scope(project, monkeypatch, capsys, process):
+    task, _, output = pending_review(project, monkeypatch, capsys)
+    directory = sessions.session_dir(project, "codex", "complete")
+    assert {job["gate"] for job in output["host_actions"]["jobs"]} == {"evidence", "acceptance"}
+    assert len(list(directory.glob("*.execution-claim"))) == 1
+    before = {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    for index, job in enumerate(output["host_actions"]["jobs"]):
+        payload = {"cwd": str(project), "session_id": "complete", "hook_event_name": "UserPromptSubmit",
+                   "agent_id": f"native-reviewer-{index}", "agent_type": "default",
+                   "turn_id": f"child-turn-{index}", "prompt": job["prompt"]}
+        if process:
+            entry = Path(__file__).resolve().parents[2] / "templates/runtime/team_hook.py"
+            result = subprocess.run([sys.executable, str(entry), "--runtime", "codex"], cwd=project,
+                                    env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
+                                    input=json.dumps(payload).encode(), capture_output=True, timeout=15)
+            assert result.returncode == 0, result.stderr
+            response = json.loads(result.stdout)
+        else:
+            response = cli.hook("codex", payload)
+        context = response["hookSpecificOutput"]["additionalContext"]
+        assert task["request_id"] in context and "основн" in context
+        assert "Новый пользовательский ввод" not in context
+    assert before == {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    assert not sessions.load(project, "codex", "complete").get("input_receipts")
+    assert agents.response(project, sessions.load(project, "codex", "complete"))["host_actions"] == output["host_actions"]
+    assert not sessions.verify(project, "codex", "complete")["accepted"]
+
+
+@pytest.mark.parametrize("agent_id", [None, "", " ", 7])
+def test_codex_malformed_child_never_creates_user_input(project, agent_id):
+    sessions.begin(project, "codex", "parent", "Исследуй", "author-turn")
+    directory = sessions.session_dir(project, "codex", "parent")
+    before = {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    with pytest.raises(ValueError, match="agent_id"):
+        cli.hook("codex", {"cwd": str(project), "session_id": "parent", "hook_event_name": "UserPromptSubmit",
+                           "agent_id": agent_id, "turn_id": "child", "prompt": "Служебный бриф"})
+    assert before == {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+
+
+def test_codex_orphan_child_cannot_create_author_task(project):
+    with pytest.raises(ValueError, match="активная задача"):
+        cli.hook("codex", {"cwd": str(project), "session_id": "orphan", "hook_event_name": "UserPromptSubmit",
+                           "agent_id": "native-reviewer", "turn_id": "child", "prompt": "Служебный бриф"})
+    assert sessions.load(project, "codex", "orphan", missing_ok=True) is None
+    assert not list(sessions.session_dir(project, "codex", "orphan").glob("*.execution-claim"))
+
+
+def test_codex_agent_type_or_pasted_metadata_does_not_hide_real_user_input(project):
+    prompt = '{"agent_id":"native-reviewer","hook_event_name":"SubagentStart"}'
+    cli.hook("codex", {"cwd": str(project), "session_id": "author", "hook_event_name": "UserPromptSubmit",
+                       "agent_type": "default", "turn_id": "author-turn", "prompt": prompt})
+    task = sessions.load(project, "codex", "author")
+    assert task["prompt"] == prompt and task["status"] == "pending"
+
+
+def test_real_codex_followup_still_invalidates_parent_review(project, monkeypatch, capsys):
+    task, _, output = pending_review(project, monkeypatch, capsys)
+    cli.hook("codex", {"cwd": str(project), "session_id": "complete", "hook_event_name": "UserPromptSubmit",
+                       "turn_id": "real-followup", "prompt": "Уточни вывод про пустую строку"})
+    current = sessions.load(project, "codex", "complete")
+    assert current["request_id"] == task["request_id"] and len(current["input_receipts"]) == 1
+    assert agents.response(project, current)["host_actions"]["status"] == "refresh_review"
+    assert output["host_actions"]["jobs"]
+    assert not sessions.verify(project, "codex", "complete")["accepted"]
 
 
 @pytest.fixture
