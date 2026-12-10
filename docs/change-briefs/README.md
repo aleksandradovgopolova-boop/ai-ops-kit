@@ -194,6 +194,7 @@
 - [Остаточные сбои Кита на Windows](1619-windows-remaining.md)
 - [#1613 — общий продуктовый пульт дочерних проектов](1613-child-product-console.md)
 - [#1613 — подтверждённые CI, публикация и метрики дочернего пульта](1613-child-console-evidence.md)
+- [#1613 — контроль релизных проб без истории Git](1613-release-probe-history-isolation.md)
 - [Справка init как рабочий следующий шаг](1646-init-help.md)
 - [Защита от отката при обновлении](1622-update-source.md)
 - [Автономный пульт проходит упаковку сайта](1613-standalone-console-fonts.md)
