@@ -46,5 +46,6 @@
 | 2026-12-10T~14:45Z | Повтор: worker [ii-sreda #1265 UI fix](bc-16ed614b-53ed-50a0-b47a-9c137fe1095c), без ai-ops CLI в дочке |
 | 2026-12-10T~15:10Z | Тот же сбой `cwd` у [ii-sreda #1265 UI fix](bc-16ed614b-53ed-50a0-b47a-9c137fe1095c) — hook team_session, не код MaterialsPage |
 | 2026-12-10T~15:15Z | Фикс в ките: fallback cwd в `project_session` (PR kit); worker [ii-sreda 1265 with hook patch](bc-7710870e-558e-56f4-af64-52c8c97ed180) патчит `.ai/managed` и делает #1265 |
+| 2026-12-10T~15:45Z | [ii-sreda 1265 with hook patch](bc-7710870e-558e-56f4-af64-52c8c97ed180): hook в main ii-sreda (`f8d07565`), PR https://github.com/Proektnyy-ofis/ii-sreda/pull/1430 (`Fixes #1265`) |
 | | T_useful: — |
-| | Первое «готово» / PR: — |
+| | Первое «готово» / PR: PR #1430 открыт, merge владельцем |
