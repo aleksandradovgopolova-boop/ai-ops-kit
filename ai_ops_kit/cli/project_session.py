@@ -236,9 +236,21 @@ def _child_context(root, runtime, payload):
                 f"Задача ожидает приёмки: {verdict['reason']}.")
 
 
+def _hook_payload_cwd(payload):
+    """Cursor Cloud и часть хостов не передают cwd в JSON hook; берём из окружения или процесса."""
+    cwd = payload.get("cwd")
+    if isinstance(cwd, str) and cwd.strip():
+        return cwd.strip()
+    for key in ("CLAUDE_PROJECT_DIR", "CURSOR_WORKSPACE", "CURSOR_REPO_ROOT"):
+        env = os.environ.get(key)
+        if isinstance(env, str) and env.strip():
+            return env.strip()
+    return os.getcwd()
+
+
 @sessions.read_phase
 def _hook_project(runtime, payload):
-    cwd_root = sessions.project_root(payload["cwd"])
+    cwd_root = sessions.project_root(_hook_payload_cwd(payload))
     host = os.environ.get("CLAUDE_PROJECT_DIR") if runtime == "claude-code" else None
     if not host:
         return cwd_root, ""
