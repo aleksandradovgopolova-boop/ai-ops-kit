@@ -360,6 +360,31 @@ def worker(snapshot):
     return 0
 
 
+def _continuation_grant(root, task, *, stop_hook_active, turn):
+    """Проверить opt-in. Привязку и prepared claim уже проверил stop_verdict."""
+    from datetime import datetime, timezone
+    if stop_hook_active is not False or "native_continuation" in task:
+        return None
+    raw = sessions.within(root, ".ai-ops.yaml").read_bytes()
+    expected = session_prepared_update.runtime_binding(root, task)["config_sha256"]
+    if sessions.digest(raw) != expected:
+        raise ValueError("политика продолжения отличается от проверенной привязки")
+    config = yaml.safe_load(raw)
+    policy = (config.get("standard") or {}).get("native_stop_continuation") or {}
+    if not isinstance(policy, dict) or type(policy.get("max_continuations")) is not int:
+        return None
+    if policy["max_continuations"] != 1:
+        return None
+    return {
+        "request_id": task["request_id"], "runtime": task["runtime"],
+        "session_id": task["session_id"], "turn_id": turn,
+        "policy_sha256": sessions.digest(json.dumps(policy, sort_keys=True)),
+        "config_sha256": expected,
+        "state": "spent", "continuations": 1,
+        "spent_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 @sessions.session_migration_store.guarded
 def stop_verdict(root, runtime, session, *, turn=None, stop_hook_active=None):
     """Все чтения/проверки ДО записи accepted, без повторного исполнения."""
@@ -382,14 +407,12 @@ def stop_verdict(root, runtime, session, *, turn=None, stop_hook_active=None):
                 if runtime == "codex" and event[:32] == latest and task.get("status") == "running":
                     action = response(root, task).get("host_actions") or {}
                     if action.get("jobs") or action.get("next_action") == "inspect_specialist_evidence":
-                        from ai_ops_kit.lifecycle import session_continuation
-                        continuation = session_continuation.grant(root, task, stop_hook_active=stop_hook_active, turn=turn)
+                        continuation = _continuation_grant(root, task, stop_hook_active=stop_hook_active, turn=turn)
                         if continuation is not None:
                             task["native_continuation"] = continuation
             elif unfinished:
                 prepared(root, runtime, session, task)
-                from ai_ops_kit.lifecycle import session_continuation
-                continuation = session_continuation.grant(root, task, stop_hook_active=stop_hook_active, turn=turn)
+                continuation = _continuation_grant(root, task, stop_hook_active=stop_hook_active, turn=turn)
                 if continuation is not None:
                     task["native_continuation"] = continuation
                 else:
