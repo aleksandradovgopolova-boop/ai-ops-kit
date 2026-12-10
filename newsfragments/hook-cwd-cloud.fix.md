@@ -1,1 +1,0 @@
-project-session hook: если хост (в т.ч. Cursor Cloud) не передаёт `cwd` в JSON события, корень репозитория берётся из `CLAUDE_PROJECT_DIR` / `CURSOR_*` или текущего каталога процесса — Stop больше не падает с `KeyError: 'cwd'`.
