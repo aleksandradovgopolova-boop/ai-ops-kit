@@ -81,10 +81,22 @@ def _child_cfg_data():
     return _core()._read_child_cfg()
 
 
-def _configured_runtimes():
+def _child_cfg_at(root: Path) -> dict:
+    """Конфиг дочки по пути корня (не глобальный CHILD_CONFIG cwd/parent)."""
+    cfg = root / ".ai-ops.yaml"
+    if not cfg.is_file():
+        return {}
+    try:
+        data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    except (yaml.YAMLError, OSError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _configured_runtimes(cfg: dict | None = None):
     """v3.14.0 срез 3: какие рантаймы репозиторий настроил (адаптеры только для них).
     runtimes.configured (список) > [runtimes.default] > None (=все известные, back-compat)."""
-    rt = (_child_cfg_data().get("runtimes") or {})
+    rt = ((cfg if cfg is not None else _child_cfg_data()).get("runtimes") or {})
     conf = rt.get("configured")
     if isinstance(conf, list) and conf:
         return [str(x) for x in conf]
@@ -92,21 +104,21 @@ def _configured_runtimes():
     return [str(d)] if isinstance(d, str) and d else None
 
 
-def _surface_filter(kind):
+def _surface_filter(kind, cfg: dict | None = None):
     """runtime_surface.<kind>.enabled -> set имён или None (=экспортировать всё). kind: skills|commands."""
-    rs = (_child_cfg_data().get("runtime_surface") or {}).get(kind) or {}
+    rs = ((cfg if cfg is not None else _child_cfg_data()).get("runtime_surface") or {}).get(kind) or {}
     en = rs.get("enabled")
     if isinstance(en, list):
         return set(str(x) for x in en)
     return None                                      # 'all' или отсутствие -> всё
 
 
-def _generate_commands(root, runtimes):
+def _generate_commands(root, runtimes, *, cfg: dict | None = None):
     if str(_ao().PKG) not in sys.path:
         sys.path.insert(0, str(_ao().PKG))
     from ai_ops_kit.shared import generate_runtime
     return generate_runtime.generate(root, verbose=False, runtimes=runtimes,
-                                     command_filter=_surface_filter("commands"))
+                                     command_filter=_surface_filter("commands", cfg))
 
 
 def materialize_runtime(child_root: Path):
@@ -120,7 +132,9 @@ def materialize_runtime(child_root: Path):
         return {"claude_commands": 0, "codex_prompts": 0, "codex_generated": 0,
                 "qwen_commands": 0, "qwen_generated": 0,
                 "cursor_commands": 0, "cursor_generated": 0}
-    generated = _generate_commands(child_root, _configured_runtimes())
+    child_cfg = _child_cfg_at(child_root)
+    runtimes = _configured_runtimes(child_cfg)
+    generated = _generate_commands(child_root, runtimes, cfg=child_cfg)
     # claude-code -> .claude/commands/ (command_loading из runtimes.yaml)
     src = child_root / ".ai" / "generated" / "claude-code" / "commands"
     dst = child_root / ".claude" / "commands"
@@ -137,14 +151,14 @@ def materialize_runtime(child_root: Path):
     qsrc = child_root / ".ai" / "generated" / "qwen-code" / "commands"
     qwen_generated = len(list(qsrc.glob("*.md"))) if qsrc.is_dir() else 0
     qwen = 0
-    enabled = _configured_runtimes()
+    enabled = runtimes
     if qsrc.is_dir() and enabled is not None and "qwen-code" in enabled:
         qdst = child_root / ".qwen" / "commands"
         qdst.mkdir(parents=True, exist_ok=True)
         for f in sorted(qsrc.glob("*.md")):
             shutil.copy2(f, qdst / f.name)
             qwen += 1
-    cursor = _core().materialize_cursor_commands(child_root, enabled)
+    cursor = _core().materialize_cursor_commands(child_root, runtimes)
     return {"claude_commands": claude, **codex,
             "qwen_commands": qwen, "qwen_generated": qwen_generated, **cursor}
 
