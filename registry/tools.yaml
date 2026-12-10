@@ -7,17 +7,17 @@ tool_protocols:
   mcp:
     display_name: Model Context Protocol
     status: documented
-    supported_runtimes: [claude-code, codex, cursor, gemini-cli, opencode]
+    supported_runtimes: [claude-code, codex, cursor, grok, gemini-cli, opencode]
     provider_native: {gigachat: false, anthropic: true, openai: true}
     note: GigaChat не поддерживает MCP нативно -> использовать tool gateway.
   native-tools:
     display_name: Runtime-native tools
     status: documented
-    supported_runtimes: [claude-code, codex, cursor]
+    supported_runtimes: [claude-code, codex, cursor, grok]
   function-calling:
     display_name: Function calling (provider level)
     status: documented
-    supported_providers: [anthropic, openai, gigachat, google, deepseek, qwen]
+    supported_providers: [anthropic, openai, gigachat, google, deepseek, qwen, xai]
   rest-api:
     display_name: REST API tool
     status: documented

@@ -118,7 +118,8 @@ def materialize_runtime(child_root: Path):
     import install_profile
     if install_profile.read(child_root) == "minimal":     # #1644: без движка его команды не работают
         return {"claude_commands": 0, "codex_prompts": 0, "codex_generated": 0,
-                "qwen_commands": 0, "qwen_generated": 0}
+                "qwen_commands": 0, "qwen_generated": 0,
+                "cursor_commands": 0, "cursor_generated": 0}
     generated = _generate_commands(child_root, _configured_runtimes())
     # claude-code -> .claude/commands/ (command_loading из runtimes.yaml)
     src = child_root / ".ai" / "generated" / "claude-code" / "commands"
@@ -143,8 +144,28 @@ def materialize_runtime(child_root: Path):
         for f in sorted(qsrc.glob("*.md")):
             shutil.copy2(f, qdst / f.name)
             qwen += 1
+    cursor_generated = 0
+    for rt in ("cursor", "grok"):
+        csrc = child_root / ".ai" / "generated" / rt / "commands"
+        if csrc.is_dir():
+            cursor_generated += len(list(csrc.glob("*.md")))
+    cursor = 0
+    cursor_ids = ("cursor", "grok")
+    want_cursor = enabled is None or any(rt in (enabled or []) for rt in cursor_ids)
+    if want_cursor:
+        cdst = child_root / ".cursor" / "commands"
+        cdst.mkdir(parents=True, exist_ok=True)
+        for rt in cursor_ids:
+            if enabled is not None and rt not in (enabled or []):
+                continue
+            csrc = child_root / ".ai" / "generated" / rt / "commands"
+            if csrc.is_dir():
+                for f in sorted(csrc.glob("*.md")):
+                    shutil.copy2(f, cdst / f.name)
+        cursor = len(list(cdst.glob("*.md"))) if cdst.is_dir() else 0
     return {"claude_commands": claude, **codex,
-            "qwen_commands": qwen, "qwen_generated": qwen_generated}
+            "qwen_commands": qwen, "qwen_generated": qwen_generated,
+            "cursor_commands": cursor, "cursor_generated": cursor_generated}
 
 
 def manifest():

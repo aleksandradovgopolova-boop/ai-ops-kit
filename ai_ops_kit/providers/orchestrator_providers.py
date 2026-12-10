@@ -116,6 +116,7 @@ PROVIDER_KEY_ENV = {
     "deepseek": "DEEPSEEK_API_KEY",
     "qwen": "QWEN_API_KEY",
     "kimi": "KIMI_API_KEY",
+    "xai": "XAI_API_KEY",
     "local": "LOCAL_LLM_BASE_URL",
     "openai-compatible": "OPENAI_COMPATIBLE_API_KEY",
     "custom": "CUSTOM_PROVIDER_TOKEN",

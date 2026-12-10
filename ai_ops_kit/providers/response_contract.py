@@ -199,10 +199,12 @@ SHAPE_SUPPORT: dict[str, ShapeSupport] = {
              "note": "вендор гарантирует валидный JSON, но не схему — кит сверяет схему сам"},
     "kimi": {"mode": JSON_ONLY, "mechanism": "response_format: json_object",
              "note": "вендор гарантирует валидный JSON, но не схему — кит сверяет схему сам"},
+    "xai": {"mode": JSON_ONLY, "mechanism": "response_format: json_object",
+            "note": "вендор гарантирует валидный JSON, но не схему — кит сверяет схему сам"},
     "openai-compatible": {
         "mode": UNSUPPORTED, "mechanism": None,
         "note": "endpoint произвольный: что он умеет, из имени не следует. Назовите вендора "
-                "(--provider deepseek|qwen|kimi) или задайте AI_OPS_RESPONSE_FORMAT=json_object, "
+                "(--provider deepseek|qwen|kimi|xai) или задайте AI_OPS_RESPONSE_FORMAT=json_object, "
                 "если ваш endpoint это поддерживает"},
     "claude-cli": {
         "mode": UNSUPPORTED, "mechanism": None,

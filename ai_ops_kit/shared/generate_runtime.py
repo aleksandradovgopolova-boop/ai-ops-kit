@@ -7,6 +7,7 @@
   claude-code: .ai/generated/claude-code/commands/ai-<workflow>.md   (слэш-команды)
   codex:       .ai/generated/codex/prompts/ai-<workflow>.md          ($-промпты)
   qwen-code:   .ai/generated/qwen-code/commands/ai-<workflow>.md      (слэш-команды)
+  cursor/grok: .ai/generated/<runtime>/commands/ai-<workflow>.md    (слэш-команды в .cursor/commands/)
 
 Набор рантаймов НЕ захардкожен: берётся из registry/runtimes.yaml — все с
 adapter_depth: generated-commands, у которых есть профиль рендера (_RENDER_PROFILES).
@@ -43,6 +44,9 @@ _RENDER_PROFILES = {
     "claude-code": {"sub": "commands", "frontmatter": True,  "invoke": "/"},
     "codex":       {"sub": "prompts",  "frontmatter": False, "invoke": "$"},
     "qwen-code":   {"sub": "commands", "frontmatter": True,  "invoke": "/"},
+  # Cursor и Grok (модели xAI в Cursor) — тот же формат слэш-команд, материализация в .cursor/commands/.
+    "cursor":      {"sub": "commands", "frontmatter": True,  "invoke": "/"},
+    "grok":        {"sub": "commands", "frontmatter": True,  "invoke": "/"},
 }
 
 

@@ -210,6 +210,9 @@ OPENAI_COMPATIBLE_VENDORS = {
     "kimi": {"key_env": "KIMI_API_KEY", "base_url_env": "KIMI_BASE_URL",
              "base_url": "https://api.moonshot.ai/v1/chat/completions",
              "default_model": "kimi-k2.7-code-highspeed"},
+    "xai": {"key_env": "XAI_API_KEY", "base_url_env": "XAI_BASE_URL",
+            "base_url": "https://api.x.ai/v1/chat/completions",
+            "default_model": "grok-4-fast"},
 }
 
 # Объявлены в registry/providers.yaml, но НЕ реализованы адаптером движка. Честная ошибка с причиной
@@ -241,7 +244,7 @@ def make_provider(name: str | None, model: str | None = None,
                   contract: ResponseContract | None = None) -> Provider:
     """Вернуть callable(role_prompt)->text для провайдера.
     'mock' (по умолчанию, офлайн, детерминированный) | 'anthropic' | 'openai' |
-    'openai-compatible' | 'claude-cli' | вендоры из OPENAI_COMPATIBLE_VENDORS (qwen/deepseek/kimi).
+    'openai-compatible' | 'claude-cli' | вендоры из OPENAI_COMPATIBLE_VENDORS (qwen/deepseek/kimi/xai).
     Живые провайдеры вызывают реальный API по ключу из env; без ключа — честная ошибка.
     ВАЖНО: живой путь опционален (opt-in через --provider) — CI/selftest офлайн на mock.
 

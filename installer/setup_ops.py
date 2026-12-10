@@ -205,6 +205,13 @@ def cmd_init(target_dir, *, profile=None):
     elif mat["codex_generated"]:
         print(f"Codex-промпты сгенерированы в .ai/generated/codex/prompts/ ({mat['codex_generated']} шт.); "
               "CODEX_HOME не задан — при работе с Codex слинкуйте $CODEX_HOME/prompts на эту папку.")
+    if mat.get("cursor_commands"):
+        print(f"установлены команды runtime в .cursor/commands/ ({mat['cursor_commands']} шт.) "
+              "— Cursor/Grok Build видит маршруты кита.")
+    elif mat.get("cursor_generated"):
+        print(f"Cursor-команды сгенерированы в .ai/generated/{{cursor|grok}}/commands/ "
+              f"({mat['cursor_generated']} шт.); добавьте cursor или grok в runtimes.configured "
+              "и повторите update, чтобы скопировать в .cursor/commands/.")
     # онбординг: положить рядом объяснение ценности простым языком и показать его
     ob_src = _ao().PKG / "docs" / "ONBOARDING.md"
     ob_dst = root / "AI-OPS-ONBOARDING.md"      # не затираем собственный ONBOARDING.md репо
