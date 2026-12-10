@@ -173,7 +173,9 @@ Checkout — его `github.sha`, а не head внешнего PR.
 permissions и зависимостей. REST-доступ к PR/close-events с Actions token должен
 быть проверен живым запуском после merge; локальный пользовательский token или
 fixture этого не доказывает. При отказе доступа не происходит перехода к более
-сильным credentials. До живого event/reconcile/deploy evidence #1446 остаётся open.
+сильным credentials. Машинная трассировка остатка приёмки к тестам — `qualification/release-replanning-1446-2026-12-10/`
+и `tests/contracts/test_release_replanning_acceptance_1446.py`. Закрытие #1446 по-прежнему
+требует владельческой сверки и живого evidence там, где fixture его не заменяет.
 
 ## Частный отчёт о доставке в дочерние проекты
 

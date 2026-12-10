@@ -226,26 +226,41 @@ def _ci_observed(pr, records, policy, prior=None):
     return True, evidence
 
 
-def _policy_at(root, sha, current):
-    """Список обязательных проверок, по которому проверяли PR: из его коммита в main (2026-12-07).
-
-    Наблюдатель сверял PR со СЕГОДНЯШНИМ списком, и PR, проверенный до деления группы на части
-    (fast-1/2 -> fast-1..4), навсегда выглядел непроверенным: в выпуске 4.18.3 пульт из-за этого
-    не подтвердил готовность и выпуск ждал 15 мин. Список в коммите PR — тот, что его CI выполнял:
-    `test_premerge` сверяет его с джобами workflow того же дерева. Нет истории git или файл
-    нечитаем — прежнее строгое правило (текущий список)."""
+def _policy_at_commit(root, sha):
+    """Список обязательных проверок на коммите или None, если объект не читается."""
     if root is None or not isinstance(sha, str) or not _SHA.fullmatch(sha):
-        return current
+        return None
     try:
         out = subprocess.run(["git", "show", f"{sha}:quality/premerge-checks.json"], cwd=str(root),
                              capture_output=True, text=True, encoding="utf-8", timeout=30, check=False)
         if out.returncode != 0:
-            return current
+            return None
         policy = json.loads(out.stdout)
         validate_policy(policy)
     except (OSError, ValueError, subprocess.SubprocessError):
-        return current
+        return None
     return policy
+
+
+def _policy_at(root, sha, current):
+    """Список обязательных проверок на одном SHA; иначе текущий строгий список."""
+    found = _policy_at_commit(root, sha)
+    return current if found is None else found
+
+
+def _policy_for_pr(root, pr, current):
+    """Политика того прогона CI, который проверял PR: сначала head, затем merge в main.
+
+    Наблюдатель сверял PR со СЕГОДНЯШНИМ списком (выпуск 4.18.3), затем только merge_sha (#1684).
+    Сигнатуры в capture строятся по head_sha; список проверок обязан совпадать с тем деревом.
+    merge_sha нужен как запасной путь для squash и когда head недоступен в локальном clone."""
+    if root is None or not isinstance(pr, dict):
+        return current
+    for sha in (pr.get("head_sha"), pr.get("merge_sha")):
+        found = _policy_at_commit(root, sha)
+        if found is not None:
+            return found
+    return current
 
 
 def _implementation_rows(snapshot, commits, policy, prior=None, root=None):
@@ -269,7 +284,7 @@ def _implementation_rows(snapshot, commits, policy, prior=None, root=None):
                   and pr.get("merge_sha") in commits
                   and type(pr.get("changed_files")) is int and pr["changed_files"] > 0)
         ci_ok, ci = _ci_observed(pr, snapshot.get("ci", {}).get(str(pr["number"]), []),
-                                 _policy_at(root, pr.get("merge_sha"), policy), prior)
+                                 _policy_for_pr(root, pr, policy), prior)
         rows.append({"pr": pr["number"], "merge_sha": pr.get("merge_sha"),
                      "head": pr.get("head_sha"), "base": pr.get("base_sha"),
                      "merged_change_observed": merged, "ci_observed": ci_ok,
