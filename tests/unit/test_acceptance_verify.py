@@ -83,6 +83,73 @@ def test_rejected_literal_colon_source_never_reads_another_file(tmp_path, damage
     assert basis is None and reason
 
 
+@pytest.mark.parametrize("failure", ["permission", "unknown-lstat", "vanished-after-lstat"])
+def test_existing_range_base_failure_never_reads_git_alias(tmp_path, monkeypatch, failure):
+    from pathlib import Path
+    directory = tmp_path / "b"
+    directory.mkdir()
+    original = directory / "quote.md"
+    alias = tmp_path / "quote.md"
+    original.write_text("исходный текст\n", encoding="utf-8")
+    alias.write_text("подставная цитата\n", encoding="utf-8")
+    before = (original.read_bytes(), alias.read_bytes())
+    directory_inode = directory.stat().st_ino
+    real_open, real_lstat = os.open, Path.lstat
+    real_windows_read = av.lifecycle_store.windows_read_file
+    failures, alias_reads = [], []
+
+    def lstat(path, *args, **kwargs):
+        if path == original and failure == "unknown-lstat":
+            failures.append("lstat")
+            raise PermissionError("synthetic metadata refusal")
+        return real_lstat(path, *args, **kwargs)
+
+    def refuse():
+        failures.append("read")
+        if failure == "vanished-after-lstat":
+            raise FileNotFoundError("synthetic disappearance after successful lstat")
+        raise PermissionError("synthetic source refusal")
+
+    def opening(path, flags, *args, **kwargs):
+        if str(path) == "quote.md" and "dir_fd" in kwargs:
+            if os.fstat(kwargs["dir_fd"]).st_ino == directory_inode:
+                refuse()
+            alias_reads.append(str(path))
+        return real_open(path, flags, *args, **kwargs)
+
+    def windows_read(path, *args, **kwargs):
+        if path == original:
+            refuse()
+        if path == alias:
+            alias_reads.append(str(path))
+        return real_windows_read(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "lstat", lstat)
+    monkeypatch.setattr(av.os, "open", opening)
+    monkeypatch.setattr(av.lifecycle_store, "windows_read_file", windows_read)
+    basis, reason = av._ground_quote("подставная цитата", "", tmp_path, "b/quote.md:1")
+    assert failures, "отказ существующего источника действительно достигнут"
+    assert basis is None and reason
+    assert not alias_reads
+    assert (original.read_bytes(), alias.read_bytes()) == before
+
+
+def test_nonregular_range_base_never_reads_git_alias(tmp_path):
+    (tmp_path / "b").mkdir()
+    (tmp_path / "b/quote.md").mkdir()
+    alias = tmp_path / "quote.md"
+    alias.write_text("подставная цитата\n", encoding="utf-8")
+    basis, reason = av._ground_quote("подставная цитата", "", tmp_path, "b/quote.md:1")
+    assert basis is None and reason
+    assert alias.read_text(encoding="utf-8") == "подставная цитата\n"
+
+
+def test_known_missing_range_base_allows_git_prefix_alias(tmp_path):
+    (tmp_path / "quote.md").write_text("настоящая цитата\n", encoding="utf-8")
+    assert not (tmp_path / "b/quote.md").exists()
+    assert av._ground_quote("настоящая цитата", "", tmp_path, "b/quote.md:1") == ("file", None)
+
+
 @pytest.mark.parametrize("source", ["missing.md:1", "../outside.md:1", "C:/private/file.md:1", "C:relative.md:1"])
 def test_unsafe_or_missing_ranged_source_never_uses_other_diff(tmp_path, source):
     basis, reason = av._ground_quote("public/media", DIFF, tmp_path, source)

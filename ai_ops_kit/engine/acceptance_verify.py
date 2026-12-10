@@ -385,10 +385,12 @@ def _read_source_range(work_root, source) -> tuple:
         try:
             if path.resolve() != path:
                 return None, "source диапазона содержит перенаправление"
-            if not path.is_file():
-                if path.exists():
-                    return None, "source диапазона не обычный файл"
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
                 continue
+            if not stat.S_ISREG(info.st_mode):
+                return None, "source диапазона не обычный файл"
             if os.name == "nt":
                 raw = lifecycle_store.windows_read_file(path, _MAX_SOURCE_BYTES)
             else:
@@ -414,7 +416,7 @@ def _read_source_range(work_root, source) -> tuple:
                 return None, "диапазон source выходит за границы файла"
             return "".join(lines[first - 1:last]), None
         except (OSError, ValueError, RuntimeError):
-            continue
+            return None, "source диапазона не прочитан; другой путь не подставляется"
     return None, "source диапазона не найден или небезопасен"
 
 
