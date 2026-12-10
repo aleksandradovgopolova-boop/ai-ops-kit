@@ -70,7 +70,7 @@ def git(root, *args, binary=False):
 
 @read_phase
 def project_root(cwd):
-    return Path(git(Path(cwd), "rev-parse", "--show-toplevel")).resolve()
+    return session_migration_store.project_root(cwd)
 
 
 def hook_group(runtime, *, legacy=False):
@@ -446,8 +446,7 @@ def load(root, runtime, session, *, missing_ok=False):
     task = json.loads(within(directory, f"{request}.json").read_text(encoding="utf-8"))
     if task.get("runtime") != runtime or task.get("session_id") != session or task.get("request_id") != request:
         raise ValueError("подтверждение принадлежит другой задаче/сессии/runtime")
-    from ai_ops_kit.lifecycle import session_loss
-    session_loss.guard_task(root, task)
+    session_loss_intake.validate_stored_task(root, task)
     return task
 
 

@@ -312,3 +312,24 @@ def known_intent(directory, name):
     if len(temporary) != 1:
         raise ValueError('no unique known durable intent; inspect preserved operation')
     return document(temporary[0])
+
+
+def intake_commit_marker(intent):
+    return {'kind': 'session-loss-intake-commit', 'schema_version': 1,
+            'intent_sha256': sha(intent), 'request_id': intent['task']['request_id'],
+            'accepted': False, 'models': 0}
+
+
+def has_intake_evidence(directory):
+    directory = Path(directory)
+    return (any(os.path.lexists(directory / name) for name in ('intake-intent.json', 'intake-commit.json'))
+            or any(directory.glob('.creating-intake-intent.json-*'))
+            or any(directory.glob('.creating-intake-commit.json-*')))
+
+
+def committed_intake_intent(directory):
+    intent = document(Path(directory) / 'intake-intent.json')
+    marker = document(Path(directory) / 'intake-commit.json')
+    if marker != intake_commit_marker(intent):
+        raise ValueError('partial/tampered loss intake; explicit intake-reconcile required')
+    return intent

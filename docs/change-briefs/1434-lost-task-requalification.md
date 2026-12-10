@@ -21,3 +21,26 @@ reconcile только при точных именах, bytes, mode и дока
 canonical leaf. Временные файлы сохраняются; чужое/изменённое состояние блокирует
 до записи. Проверки: красные 5 real-process regressions, затем positive recovery
 четырёх seams и negative preservation для подмен/ссылок/режимов.
+
+## Исправление настоящих fast-2 отказов #1708
+
+Повторены оба красных CI-сценария: selector conservatively выбирает full из-за
+нового coordination-read → intake/CLI → dynamic nightly-review → conftest ребра;
+новые fixture сами статические. Чтение loss/journal не должно импортировать
+intake/controller. Чистые marker/evidence/commit проверки опускаются в store,
+обычный load вызывает свой intake validator напрямую. Migration store использует
+собственный read-phase и bounded Git root primitive вместо обратного импорта
+project_session; normalization/errors/timeout/barrier сохраняются.
+
+Четыре новых child runtime файла требуют учтённого роста file budget: замеры
+штатного init на d3fa и94, дата, точные файлы и их роли; минимальный строгий предел,
+без запаса, изменения volume/19-package/700-line потолков и без изменения selector.
+Доказательство: прежний affected-selector снова affected с ненулевым scanner scope;
+loss/recovery + migration/prepared/Windows/read-phase регрессии и бюджетные guards.
+
+Дополнительный R3: retained loss receipt своего runtime/session не позволяет
+ordinary task, если пропала вся allocation-пара и удалён lineage. Оба отсутствующих
+документа — unknown; восстановление не синтезируется. Later ordinary сохраняется
+только после целого committed allocation и того же accepted record. Fixture
+prepared-update явно доставляет и session_migration_store при overlay текущего
+project_session поверх git archive HEAD, чтобы не собирать несовместимые версии.

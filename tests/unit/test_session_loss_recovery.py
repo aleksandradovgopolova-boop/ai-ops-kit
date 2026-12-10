@@ -144,3 +144,36 @@ def test_after_link_extra_hardlink_is_not_atomic_create_pair(case, target):
         intake.reconcile(case['new'], receipt['receipt'], receipt['receipt_sha256'], quiescent_window=True)
     assert _state(list(temporary.parent.iterdir()) + [external]) == before
     assert protected(case) == case['before']
+
+
+def test_deleted_allocation_pair_and_lineage_cannot_disguise_task_as_ordinary(case):
+    receipt = committed(case)
+    task = new_intake(case, receipt)
+    directory = Path(receipt['receipt']).parent
+    for name in ('intake-intent.json', 'intake-commit.json'):
+        (directory / name).unlink()
+    task.pop('loss_lineage')
+    record = sessions.session_dir(case['new'], 'codex', SESSION) / (task['request_id'] + '.json')
+    record.write_text(json.dumps(task))
+    assert all((directory / name).is_file() for name in ('intent.json', 'receipt.json', 'commit.json'))
+    before = record.read_bytes()
+    with pytest.raises(ValueError, match='allocation.*unknown'):
+        sessions.load(case['new'], 'codex', SESSION)
+    assert record.read_bytes() == before and protected(case) == case['before']
+    assert not (directory / 'intake-intent.json').exists()
+    assert not (directory / 'intake-commit.json').exists()
+
+
+def test_legitimate_ordinary_task_after_verified_fixture_qualification_keeps_working(case):
+    # A real observed fixture process produces the accepted record; no live model or human acceptance.
+    from test_project_session import fixture_producer
+    fixture_producer(case['new'])
+    receipt = committed(case)
+    task = new_intake(case, receipt)
+    completed = sessions.execute(case['new'], 'codex', SESSION, {'task_type': 'research'})
+    assert completed['request_id'] == task['request_id'] and completed['status'] == 'accepted'
+    assert sessions.verify(case['new'], 'codex', SESSION)['accepted'] is True
+    ordinary = sessions.begin(case['new'], 'codex', SESSION, 'Next actual task', 'next-turn')
+    assert ordinary['request_id'] != task['request_id'] and not ordinary.get('loss_lineage')
+    assert sessions.load(case['new'], 'codex', SESSION) == ordinary
+    assert protected(case) == case['before']

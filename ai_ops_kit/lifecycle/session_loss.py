@@ -146,17 +146,10 @@ def projection(repository, entries):
         validated(repository, directory / 'receipt.json', store.sha(receipt))
         identity = receipt['identity']
         # A missing new-intake commit must not be silently ignored by register.
-        from ai_ops_kit.lifecycle import session_loss_intake
-        if session_loss_intake.has_intake_evidence(directory):
-            session_loss_intake.committed_intent(directory)
+        if store.has_intake_evidence(directory):
+            store.committed_intake_intent(directory)
         result = [dict(entry, status='superseded', status_reason='lost_not_accepted',
                        _loss_disposition={'receipt': str(directory / 'receipt.json'), 'sha256': store.sha(receipt)})
                   if (entry.get('id') == 'session-' + identity['request']
                       and entry.get('machine') == identity['machine']) else entry for entry in result]
     return result
-
-
-def guard_task(root, task):
-    """Normal load/verify cannot accept an uncommitted or tampered lineage task."""
-    from ai_ops_kit.lifecycle import session_loss_intake
-    session_loss_intake.validate_stored_task(root, task)

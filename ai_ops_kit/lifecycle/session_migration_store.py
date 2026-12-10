@@ -15,6 +15,8 @@ import threading
 import time
 import uuid
 
+from ai_ops_kit.shared import gitio
+
 AREA = ".ai/runtime/sessions/.migrations"
 LIMIT = 128 * 1024 * 1024
 
@@ -87,6 +89,15 @@ def reading():
         _reading.reset(token)
         signal.signal(signal.SIGALRM, alarm)
         signal.signal(signal.SIGTERM, termination)
+
+
+def project_root(cwd):
+    """Bounded pure Git root lookup; no intake/controller dependency."""
+    with reading():
+        result = gitio.raw_group(['-C', str(Path(cwd)), 'rev-parse', '--show-toplevel'], timeout=10)
+        if result.returncode:
+            raise ValueError('git rev-parse --show-toplevel недоступен: ' + result.stderr.strip()[:200])
+        return Path(result.stdout.removesuffix('\n')).resolve()
 
 
 def encoded(value):
@@ -265,12 +276,11 @@ def _incomplete(root):
 
 @contextlib.contextmanager
 def windows_lock(path, *, exclusive, busy):
-    from ai_ops_kit.lifecycle import project_session
     from ai_ops_kit.shared import lifecycle_store
     with contextlib.ExitStack() as held:
         # Acquisition can stall on a network volume. The only files it can
         # create are lock infrastructure; disarm before entering the writer.
-        with project_session.reading():
+        with reading():
             held.enter_context(lifecycle_store.windows_lock_file(path, exclusive=exclusive, busy=busy))
         yield
 
@@ -305,8 +315,7 @@ def barrier(root, *, exclusive=False, recovery=False):
 def guarded(function):
     @functools.wraps(function)
     def call(root, *args, **kwargs):
-        from ai_ops_kit.lifecycle import project_session
-        root = project_session.project_root(root)
+        root = project_root(root)
         with barrier(root):
             return function(root, *args, **kwargs)
     return call

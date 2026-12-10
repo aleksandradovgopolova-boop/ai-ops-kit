@@ -13,12 +13,6 @@ from ai_ops_kit.lifecycle import session_loss as loss
 from ai_ops_kit.lifecycle import session_loss_store as store
 
 
-def _marker(intent):
-    return {'kind': 'session-loss-intake-commit', 'schema_version': 1,
-            'intent_sha256': store.sha(intent), 'request_id': intent['task']['request_id'],
-            'accepted': False, 'models': 0}
-
-
 def _lineage(receipt_path, checksum, old):
     return {'schema_version': 1, 'kind': 'new-qualification-after-loss', 'old_request': old['request'],
             'old_candidate': old['candidate'], 'receipt': str(receipt_path), 'receipt_sha256': checksum,
@@ -51,18 +45,11 @@ def _validate_intent(root, intent, receipt_path, checksum):
     return directory, task
 
 
-def has_intake_evidence(directory):
-    directory = Path(directory)
-    return (any(os.path.lexists(directory / name) for name in ('intake-intent.json', 'intake-commit.json'))
-            or any(directory.glob('.creating-intake-intent.json-*'))
-            or any(directory.glob('.creating-intake-commit.json-*')))
-
-
 def _known_allocation(directory):
     # A committed operation must retain its original canonical journal. Temporary
     # bytes cannot silently restore a deleted committed intent.
     if os.path.lexists(Path(directory) / 'intake-commit.json'):
-        return committed_intent(directory)
+        return store.committed_intake_intent(directory)
     return store.known_intent(directory, 'intake-intent.json')
 
 
@@ -116,7 +103,7 @@ def _write_known(root, intent, receipt_path, checksum, *, reconcile):
                 raise ValueError('new intake partial/conflicting state; explicit reconcile required')
     for name, value in expected.items():
         store.create_exact(session_dir / name, value) if reconcile else store.create(session_dir / name, value)
-    store.create_exact(directory / 'intake-commit.json', _marker(intent)) if reconcile else store.create(directory / 'intake-commit.json', _marker(intent))
+    store.create_exact(directory / 'intake-commit.json', store.intake_commit_marker(intent)) if reconcile else store.create(directory / 'intake-commit.json', store.intake_commit_marker(intent))
     return task
 
 
@@ -132,7 +119,7 @@ def intake(root, runtime, session, prompt, receipt_path, checksum, *, quiescent_
     receipt_path = Path(receipt_path).absolute()
     directory, old = _operation(root, receipt_path, checksum, runtime, session)
     with store.locks(root, old, create_locks=True):
-        if has_intake_evidence(directory):
+        if store.has_intake_evidence(directory):
             raise ValueError('loss already has known new intake; inspect/intake-reconcile, never allocate again')
         loss.validated(root, receipt_path, checksum)
         if sessions.load(root, runtime, session, missing_ok=True) is not None:
@@ -176,7 +163,7 @@ def validate_task(root, task, lineage):
         raise ValueError('task loss lineage changed')
     intent = store.document(receipt_path.parent / 'intake-intent.json')
     marker = store.document(receipt_path.parent / 'intake-commit.json')
-    if (marker != _marker(intent) or intent['root'] != str(Path(root).resolve())
+    if (marker != store.intake_commit_marker(intent) or intent['root'] != str(Path(root).resolve())
             or any(task.get(key) != intent['task'].get(key) for key in ('request_id', 'runtime', 'session_id', 'prompt', 'loss_lineage', 'binding', 'input_origin', 'turn_id'))):
         raise ValueError('new loss intake uncommitted/tampered')
 
@@ -189,7 +176,7 @@ def incomplete(root, runtime, session):
     if not area.exists() and not area.is_symlink():
         return
     for directory in area.iterdir():
-        if has_intake_evidence(directory):
+        if store.has_intake_evidence(directory):
             intent = _known_allocation(directory)
             task = intent['task']
             if (intent['root'] == str(Path(root).resolve()) and task['runtime'] == runtime
@@ -197,28 +184,36 @@ def incomplete(root, runtime, session):
                 raise ValueError('incomplete loss intake; explicit intake-reconcile required')
 
 
+def _require_accepted_allocation(known, runtime, session):
+    original = known['task']
+    record = sessions.session_dir(known['root'], runtime, session) / (original['request_id'] + '.json')
+    saved = store.document(record, canonical=False)
+    immutable = ('request_id', 'runtime', 'session_id', 'prompt', 'binding', 'input_origin', 'loss_lineage', 'turn_id')
+    if (saved.get('status') != 'accepted' or any(saved.get(key) != original.get(key) for key in immutable)):
+        raise ValueError('continue the known loss requalification; no replacement request')
+
+
 def validate_stored_task(root, task):
     lineage = task.get('loss_lineage')
     if lineage is not None:
         validate_task(root, task, lineage)
         return
-    # Removing the lineage key cannot turn the allocated task into an ordinary one.
     area = store.common(root) / store.AREA
     if not area.exists() and not area.is_symlink():
         return
     for directory in area.iterdir():
-        if has_intake_evidence(directory):
-            intent = _known_allocation(directory)
-            if intent['task']['request_id'] == task['request_id']:
-                raise ValueError('allocated loss intake is missing its lineage')
-
-
-def committed_intent(directory):
-    intent = store.document(Path(directory) / 'intake-intent.json')
-    marker = store.document(Path(directory) / 'intake-commit.json')
-    if marker != _marker(intent):
-        raise ValueError('partial/tampered loss intake; explicit intake-reconcile required')
-    return intent
+        operation = store.known_intent(directory, 'intent.json')
+        old = operation['capture']['frozen']['identity']
+        if old['runtime'] != task['runtime'] or old['session'] != task['session_id']:
+            continue
+        receipt = loss._receipt(operation)
+        loss.validated(root, directory / 'receipt.json', store.sha(receipt))
+        if not store.has_intake_evidence(directory):
+            raise ValueError('loss allocation is unknown; ordinary task refused')
+        known = store.committed_intake_intent(directory)
+        if known['task']['request_id'] == task['request_id']:
+            raise ValueError('allocated loss intake is missing its lineage')
+        _require_accepted_allocation(known, task['runtime'], task['session_id'])
 
 
 def allow_new_request(root, runtime, session, after_loss):
@@ -237,11 +232,8 @@ def allow_new_request(root, runtime, session, after_loss):
         path = directory / 'receipt.json'
         checksum = store.sha(receipt)
         loss.validated(root, path, checksum)
-        if has_intake_evidence(directory):
-            known = committed_intent(directory)
-            task = known['task']
-            record = sessions.session_dir(known['root'], runtime, session) / (task['request_id'] + '.json')
-            if store.document(record, canonical=False).get('status') != 'accepted':
-                raise ValueError('continue the known loss requalification; no replacement request')
+        if store.has_intake_evidence(directory):
+            known = store.committed_intake_intent(directory)
+            _require_accepted_allocation(known, runtime, session)
         elif after_loss != {'receipt': str(path), 'sha256': checksum}:
             raise ValueError('explicit after-loss receipt required before new qualification')

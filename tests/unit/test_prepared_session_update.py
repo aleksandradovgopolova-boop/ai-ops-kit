@@ -155,6 +155,7 @@ def stock_prepared(tmp_path, monkeypatch):
     sessions.git(root, 'commit', '-qm', 'product result')
     for name in ('ai_ops_kit/lifecycle/session_prepared_update.py',
                  'ai_ops_kit/lifecycle/project_session.py',
+                 'ai_ops_kit/lifecycle/session_migration_store.py',
                  'ai_ops_kit/cli/project_session_migrate.py',
                  'ai_ops_kit/cli/project_session_resume.py',
                  'ai_ops_kit/cli/project_session_completion.py'):
