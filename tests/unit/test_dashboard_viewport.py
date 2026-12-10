@@ -392,6 +392,8 @@ def test_child_console_reads_main_and_confirmed_pages(public_console_page):
     result = public_console_page['confirmed']
     assert 'Проверки aaaaaaa · 2/2' in result['text']
     assert 'Опубликовано: aaaaaaa' in result['text']
+    assert 'Не оценена' in result['text']
+    assert 'TTVO' not in result['text']
     assert 'https://github.com/owner/child/actions/runs/3' in result['links']
     assert not result['overflow']
 

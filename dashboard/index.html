@@ -1901,7 +1901,9 @@
           `title="${esc(tip)}">i</button><div class="hp-tip" role="tooltip">${esc(tip)}</div>`:"";
         return `<div class="hp ${cls}">${info}<div class="hl">${esc(lbl)}</div>`+
           `<div class="hv"><span class="d"></span>${modalKey?`<button class="release-trigger" data-modal="${esc(modalKey)}">${esc(val)}</button>`:esc(val)}</div></div>`;};
-      const tipProduct = field ? `${field.repositories} репозитория, ${field.people} владелец. Польза подтверждена владельцем. ${field.note}` : (prodState==="early")
+      const ownMetrics=d.standalone&&d.product_metric_definitions?.length;
+      if(ownMetrics&&(!h.product||h.product==="unknown")){prodState="unknown";prodVal="Не оценена";}
+      const tipProduct = ownMetrics ? "Названия продуктовых показателей заданы в каталоге; результаты их измерений не подключены." : field ? `${field.repositories} репозитория, ${field.people} владелец. Польза подтверждена владельцем. ${field.note}` : (prodState==="early")
         ? `Есть первые наблюдения TTVO (n=${nObs}). Выборка мала; итог переделок и дефектов требует отдельной сверки.`
         : (h.product==="unknown"
            ? "Определяется по outcome-метрикам продукта (TTVO). Пока не измерены."
