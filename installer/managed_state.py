@@ -415,6 +415,8 @@ def asset_inventory(root, refresh_ci=False):
          else ao._plan_merge_setup().ensure_plan_merge_driver(root), []),
         ("entry_point", lambda: core._install_entry_point(root), [root / core.ENTRY_NAME]),
         ("communication_adapter", lambda: core._install_communication_adapter(root), [root / "CLAUDE.md"]),
+        ("cursor_runtime_adapter", lambda: core._install_cursor_runtime_adapter(root),
+         [root / "AGENTS.md", root / ".cursor" / "rules" / "ai-ops-kit.mdc"]),
         ("team_session", lambda: core.ensure_team_session(root),
          [root / p for p in ("AGENTS.md", "CLAUDE.md", ".claude/settings.json", ".codex/hooks.json")]),
         ("lint_hook", lambda: ao._lint_hook_setup().ensure_lint_hook(root), [root / ".claude/settings.json"]),
@@ -434,7 +436,8 @@ def asset_inventory(root, refresh_ci=False):
 def _footprint_paths():
     root = _ao().REPO_ROOT
     paths = [_ao().MANAGED, root / ".claude/skills", root / ".claude/commands",
-             root / ".qwen/commands", _ao().AI_DIR / "generated", root / SKILL_PRINTS_REL,
+             root / ".qwen/commands", root / ".cursor/commands", _ao().AI_DIR / "generated",
+             root / SKILL_PRINTS_REL,
              # Миграция 3.36-to-3.37 переносит закрытые работы в историю вне managed.
              root / "planning/plan.yaml", root / "history/plan-history.yaml",
              _ao().AI_DIR / "runtime/backups/skills", _ao().CHILD_CONFIG]

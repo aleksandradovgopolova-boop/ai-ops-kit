@@ -145,6 +145,22 @@ providers:
       streaming: {status: documented, value: true}
     last_documented_at: "2026-07-08"
 
+  xai:
+    display_name: xAI (Grok API)
+    kind: hosted-api
+    protocols: [rest, openai-compatible]
+    auth: {method: api_key, env: [XAI_API_KEY], secret_ref: <secret-reference>}
+    base_url_env: XAI_BASE_URL
+    confidentiality_class: external-cloud
+    cost_class: medium
+    capabilities:
+      structured_output: {status: documented, value: true}
+      tool_calling: {status: documented, value: true}
+      streaming: {status: documented, value: true}
+      vision: {status: degraded, value: model-dependent}
+    recommended_use_cases: [coding, balanced, review]
+    last_documented_at: "2026-12-10"
+
   kimi:
     display_name: Kimi (Moonshot)
     kind: hosted-api

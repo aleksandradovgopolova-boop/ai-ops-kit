@@ -268,6 +268,17 @@ adapters:
       v3.35 (ревью): прежде адаптер был ОБЪЯВЛЕН, но не доставлялся ничем — шаблон доезжал в
       managed-слой и в CLAUDE.md не попадал никогда. Поля `delivered_*` названы, чтобы следующий
       такой разрыв был видим в реестре, а не только в коде.
+  - id: cursor-runtime-layer
+    kind: runtime-instruction
+    path: templates/runtime/cursor-communication.md
+    delivered_by: installer/cursor_runtime_setup.py -> _install_cursor_runtime_adapter
+    delivered_to: AGENTS.md (блок между маркерами AI-OPS-COMMUNICATION-POLICY) и .cursor/rules/ai-ops-kit.mdc
+    delivered_on: [init, update]
+    gated_by: runtimes.configured содержит cursor или grok
+    note: >
+      Path A для Cursor/Grok Build: политика общения в AGENTS.md (как CLAUDE.md у Claude Code) плюс
+      always-on правило в `.cursor/rules/`. Слэш-команды — отдельно через materialize_runtime в
+      `.cursor/commands/`. Без явного включения рантайма в child-конфиге блок не ставится.
 
 # ── Проверка ──────────────────────────────────────────────────────────────────────────────────
 evaluation:

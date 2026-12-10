@@ -267,6 +267,20 @@ models:
     note: "реальная ревизия эндпоинта; самый дешёвый кодовый Qwen — кандидат в массовые quick-задачи"
     last_documented_at: "2026-07-28"
 
+  # --- xAI (Grok API, openai-compatible через api.x.ai/v1) ---
+  - id: grok-4-fast
+    provider: xai
+    revision: grok-4-fast
+    gateway: api.x.ai
+    deployment_mode: external
+    confidentiality_class: external-cloud
+    classes: [balanced, fast]
+    capabilities: {tool_calling: {status: declared, value: true}, structured_output: {status: unstable, value: partial}, streaming: {status: declared, value: true}}
+    cost_class: medium
+    verification_required: true
+    note: "декларация реестра; живой API-прогон кита на этом id — отдельная квалификация"
+    last_documented_at: "2026-12-10"
+
 # Правила: routing policy ссылается на model_classes; разрешение class->model
 # делает adapter на основании доступности провайдера и capability self-test.
 resolution_policy:

@@ -236,6 +236,7 @@ def _assets_report_line(assets: dict) -> str:
     if (assets.get("communication_adapter") or {}).get("action") in ("created", "updated"):
         out += ("\nПолитика общения подключена к runtime (блок в CLAUDE.md между маркерами; "
                 "текст вне них не тронут).")
+    out += _core().cursor_runtime_assets_report_line(assets)
     out += _ao()._lint_hook_setup().lint_hook_report_line(assets.get("lint_hook"))
     out += _ao()._lint_hook_setup().lint_hook_report_line(assets.get("codex_lint_hook"))
     team = assets.get("team_session") or {}
@@ -389,6 +390,7 @@ planning/plan.yaml merge=ai-ops-plan
 .ai/** text=auto eol=lf
 .claude/** text=auto eol=lf
 .codex/** text=auto eol=lf
+.cursor/** text=auto eol=lf
 /.ai-ops.yaml text eol=lf
 /ai-ops text eol=lf
 """

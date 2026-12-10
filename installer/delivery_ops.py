@@ -118,7 +118,8 @@ def materialize_runtime(child_root: Path):
     import install_profile
     if install_profile.read(child_root) == "minimal":     # #1644: без движка его команды не работают
         return {"claude_commands": 0, "codex_prompts": 0, "codex_generated": 0,
-                "qwen_commands": 0, "qwen_generated": 0}
+                "qwen_commands": 0, "qwen_generated": 0,
+                "cursor_commands": 0, "cursor_generated": 0}
     generated = _generate_commands(child_root, _configured_runtimes())
     # claude-code -> .claude/commands/ (command_loading из runtimes.yaml)
     src = child_root / ".ai" / "generated" / "claude-code" / "commands"
@@ -143,8 +144,9 @@ def materialize_runtime(child_root: Path):
         for f in sorted(qsrc.glob("*.md")):
             shutil.copy2(f, qdst / f.name)
             qwen += 1
+    cursor = _core().materialize_cursor_commands(child_root, enabled)
     return {"claude_commands": claude, **codex,
-            "qwen_commands": qwen, "qwen_generated": qwen_generated}
+            "qwen_commands": qwen, "qwen_generated": qwen_generated, **cursor}
 
 
 def manifest():

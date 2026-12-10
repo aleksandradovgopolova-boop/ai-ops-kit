@@ -204,3 +204,4 @@
 - [Счётчик гейтов в архитектурной конституции](1646-constitution-counter.md)
 
 - [Поручение Codex-ревьюеру не меняет постановку — #1434](1434-codex-review-input.md).
+- [Grok и Cursor как peer-runtime — dual path A+B](grok-cursor-runtime.md).

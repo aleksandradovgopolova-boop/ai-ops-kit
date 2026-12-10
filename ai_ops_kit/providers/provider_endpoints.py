@@ -21,6 +21,8 @@ PROVIDER_ENDPOINTS = {
                  "key_env": "KIMI_API_KEY", "key_env_fallback": None},
     "qwen":     {"base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
                  "key_env": "QWEN_API_KEY", "key_env_fallback": None},
+    "xai":      {"base_url": "https://api.x.ai/v1/chat/completions",
+                 "key_env": "XAI_API_KEY", "key_env_fallback": "OPENAI_COMPATIBLE_API_KEY"},
 }
 
 
