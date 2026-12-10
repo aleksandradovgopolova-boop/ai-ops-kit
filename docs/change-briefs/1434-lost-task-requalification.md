@@ -11,3 +11,13 @@ Failure modes: чужая/живая задача; подмена fingerprint/re
 Доказательство: реальные Git linked-worktree fixtures, positive capture/apply/intake; fail-closed owner/locks/CAS/tamper/reappearance; side-effect proof неизменности bytes/modes/refs/index; interruption/reconcile каждого write; обычные lifecycle regression и CLI/docs/layer checks.
 
 Не входит: live takeover, модели, история прежней приёмки, обход security gates, продуктовый UI, actual recovery рабочего проекта. Административный capture/apply первого среза — POSIX; обычные Windows hooks не меняются.
+
+## Исправление двух P1 независимого review c4a610a5
+
+Оставшийся commit без исходного intake journal не должен превращать allocated task
+в ordinary: все guards учитывают commit и временный commit как evidence; утраченный
+intent не синтезируется. SIGKILL внутри atomic create task/pointer разрешает explicit
+reconcile только при точных именах, bytes, mode и доказанной паре hardlink с
+canonical leaf. Временные файлы сохраняются; чужое/изменённое состояние блокирует
+до записи. Проверки: красные 5 real-process regressions, затем positive recovery
+четырёх seams и negative preservation для подмен/ссылок/режимов.

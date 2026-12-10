@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import stat
 from pathlib import Path
 import uuid
 
@@ -49,6 +51,55 @@ def _validate_intent(root, intent, receipt_path, checksum):
     return directory, task
 
 
+def has_intake_evidence(directory):
+    directory = Path(directory)
+    return (any(os.path.lexists(directory / name) for name in ('intake-intent.json', 'intake-commit.json'))
+            or any(directory.glob('.creating-intake-intent.json-*'))
+            or any(directory.glob('.creating-intake-commit.json-*')))
+
+
+def _known_allocation(directory):
+    # A committed operation must retain its original canonical journal. Temporary
+    # bytes cannot silently restore a deleted committed intent.
+    if os.path.lexists(Path(directory) / 'intake-commit.json'):
+        return committed_intent(directory)
+    return store.known_intent(directory, 'intake-intent.json')
+
+
+def _file_identity(info):
+    return (info.st_dev, info.st_ino, info.st_nlink, info.st_mode, info.st_uid,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _known_temporary(path, expected):
+    """Allow only allocated atomic-create bytes; preserve every temporary name."""
+    for name, payload in expected.items():
+        if not re.fullmatch(re.escape('.creating-' + name + '-') + '[0-9a-f]{32}', path.name):
+            continue
+        before = path.lstat()
+        encoded = store.io.encoded(payload)
+        if (not stat.S_ISREG(before.st_mode) or before.st_uid != os.getuid()
+                or stat.S_IMODE(before.st_mode) != 0o600 or before.st_size != len(encoded)
+                or before.st_nlink not in (1, 2)):
+            raise ValueError('unsafe/conflicting allocated temporary state; preserved')
+        if before.st_nlink == 2:
+            # A post-link SIGKILL leaves exactly two names for the same inode.
+            # Arbitrary hardlinks, including two temporary names, do not qualify.
+            canonical = path.parent / name
+            linked = canonical.lstat()
+            if (not stat.S_ISREG(linked.st_mode) or (linked.st_dev, linked.st_ino) != (before.st_dev, before.st_ino)
+                    or linked.st_nlink != 2):
+                raise ValueError('allocated temporary has an unrelated hardlink; preserved')
+            entry = store.io.read(canonical, atomic=True)
+        else:
+            entry = store.io.read(path)
+        if (store.io.raw(entry) != encoded or entry['mode'] != 0o600
+                or _file_identity(path.lstat()) != _file_identity(before)):
+            raise ValueError('allocated temporary bytes/mode changed; preserved')
+        return True
+    return False
+
+
 def _write_known(root, intent, receipt_path, checksum, *, reconcile):
     directory, task = _validate_intent(root, intent, receipt_path, checksum)
     session_dir = sessions.session_dir(root, task['runtime'], task['session_id'])
@@ -56,7 +107,8 @@ def _write_known(root, intent, receipt_path, checksum, *, reconcile):
     # Reject unrelated task evidence; only the allocated task can be reconciled.
     for path in session_dir.glob('*'):
         if path.name not in (*expected, 'requests.lock', 'preparation.lock'):
-            raise ValueError('new session contains unrelated state; preserved')
+            if not reconcile or not _known_temporary(path, expected):
+                raise ValueError('new session contains unrelated state; preserved')
     for name, value in expected.items():
         path = session_dir / name
         if os.path.lexists(path):
@@ -80,7 +132,7 @@ def intake(root, runtime, session, prompt, receipt_path, checksum, *, quiescent_
     receipt_path = Path(receipt_path).absolute()
     directory, old = _operation(root, receipt_path, checksum, runtime, session)
     with store.locks(root, old, create_locks=True):
-        if (directory / 'intake-intent.json').exists() or list(directory.glob('.creating-intake-intent.json-*')):
+        if has_intake_evidence(directory):
             raise ValueError('loss already has known new intake; inspect/intake-reconcile, never allocate again')
         loss.validated(root, receipt_path, checksum)
         if sessions.load(root, runtime, session, missing_ok=True) is not None:
@@ -103,7 +155,7 @@ def reconcile(root, receipt_path, checksum, *, quiescent_window=False):
         raise ValueError('intake reconcile requires explicit quiescent-window intent')
     receipt_path = Path(receipt_path).absolute()
     receipt = loss.validated(root, receipt_path, checksum)
-    intent = store.known_intent(receipt_path.parent, 'intake-intent.json')
+    intent = _known_allocation(receipt_path.parent)
     task = intent['task']
     with store.locks(root, receipt['identity'], create_locks=True):
         marker = receipt_path.parent / 'intake-commit.json'
@@ -137,9 +189,8 @@ def incomplete(root, runtime, session):
     if not area.exists() and not area.is_symlink():
         return
     for directory in area.iterdir():
-        path = directory / 'intake-intent.json'
-        if path.exists() or path.is_symlink() or list(directory.glob('.creating-intake-intent.json-*')):
-            intent = store.known_intent(directory, 'intake-intent.json')
+        if has_intake_evidence(directory):
+            intent = _known_allocation(directory)
             task = intent['task']
             if (intent['root'] == str(Path(root).resolve()) and task['runtime'] == runtime
                     and task['session_id'] == session and not (directory / 'intake-commit.json').exists()):
@@ -156,9 +207,8 @@ def validate_stored_task(root, task):
     if not area.exists() and not area.is_symlink():
         return
     for directory in area.iterdir():
-        path = directory / 'intake-intent.json'
-        if path.exists() or path.is_symlink() or list(directory.glob('.creating-intake-intent.json-*')):
-            intent = store.known_intent(directory, 'intake-intent.json')
+        if has_intake_evidence(directory):
+            intent = _known_allocation(directory)
             if intent['task']['request_id'] == task['request_id']:
                 raise ValueError('allocated loss intake is missing its lineage')
 
@@ -187,8 +237,7 @@ def allow_new_request(root, runtime, session, after_loss):
         path = directory / 'receipt.json'
         checksum = store.sha(receipt)
         loss.validated(root, path, checksum)
-        allocated = directory / 'intake-intent.json'
-        if allocated.exists() or list(directory.glob('.creating-intake-intent.json-*')):
+        if has_intake_evidence(directory):
             known = committed_intent(directory)
             task = known['task']
             record = sessions.session_dir(known['root'], runtime, session) / (task['request_id'] + '.json')

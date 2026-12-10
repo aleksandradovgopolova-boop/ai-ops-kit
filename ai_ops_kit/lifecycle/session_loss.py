@@ -146,8 +146,8 @@ def projection(repository, entries):
         validated(repository, directory / 'receipt.json', store.sha(receipt))
         identity = receipt['identity']
         # A missing new-intake commit must not be silently ignored by register.
-        if (directory / 'intake-intent.json').exists() or list(directory.glob('.creating-intake-intent.json-*')):
-            from ai_ops_kit.lifecycle import session_loss_intake
+        from ai_ops_kit.lifecycle import session_loss_intake
+        if session_loss_intake.has_intake_evidence(directory):
             session_loss_intake.committed_intent(directory)
         result = [dict(entry, status='superseded', status_reason='lost_not_accepted',
                        _loss_disposition={'receipt': str(directory / 'receipt.json'), 'sha256': store.sha(receipt)})
