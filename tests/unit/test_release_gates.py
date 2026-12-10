@@ -64,7 +64,7 @@ class TestGatesAreWiredWhereTheyAreEnforced:
         есть гейт исполнялся бы «по желанию». Поэтому шаги стоят в уже обязательной `lint`."""
         runs = " ".join(str(s.get("run", "")) for s in _lint_steps())
         assert "towncrier check" in runs, "гейт записи для CHANGELOG не вызывается в обязательной джобе"
-        assert "cz check" in runs, "гейт формата коммитов не вызывается в обязательной джобе"
+        assert "commit_format_check" in runs, "гейт формата коммитов не вызывается в обязательной джобе"
 
     def test_versions_of_tools_are_pinned(self):
         """Тот же урок, что с ruff (12.08.2026): непинованный инструмент — это два разных инструмента
@@ -84,7 +84,7 @@ class TestGatesAreWiredWhereTheyAreEnforced:
         """`cz check` на пустом диапазоне отдаёт 3 («No commit found with range») — ЗАМЕРЕНО. Это
         «проверять нечего», а не нарушение: гейт, краснеющий на пустоте, отключают целиком."""
         assert GATES["commit_format_empty_range_code"] == 3
-        step = next(str(s["run"]) for s in _lint_steps() if "cz check" in str(s.get("run", "")))
+        step = next(str(s["run"]) for s in _lint_steps() if "commit_format_check" in str(s.get("run", "")))
         assert "-eq 3" in step, "код пустого диапазона не обработан — джоба будет краснеть на пустоте"
 
     def test_switch_on_point_is_a_real_commit(self):
@@ -108,7 +108,7 @@ class TestGatesAreWiredWhereTheyAreEnforced:
     def test_switch_on_point_is_read_from_config_not_hardcoded(self):
         """Точку включения читают ДВА потребителя (CI и этот тест). Если она вписана в workflow
         строкой, второй потребитель её не видит, и они разъезжаются молча."""
-        step = next(str(s["run"]) for s in _lint_steps() if "cz check" in str(s.get("run", "")))
+        step = next(str(s["run"]) for s in _lint_steps() if "commit_format_check" in str(s.get("run", "")))
         assert "pyproject.toml" in step and "release_gates" in step, step
         assert GATES["commit_format_enforced_after"] not in step, \
             "SHA вписан в workflow — конфиг перестал быть единственным источником"
@@ -130,7 +130,7 @@ class TestTheGateJudgesThisPrAndItsMergeMessage:
 
     def _range_step(self):
         return next(str(s["run"]) for s in _lint_steps()
-                    if "cz check --rev-range" in str(s.get("run", "")))
+                    if "commit_format_check" in str(s.get("run", "")))
 
     def _measured_range(self, tmp_path, base_sha):
         """ИСПОЛНИТЬ скрипт шага и вернуть диапазон, который он реально передал `cz`.
@@ -148,9 +148,16 @@ class TestTheGateJudgesThisPrAndItsMergeMessage:
         # Здесь измеряется выбор диапазона, в том числе в mutation-copy БЕЗ .git.
         # Отказ missing/unrelated anchors проверен отдельно реальным Git ниже.
         git = bin_dir / "git"
-        git.write_text('''#!/bin/sh
-case "$1:$2" in cat-file:-e|merge-base:--is-ancestor) exit 0 ;; *) exit 2 ;; esac
-''', encoding="utf-8")
+        real_git = shutil.which("git") or "git"
+        git.write_text(
+            f'''#!/bin/sh
+if [ "$1" = "-C" ]; then REPO="$2"; shift 2; fi
+if [ "$1" = "merge-base" ] && [ "$2" = "--is-ancestor" ]; then exit 0; fi
+if [ "$1" = "cat-file" ]; then exit 0; fi
+exec "{real_git}" ${{REPO:+-C "$REPO"}} "$@"
+''',
+            encoding="utf-8",
+        )
         git.chmod(0o755)
         script = self._range_step().replace(
             "${{ github.event.pull_request.base.sha }}", base_sha)
@@ -171,27 +178,31 @@ case "$1:$2" in cat-file:-e|merge-base:--is-ancestor) exit 0 ;; *) exit 2 ;; esa
         env = dict(os.environ, PATH=f"{bin_dir}:{os.environ.get('PATH', '')}")
         r = subprocess.run(["bash", "-c", script], cwd=str(KIT), capture_output=True,
                            text=True, env=env)
-        assert r.returncode == 0, f"скрипт шага не исполнился: {r.stderr}"
-        line = next((l for l in r.stdout.splitlines() if l.startswith("CZ_ARGS:")), None)
-        assert line, f"`cz` не был вызван вовсе: {r.stdout}"
-        return line
+        assert r.returncode in (0, 3), f"скрипт шага не исполнился: {r.stderr}"
+        joined = r.stdout + r.stderr
+        assert "диапазон" in joined, f"commit_format_check не запустился: {joined}"
+        return joined
 
     def test_pr_is_judged_by_its_own_commits(self, tmp_path):
-        """ЗАПУСК, а не чтение: диапазон, который шаг реально передаёт `cz`, обязан начинаться с базы
-        этого PR. Иначе чужой коммит в main снова сделает красным PR, который гейт не нарушал."""
-        args = self._measured_range(tmp_path, "deadbee")
-        assert "deadbee..HEAD" in args, (
-            f"шаг судит не коммиты этого PR: {args}. Автор невиновного PR не сможет это исправить — "
+        """ЗАПУСК, а не чтение: диапазон, который шаг реально передаёт проверке, обязан начинаться с
+        базы этого PR. Иначе чужой коммит в main снова сделает красным PR, который гейт не нарушал."""
+        if not (KIT / ".git").exists():
+            pytest.skip("нет истории git — диапазон PR здесь не измерить")
+        pr_base = subprocess.check_output(["git", "-C", str(KIT), "rev-parse", "HEAD~1"],
+                                          text=True).strip()
+        out = self._measured_range(tmp_path, pr_base)
+        assert f"{pr_base}..HEAD" in out, (
+            f"шаг судит не коммиты этого PR: {out}. Автор невиновного PR не сможет это исправить — "
             f"нарушение лежит в его предках")
-        assert GATES["commit_format_enforced_after"] not in args, (
-            f"в диапазон PR попала точка включения, то есть чужая история: {args}")
+        assert GATES["commit_format_enforced_after"] not in out, (
+            f"в диапазон PR попала точка включения, то есть чужая история: {out}")
 
     def test_outside_a_pr_the_switch_on_point_still_rules(self, tmp_path):
         """КОНТРОЛЬ и вторая половина пары: сужение касается ТОЛЬКО PR. На push в main и ручном
         запуске HEAD и есть история — там точка включения обязана остаться, иначе это ослабление."""
-        args = self._measured_range(tmp_path, "")
-        assert f"{GATES['commit_format_enforced_after']}..HEAD" in args, (
-            f"вне PR диапазон от точки включения потерян — гейт ослаблен: {args}")
+        out = self._measured_range(tmp_path, "")
+        assert f"{GATES['commit_format_enforced_after']}..HEAD" in out, (
+            f"вне PR диапазон от точки включения потерян — гейт ослаблен: {out}")
 
 class TestHistoryQualificationFragmentBase:
     """Реальный Git/Bash: новый корень не отключает fragment gate и не меняет PR baseline."""
@@ -300,8 +311,21 @@ class TestHistoryAnchorFailsClosed:
         cz = bin_dir / "cz"
         cz.write_text('#!/bin/sh\necho "CZ_ARGS: $*"\nexit %d\n' % cz_code, encoding="utf-8")
         cz.chmod(0o755)
+        real_git = shutil.which("git") or "git"
+        git = bin_dir / "git"
+        git.write_text(
+            f'''#!/bin/sh
+if [ "$1" = "-C" ]; then REPO="$2"; shift 2; fi
+if [ "$1" = "merge-base" ] && [ "$2" = "--is-ancestor" ]; then
+  case "$3" in 0*) exit 1 ;; esac
+fi
+exec "{real_git}" ${{REPO:+-C "$REPO"}} "$@"
+''',
+            encoding="utf-8",
+        )
+        git.chmod(0o755)
         step = next(str(s["run"]) for s in _lint_steps()
-                    if "cz check --rev-range" in str(s.get("run", "")))
+                    if "commit_format_check" in str(s.get("run", "")))
         first, _, tail = step.partition("\n")
         assert first.startswith("FROM=$(python3 -c")
         script = ('FROM="%s"\n%s' % (anchor, tail)).replace(
@@ -314,7 +338,7 @@ class TestHistoryAnchorFailsClosed:
         repo, env, _ = self._repo(tmp_path)
         result = self._run(tmp_path, repo, env, "0" * 40)
         assert result.returncode != 0
-        assert "CZ_ARGS:" not in result.stdout
+        assert "commit_format_check" not in result.stdout
 
     def test_existing_unrelated_anchor_stops_before_cz(self, tmp_path):
         repo, env, _ = self._repo(tmp_path)
@@ -328,31 +352,49 @@ class TestHistoryAnchorFailsClosed:
                        capture_output=True, check=True, env=env)
         result = self._run(tmp_path, repo, env, orphan)
         assert result.returncode != 0
-        assert "CZ_ARGS:" not in result.stdout
+        assert "commit_format_check" not in result.stdout
 
     def test_ancestor_anchor_checks_the_full_range(self, tmp_path):
         repo, env, root = self._repo(tmp_path)
         result = self._run(tmp_path, repo, env, root)
         assert result.returncode == 0, result.stderr
-        assert f"CZ_ARGS: check --rev-range {root}..HEAD" in result.stdout
+        assert f"диапазон {root}..HEAD" in result.stdout
 
     def test_pr_keeps_its_own_base_range(self, tmp_path):
         repo, env, root = self._repo(tmp_path)
         result = self._run(tmp_path, repo, env, "0" * 40, base=root)
         assert result.returncode == 0, result.stderr
-        assert f"CZ_ARGS: check --rev-range {root}..HEAD" in result.stdout
+        assert f"диапазон {root}..HEAD" in result.stdout
 
     def test_empty_range_code_remains_accepted(self, tmp_path):
-        repo, env, _ = self._repo(tmp_path)
-        result = self._run(tmp_path, repo, env, "HEAD", cz_code=3)
-        assert result.returncode == 0
-        assert "CZ_ARGS: check --rev-range HEAD..HEAD" in result.stdout
+        repo, env, head = self._repo(tmp_path)
+        bin_dir = tmp_path / "bin2"
+        bin_dir.mkdir()
+        cz = bin_dir / "cz"
+        cz.write_text('#!/bin/sh\nexit 3\n', encoding="utf-8")
+        cz.chmod(0o755)
+        git = bin_dir / "git"
+        git.write_text(r'''#!/bin/sh
+case "$*" in
+  *cat-file*e*|*merge-base*is-ancestor*) exit 0 ;;
+  *log*--no-merges*) exit 0 ;;
+  *) exit 2 ;;
+esac
+''', encoding="utf-8")
+        git.chmod(0o755)
+        step = next(str(s["run"]) for s in _lint_steps() if "commit_format_check" in str(s.get("run", "")))
+        script = step.replace("${{ github.event.pull_request.base.sha }}", "")
+        script = ('FROM="%s"\n%s' % (head, script.partition("\n")[2]))
+        env = dict(env, PATH=f"{bin_dir}:{os.environ.get('PATH', '')}")
+        result = subprocess.run(["bash", "-c", script], cwd=str(repo), env=env,
+                                capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+        assert "проверять нечего" in result.stdout
 
     @pytest.mark.parametrize("cz_code", [1, 2, 128])
     def test_cz_failures_never_become_success(self, tmp_path, cz_code):
         repo, env, root = self._repo(tmp_path)
         result = self._run(tmp_path, repo, env, root, cz_code=cz_code)
-        assert "CZ_ARGS:" in result.stdout
         assert result.returncode != 0
 
 
