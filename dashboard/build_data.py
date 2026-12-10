@@ -1302,6 +1302,8 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
                     draft = re.search(r"^status:\s*draft\s*$", text, re.M)
                     body = re.sub(r"^---\n.*?\n---\s*", "", text, flags=re.S)
                     item["state"] = "draft" if draft else ("documented" if text.strip() else "template")
+                    if draft and re.search(r"^user_confirmed\b", body, re.MULTILINE):
+                        item["desc"] = "Есть подтверждённые сведения; документ черновой"
                     previous = modal if key == "metrics" and modal else {}
                     modal = data["modals"][key] = {**previous, "title": item["title"], "sections": [
                         {"h": heading.strip(), "body": content.strip()}
@@ -1367,6 +1369,195 @@ def child_view(root: Path):
     return view
 
 
+def child_sources(root: Path):
+    """Optional experimental source mapping; definitions are not measurements."""
+    path = local_source(root, ".ai/project/product-console/sources.json")
+    if not path.exists():
+        return None
+    profile = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(profile, dict) or set(profile) - {"version", "github", "metrics", "catalog"}:
+        raise ValueError("sources.json: допустимы version, github, metrics, catalog")
+    version_source = profile.get("version")
+    if version_source is not None:
+        if not isinstance(version_source, dict) or set(version_source) - {"path", "key", "channel_key"} or not {"path", "key"} <= set(version_source) or any(not isinstance(v, str) or not v for v in version_source.values()):
+            raise ValueError("sources.json: version требует path и key")
+        values = json.loads(local_source(root, version_source["path"]).read_text(encoding="utf-8"))
+        if not isinstance(values, dict) or not isinstance(values.get(version_source["key"]), str):
+            raise ValueError("Источник версии не содержит объявленную строку")
+        profile["version_value"] = values[version_source["key"]]
+        profile["channel_value"] = values.get(version_source.get("channel_key"))
+    gh = profile.get("github")
+    if gh is not None:
+        if not isinstance(gh, dict) or set(gh) != {"public_api", "checks", "deployment"} or gh["public_api"] is not True:
+            raise ValueError("sources.json: github требует public_api=true, checks и deployment")
+        names = gh["checks"]
+        if not isinstance(names, list) or not 1 <= len(names) <= 32 or any(not isinstance(n, str) for n in names) or len(set(names)) != len(names):
+            raise ValueError("sources.json: нужен непустой уникальный список checks")
+        dep = gh["deployment"]
+        if not isinstance(dep, dict) or set(dep) != {"workflow", "job"} or not isinstance(dep["job"], str) or not dep["job"].strip():
+            raise ValueError("sources.json: deployment требует workflow и job")
+        if any(not isinstance(n, str) or not re.fullmatch(r"[A-Za-z0-9_-]+\.ya?ml", n) for n in [*names, dep["workflow"]]):
+            raise ValueError("sources.json: workflow — имя YAML-файла")
+        if not local_source(root, ".github/workflows/" + dep["workflow"]).is_file():
+            raise ValueError("Объявленный publisher отсутствует")
+    metrics = profile.get("metrics")
+    if metrics is not None:
+        if not isinstance(metrics, dict) or set(metrics) != {"path", "id_column", "name_column"} or any(not isinstance(v, str) or not v for v in metrics.values()) or metrics.get("id_column") == metrics.get("name_column"):
+            raise ValueError("sources.json: metrics требует path, id_column, name_column")
+        rows = [[cell.strip() for cell in line.strip().strip("|").split("|")]
+                for line in _read(root, metrics["path"]).splitlines() if line.lstrip().startswith("|")]
+        header = next((row for row in rows if metrics["id_column"] in row and metrics["name_column"] in row), None)
+        if not header:
+            raise ValueError("Объявленные колонки каталога метрик отсутствуют")
+        id_index, name_index = header.index(metrics["id_column"]), header.index(metrics["name_column"])
+        definitions = []
+        for row in rows[rows.index(header) + 1:]:
+            if len(row) != len(header) or not re.fullmatch(r"[a-z][a-z0-9-]*", row[id_index]):
+                continue
+            if not row[name_index]:
+                raise ValueError("У метрики отсутствует название")
+            definitions.append({"id": row[id_index], "name": row[name_index], "value": None, "state": "unmeasured", "source": metrics["path"]})
+        if not definitions or len({m["id"] for m in definitions}) != len(definitions):
+            raise ValueError("Каталог метрик пуст или содержит дубликаты")
+        profile["metric_definitions"] = definitions
+    catalog = profile.get("catalog")
+    if catalog is not None:
+        fields = {"path", "items_key", "name_key", "description_key", "status_key", "group_key", "title"}
+        if not isinstance(catalog, dict) or set(catalog) != fields or any(not isinstance(v, str) or not v for v in catalog.values()):
+            raise ValueError("sources.json: неверная декларация каталога")
+        source = json.loads(_read(root, catalog["path"]))
+        items = source.get(catalog["items_key"]) if isinstance(source, dict) else None
+        if not isinstance(items, list) or not items or len(items) > 5000:
+            raise ValueError("Каталог не содержит объявленную коллекцию")
+        groups = {}
+        for item in items:
+            if not isinstance(item, dict) or not isinstance(item.get(catalog["name_key"]), str):
+                raise ValueError("Позиция каталога не содержит названия")
+            group = str(item.get(catalog["group_key"]) or "Без группы")
+            desc = str(item.get(catalog["description_key"]) or "")
+            status = str(item.get(catalog["status_key"]) or "не указан")
+            groups.setdefault(group, []).append({"name": item[catalog["name_key"]], "desc": desc + " · статус в описи: " + status})
+        profile["catalog_modal"] = {"title": catalog["title"], "path": catalog["path"],
+                                    "lead": f"Позиций в каталоге: {len(items)}. Наличие в описи не подтверждает применение в production.",
+                                    "sections": [{"h": group, "list": entries} for group, entries in groups.items()]}
+    return profile
+
+
+def public_github(path, collection=None):
+    """Public metadata only: no token in the artifact and no expanded CI rights."""
+    from urllib.request import Request, urlopen
+    values = []
+    for page in range(1, 11):
+        suffix = (("&" if "?" in path else "?") + f"per_page=100&page={page}") if collection else ""
+        request = Request("https://api.github.com/" + path + suffix,
+                          headers={"Accept": "application/vnd.github+json", "User-Agent": "AI-Ops-Product-Console"})
+        with urlopen(request, timeout=10) as response:
+            data = json.load(response)
+        if not collection:
+            return data
+        batch = data if collection == "list" else data[collection]
+        if not isinstance(batch, list):
+            raise ValueError("GitHub вернул неверную коллекцию")
+        values.extend(batch)
+        if collection != "list":
+            count = data.get("total_count")
+            if type(count) is not int or count < len(values):
+                raise ValueError("GitHub вернул неверное число записей")
+            if len(values) == count:
+                return values
+        elif len(batch) < 100:
+            return values
+        if not batch:
+            raise ValueError("Коллекция GitHub неполна")
+    raise ValueError("Коллекция GitHub превышает лимит пульта")
+
+
+def source_evidence(repo, profile, api=public_github):
+    """Read main, exact-SHA CI and the declared deployment independently."""
+    from urllib.parse import quote
+    slug = repo["owner"] + "/" + repo["name"]
+    base = "repos/" + slug
+    gh = profile["github"]
+    unknown = lambda label, error: {"state": "unknown", "label": label, "detail": str(error)}
+    result = {"tech": unknown("Проверки GitHub недоступны", "Источник ещё не прочитан"),
+              "deploy": unknown("Данные публикации недоступны", "Источник ещё не прочитан"), "release": None,
+              "issues": None, "observed_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")}
+    try:
+        metadata = api(base)
+        if metadata.get("private") is not False or metadata.get("full_name", "").lower() != slug.lower():
+            raise ValueError("Публичный GitHub API не подтвердил репозиторий")
+        branch = metadata["default_branch"]
+        head = api(base + "/git/ref/heads/" + quote(branch, safe=""))["object"]["sha"]
+        if not re.fullmatch(r"[a-f0-9]{40}", head):
+            raise ValueError("GitHub не подтвердил SHA main")
+        result.update(main_sha=head, default_branch=branch)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        result["tech"]["detail"] = result["deploy"]["detail"] = str(exc)
+        return result
+    valid = lambda r: r.get("head_branch") == branch and r.get("repository", {}).get("full_name", "").lower() == slug.lower()
+    try:
+        runs = api(base + f"/actions/runs?head_sha={head}&event=push", "workflow_runs")
+        latest = {}
+        for run in runs:
+            if not valid(run) or run.get("head_sha") != head or run.get("event") != "push":
+                continue
+            name = run.get("path", "").removeprefix(".github/workflows/")
+            if name in gh["checks"] and (name not in latest or (run["id"], run.get("run_attempt", 1)) > (latest[name]["id"], latest[name].get("run_attempt", 1))):
+                latest[name] = run
+        checked = {}
+        failed_jobs = False
+        for name, run in latest.items():
+            if run.get("status") != "completed" or run.get("conclusion") != "success":
+                checked[name] = False
+                continue
+            attempt = run.get("run_attempt", 1)
+            jobs = api(base + f"/actions/runs/{run['id']}/attempts/{attempt}/jobs", "jobs")
+            bound = bool(jobs) and all(j.get("run_id") == run["id"] and j.get("head_sha") == head and j.get("run_attempt") == attempt for j in jobs)
+            checked[name] = bound and all(j.get("status") == "completed" and j.get("conclusion") == "success" for j in jobs)
+            failed_jobs = failed_jobs or (bound and any(j.get("status") == "completed" and j.get("conclusion") in {"failure", "timed_out"} for j in jobs))
+        passed = sum(checked.values())
+        failed = failed_jobs or any(r.get("status") == "completed" and r.get("conclusion") in {"failure", "timed_out"} for r in latest.values())
+        state = "red" if failed else ("green" if passed == len(gh["checks"]) else "yellow")
+        result["tech"] = {"state": state, "head": head, "passed": passed, "total": len(gh["checks"]),
+                          "label": f"Проверки {head[:7]} · {passed}/{len(gh['checks'])}",
+                          "detail": f"Проверки main {head}: {passed}/{len(gh['checks'])} завершены успешно.",
+                          "sources": [{"name": name, "url": r["html_url"], "attempt": r.get("run_attempt", 1)} for name, r in latest.items()]}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        result["tech"] = unknown("Проверки GitHub недоступны", exc)
+    try:
+        dep = gh["deployment"]
+        runs = api(base + "/actions/workflows/" + dep["workflow"] + "/runs?branch=" + quote(branch, safe=""), "workflow_runs")
+        runs = sorted((r for r in runs if valid(r) and r.get("path") == ".github/workflows/" + dep["workflow"]), key=lambda r: (r["id"], r.get("run_attempt", 1)), reverse=True)
+        if not runs:
+            raise ValueError("Нет запусков объявленного publisher")
+        last = runs[0]
+        live = None
+        for candidate in runs:
+            if candidate.get("status") != "completed" or candidate.get("conclusion") != "success":
+                continue
+            jobs = api(base + f"/actions/runs/{candidate['id']}/attempts/{candidate.get('run_attempt', 1)}/jobs", "jobs")
+            matches = [j for j in jobs if j.get("name") == dep["job"] and j.get("run_id") == candidate["id"] and j.get("head_sha") == candidate["head_sha"] and j.get("run_attempt") == candidate.get("run_attempt", 1)]
+            if len(matches) == 1 and matches[0].get("status") == "completed" and matches[0].get("conclusion") == "success":
+                live = candidate
+                break
+        pending = last.get("status") != "completed"
+        failed = last.get("status") == "completed" and last.get("conclusion") in {"failure", "timed_out"}
+        state = "red" if failed else ("yellow" if pending or not live or live["head_sha"] != head else "green")
+        label = ("Публикация завершается" if pending else "Публикация не прошла" if failed else "Опубликовано: " + live["head_sha"][:7] if live else "Публикация не подтверждена")
+        if live and not pending and not failed and live["head_sha"] != head:
+            label = "Опубликовано " + live["head_sha"][:7] + "; main новее"
+        result["deploy"] = {"state": state, "label": label, "sha": live["head_sha"] if live else None,
+                            "url": (live or last)["html_url"], "detail": "Источник: " + dep["workflow"] + ", job " + dep["job"] + ". GitHub Release — отдельный факт.", "pending": pending}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        result["deploy"] = unknown("Данные Pages недоступны", exc)
+    try:
+        issues = api(base + "/issues?state=open", "list")
+        result["issues"] = [{"id": i["number"], "title": i["title"], "kind": "task", "kind_ru": "задача", "updated": i["updated_at"][:10]} for i in issues if "pull_request" not in i]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        result["issues_error"] = str(exc)
+    return result
+
+
 def render_child_page(root: Path, page: Path):
     view = child_view(root)
     data = build(root, standalone=True)
@@ -1375,6 +1566,31 @@ def render_child_page(root: Path, page: Path):
         if view.get("sections"):
             data["modals"]["project-sections"] = {"title": "Разделы проекта", "sections": [
                 {"h": row["title"], "body": row["text"]} for row in view["sections"]]}
+    profile = child_sources(root)
+    if profile:
+        if "version_value" in profile:
+            data["version"], data["channel"] = profile["version_value"], profile.get("channel_value")
+        if "metric_definitions" in profile:
+            data["product_metric_definitions"] = profile["metric_definitions"]
+            for item in data["spine"]:
+                if item["key"] == "metrics":
+                    item["desc"] = f"Определено метрик: {len(profile['metric_definitions'])}; измерений нет"
+        if "catalog_modal" in profile:
+            catalog = profile["catalog"]
+            for item in data["spine"]:
+                if item["key"] == "capability":
+                    item.update(title=catalog["title"], path=catalog["path"], state="catalog", desc="Состав по описи; использование не измерено")
+            data["modals"]["capability"] = profile["catalog_modal"]
+            count = sum(bool(item["path"]) for item in data["spine"])
+            data["artifact_source_status"] = f"Источники артефактов: {count} из {len(data['spine'])}"
+        if profile.get("github") and data.get("repo"):
+            evidence = source_evidence(data["repo"], profile)
+            data["issues"] = evidence.pop("issues")
+            data["metrics"]["delivery_evidence"] = evidence
+            data["github_sources"] = profile["github"]
+            data["github_observed_at"] = evidence["observed_at"]
+            data["github_refresh_error"] = next((evidence[k]["detail"] for k in ("tech", "deploy") if evidence[k]["state"] == "unknown"), evidence.get("issues_error"))
+            data["github_issues_error"] = evidence.get("issues_error")
     template = Path(__file__).with_name("index.html").read_bytes()
     # Single-file child consoles use the system fallbacks from the shared CSS.
     page.write_bytes(re.sub(rb"^<link data-hosted-font [^>]*>\r?\n", b"", template, flags=re.MULTILINE))
@@ -1447,8 +1663,11 @@ def enable_pages(root: Path) -> int:
     else:
         previous = target.read_bytes()
         if previous != content:
-            # Only the unmodified publisher shipped through 4.18.3 can be upgraded.
-            if hashlib.sha256(previous).hexdigest() != "4fa208ade604a870a9c8d971c62be92c948e5cd8f022f59159c2d27d661b4dbb":
+            # Only exact, unmodified stock publishers can be upgraded.
+            if hashlib.sha256(previous).hexdigest() not in {
+                "4fa208ade604a870a9c8d971c62be92c948e5cd8f022f59159c2d27d661b4dbb",
+                "9839ff89c6830cb74634d5d7bb402353c46accd7397a305ac6054478ff4f7894",
+            }:
                 raise ValueError("Существующий workflow изменён владельцем")
             with tempfile.TemporaryDirectory(dir=workflows) as tmp:
                 replacement = Path(tmp) / target.name

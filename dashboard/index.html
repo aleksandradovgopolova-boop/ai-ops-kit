@@ -8,6 +8,8 @@
 <link data-hosted-font rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;450;500;600&display=swap">
 <style>
   [hidden]{display:none!important}
+  #github-refresh{min-width:44px;min-height:24px}
+  @media(pointer:coarse){#github-refresh{min-height:44px}}
   :root{
     --bg:#0b0f1a; --panel:#141b2b; --panel-2:#0f1524; --ink:#eaeef7;
     --muted:#98a2ba; --faint:#697293; --line:#232f47; --line-2:#1a2337;
@@ -704,7 +706,7 @@
   </section>
   </main>
 
-  <footer class="foot"><span><span class="foot-legend">Что не доказано — помечено. </span><button class="text-button" data-modal="panel:changes">История изменений →</button></span><span class="src" id="src"><span class="dot"></span><span id="src-text">—</span></span></footer>
+  <footer class="foot"><span><span class="foot-legend">Что не доказано — помечено. </span><button class="text-button" data-modal="panel:changes">История изменений →</button></span><span class="src" id="src"><span class="dot"></span><span id="src-text">—</span><button type="button" id="github-refresh" class="text-button" aria-label="Обновить проверки и публикацию GitHub" hidden>Обновить</button></span></footer>
 </div>
 
 <div class="backdrop" id="backdrop" hidden>
@@ -1878,7 +1880,7 @@
       } else fb.hidden=true;
 
       // Одинаковый путь от карточки к содержанию и первоисточнику.
-      const BADGE={draft:"черновик",documented:"описано",filled:"заполнено",generated:"генерируется",template:"пустой шаблон",missing:"нет"};
+      const BADGE={catalog:"из описи",draft:"черновик",documented:"описано",filled:"заполнено",generated:"генерируется",template:"пустой шаблон",missing:"нет"};
       setMarkup($("spine"),(d.spine||[]).map((s,i)=>{
         const inner=`<span class="idx">${i+1}</span><span class="body">`+
           `<span class="t">${esc(s.title)} <span class="badge ${s.state}">${BADGE[s.state]||s.state}</span></span>`+
@@ -1899,7 +1901,9 @@
           `title="${esc(tip)}">i</button><div class="hp-tip" role="tooltip">${esc(tip)}</div>`:"";
         return `<div class="hp ${cls}">${info}<div class="hl">${esc(lbl)}</div>`+
           `<div class="hv"><span class="d"></span>${modalKey?`<button class="release-trigger" data-modal="${esc(modalKey)}">${esc(val)}</button>`:esc(val)}</div></div>`;};
-      const tipProduct = field ? `${field.repositories} репозитория, ${field.people} владелец. Польза подтверждена владельцем. ${field.note}` : (prodState==="early")
+      const ownMetrics=d.standalone&&d.product_metric_definitions?.length;
+      if(ownMetrics&&(!h.product||h.product==="unknown")){prodState="unknown";prodVal="Не оценена";}
+      const tipProduct = ownMetrics ? "Названия продуктовых показателей заданы в каталоге; результаты их измерений не подключены." : field ? `${field.repositories} репозитория, ${field.people} владелец. Польза подтверждена владельцем. ${field.note}` : (prodState==="early")
         ? `Есть первые наблюдения TTVO (n=${nObs}). Выборка мала; итог переделок и дефектов требует отдельной сверки.`
         : (h.product==="unknown"
            ? "Определяется по outcome-метрикам продукта (TTVO). Пока не измерены."
@@ -1918,6 +1922,7 @@
       const evidenceLink=(url,label)=>`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
       setMarkup($("health-evidence"),`<p>${esc(tipProduct)}</p><p>${esc(tipTech)}</p>`+
         (tech.sources||[]).map(s=>`<p>${evidenceLink(s.url,s.name+" · попытка "+s.attempt)}</p>`).join("")+
+        (evidence.deploy?.url?`<p>${evidenceLink(evidence.deploy.url,"Публикация · "+(evidence.deploy.sha||"SHA не подтверждён"))}</p>`:"")+
         (release?`<p>${evidenceLink(release.url,release.tag)} · ${esc(release.published_at.slice(0,10))}</p>`:"")+
         (field?`<p>${evidenceLink(link(d,field.source),"Принятые работы в дочках")}</p>`:""));
 
@@ -1951,7 +1956,14 @@
       // north-star metric — одна понятная цифра: идея → проверенный результат
       const obs=LM?null:(d.metrics&&d.metrics.observations);
       const agg=obs&&obs.aggregate;
-      if(!LM){
+      const definitions=d.product_metric_definitions;
+      document.querySelector("#overview .metric-context").hidden=!!definitions?.length;
+      if(!LM&&definitions?.length){
+        $("metric-summary").textContent=definitions.map(m=>m.name+" — не измерено").join(" · ");
+        setMarkup($("ns-metric"),""); $("ns-metric").hidden=true;
+        setMarkup($("metric-tiles"),definitions.map(m=>`<div class="mtile"><div class="mk">${esc(m.name)}</div><div class="mv soft">Не измерено</div><div class="ms">Показатель из каталога</div></div>`).join(""));
+        $("metric-tiles").hidden=false;
+      }else if(!LM){
       $("metric-summary").textContent=agg?.median_intent_to_verified
         ? "Идея → проверенный результат · "+agg.median_intent_to_verified
         : "Наблюдения метрик недоступны";
@@ -2060,7 +2072,7 @@
         `<div class="ti">${esc(it.title)}</div></a>`).join("")
         :`<div class="nowi">${d.issues===null?"Список задач недоступен":"Нет открытых задач"}</div>`)+workNote);
 
-      $("tasks-count").textContent=(d.issues===null?"· нет данных":`· ${shownIss.length}`)+(w.length?` · ждут вас: ${w.length}`:"");
+      $("tasks-count").textContent=(d.issues===null?"· нет данных":`· ${shownIss.length}`)+(w.length?` · ждут вас: ${w.length}`:"")+(d.github_issues_error?" · список из снимка":"");
       setMarkup($("next-preview"),(action&&action.state==="known"&&best?`<div class="preview-title">${title(best)}</div>`:
         `<div class="preview-title">Следующая работа не определена</div>`)+
         ((!action||action.state!=="known")?`<div class="preview-note warning">Источник плана недоступен</div>`:"")+
@@ -2079,14 +2091,17 @@
       // source badge
       const when=d.generated_at?new Date(d.generated_at):null;
       const stamp=when&&!Number.isNaN(when.getTime())?`${when.getDate()}.${String(when.getMonth()+1).padStart(2,"0")}.${when.getFullYear()} ${String(when.getHours()).padStart(2,"0")}:${String(when.getMinutes()).padStart(2,"0")}`:"";
-      $("src").classList.toggle("live", !!LIVE);
+      $("src").classList.toggle("live", !!LIVE||!!d.github_observed_at&&!d.github_refresh_error);
       const sourceLabel=d.standalone && d.artifact_source_status ? `снимок · ${d.artifact_source_status} · ` :
         d.archived_snapshot?"архивный снимок · ":LIVE?"данные загружены · ":"снимок · свежие данные недоступны · ";
-      $("src-text").textContent=sourceLabel+(stamp||"дата неизвестна");
+      $("src-text").textContent=d.github_sources
+        ? (d.github_refresh_error?"GitHub не обновлён · ":"GitHub проверен · ")+new Date(d.github_observed_at||d.generated_at).toLocaleString("ru-RU")
+        : sourceLabel+(stamp||"дата неизвестна");
+      $("github-refresh").hidden=!d.github_sources;
     }
 
     // ── модальные окна разделов карты продукта ──────────────────────────────
-    let DATA=null, lastTrigger=null;
+    let DATA=null, lastTrigger=null, modalFrame=null;
     const focusablesIn=el=>[...el.querySelectorAll('a[href],button,summary,[tabindex]:not([tabindex="-1"])')]
       .filter(x=>!x.disabled&&x.offsetParent!==null);
     function artifactModal(d,key){
@@ -2288,11 +2303,14 @@
       }
       $("modal-body").closest(".modal").scrollTop=0;
       const bd=$("backdrop"); bd.hidden=false;
-      requestAnimationFrame(()=>{bd.classList.add("on"); ($("modal-x")||bd).focus();});
+      if(modalFrame!==null)cancelAnimationFrame(modalFrame);
+      modalFrame=requestAnimationFrame(()=>{modalFrame=null;if(bd.hidden)return;bd.classList.add("on"); ($("modal-x")||bd).focus();});
     }
     function closeModal(){
       const bd=$("backdrop"); if(bd.hidden) return;
-      bd.classList.remove("on"); setTimeout(()=>{bd.hidden=true;},170);
+      if(modalFrame!==null)cancelAnimationFrame(modalFrame);
+      modalFrame=null;
+      bd.classList.remove("on"); setTimeout(()=>{bd.hidden=true;if(pendingPublicData){const next=pendingPublicData;pendingPublicData=null;commitPublicData(next);}},170);
       if(lastTrigger&&lastTrigger.focus) lastTrigger.focus();
       lastTrigger=null;
     }
@@ -2312,9 +2330,128 @@
       }
     });
 
+    /* PUBLIC-SOURCES:BEGIN */
+    async function publicGitHub(path, collection, request=fetch){
+      const values=[];
+      for(let page=1;page<=10;page++){
+        const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),10000);
+        let data;
+        try{
+          const suffix=collection?((path.includes('?')?'&':'?')+'per_page=100&page='+page):'';
+          const response=await request('https://api.github.com/'+path+suffix,{credentials:'omit',cache:'no-store',signal:controller.signal,headers:{Accept:'application/vnd.github+json'}});
+          if(!response.ok)throw Error('GitHub HTTP '+response.status);
+          data=await response.json();
+        }finally{clearTimeout(timer);}
+        if(!collection)return data;
+        const batch=collection==='list'?data:data[collection];
+        if(!Array.isArray(batch))throw Error('Неверная коллекция GitHub');
+        values.push(...batch);
+        if(collection!=='list'){
+          if(!Number.isSafeInteger(data.total_count)||data.total_count<values.length)throw Error('Неверное число записей GitHub');
+          if(values.length===data.total_count)return values;
+        }else if(batch.length<100)return values;
+        if(!batch.length)throw Error('Коллекция GitHub неполна');
+      }
+      throw Error('Коллекция GitHub превышает лимит пульта');
+    }
+    async function sourceEvidence(repo,profile,api=publicGitHub){
+      if(!repo||!/^[-\w.]+$/.test(repo.owner)||!/^[-\w.]+$/.test(repo.name))throw Error('Неверный репозиторий');
+      if(!profile||!Array.isArray(profile.checks)||!profile.checks.length||!profile.deployment?.workflow||!profile.deployment?.job)throw Error('Неверный профиль источников');
+      const slug=repo.owner+'/'+repo.name,base='repos/'+slug;
+      const meta=await api(base);
+      if(meta.private!==false||String(meta.full_name).toLowerCase()!==slug.toLowerCase())throw Error('Публичный репозиторий не подтверждён');
+      const branch=meta.default_branch;
+      const head=(await api(base+'/git/ref/heads/'+encodeURIComponent(branch))).object?.sha;
+      if(!/^[a-f0-9]{40}$/.test(head))throw Error('SHA main не подтверждён');
+      const unknown=(label,error)=>({state:'unknown',label,detail:String(error)});
+      const result={tech:unknown('Проверки GitHub недоступны','Источник не прочитан'),deploy:unknown('Данные публикации недоступны','Источник не прочитан'),issues:null,main_sha:head,observed_at:new Date().toISOString()};
+      const valid=r=>r.head_branch===branch&&String(r.repository?.full_name).toLowerCase()===slug.toLowerCase();
+      const newer=(a,b)=>a.id>b.id||(a.id===b.id&&(a.run_attempt||1)>(b.run_attempt||1));
+      try{
+        const runs=await api(base+'/actions/runs?head_sha='+head+'&event=push','workflow_runs');
+        const latest=new Map();
+        for(const r of runs){
+          const name=String(r.path||'').replace(/^\.github\/workflows\//,'');
+          if(valid(r)&&r.head_sha===head&&r.event==='push'&&profile.checks.includes(name)&&(!latest.has(name)||newer(r,latest.get(name))))latest.set(name,r);
+        }
+        const selected=[...latest.values()];let passed=0,failed=false;
+        for(const r of selected){
+          if(r.status!=="completed"||r.conclusion!=="success"){failed=failed||(r.status==="completed"&&["failure","timed_out"].includes(r.conclusion));continue;}
+          const attempt=r.run_attempt||1,jobs=await api(base+`/actions/runs/${r.id}/attempts/${attempt}/jobs`,"jobs");
+          const bound=jobs.length>0&&jobs.every(j=>j.run_id===r.id&&j.head_sha===head&&j.run_attempt===attempt);
+          if(bound&&jobs.every(j=>j.status==="completed"&&j.conclusion==="success"))passed++;
+          failed=failed||(bound&&jobs.some(j=>j.status==="completed"&&["failure","timed_out"].includes(j.conclusion)));
+        }
+        result.tech={state:failed?'red':passed===profile.checks.length?'green':'yellow',head,passed,total:profile.checks.length,label:`Проверки ${head.slice(0,7)} · ${passed}/${profile.checks.length}`,detail:`Проверки main ${head}: ${passed}/${profile.checks.length} завершены успешно.`,sources:[...latest].map(([name,r])=>({name,url:r.html_url,attempt:r.run_attempt||1}))};
+      }catch(error){result.tech=unknown('Проверки GitHub недоступны',error);}
+      try{
+        const dep=profile.deployment;
+        const runs=(await api(base+'/actions/workflows/'+dep.workflow+'/runs?branch='+encodeURIComponent(branch),'workflow_runs')).filter(r=>valid(r)&&r.path==='.github/workflows/'+dep.workflow).sort((a,b)=>newer(a,b)?-1:newer(b,a)?1:0);
+        if(!runs.length)throw Error('Нет запусков объявленного publisher');
+        const last=runs[0];let live=null;
+        for(const candidate of runs){
+          if(candidate.status!=='completed'||candidate.conclusion!=='success')continue;
+          const jobs=await api(base+`/actions/runs/${candidate.id}/attempts/${candidate.run_attempt||1}/jobs`,'jobs');
+          const matches=jobs.filter(j=>j.name===dep.job&&j.run_id===candidate.id&&j.head_sha===candidate.head_sha&&j.run_attempt===(candidate.run_attempt||1));
+          if(matches.length===1&&matches[0].status==='completed'&&matches[0].conclusion==='success'){live=candidate;break;}
+        }
+        const pending=last.status!=='completed',failed=last.status==='completed'&&['failure','timed_out'].includes(last.conclusion);
+        const state=failed?'red':pending||!live||live.head_sha!==head?'yellow':'green';
+        let label=pending?'Публикация завершается':failed?'Публикация не прошла':live?'Опубликовано: '+live.head_sha.slice(0,7):'Публикация не подтверждена';
+        if(live&&!pending&&!failed&&live.head_sha!==head)label='Опубликовано '+live.head_sha.slice(0,7)+'; main новее';
+        result.deploy={state,label,sha:live?.head_sha||null,url:(live||last).html_url,detail:'Источник: '+dep.workflow+', job '+dep.job+'. GitHub Release — отдельный факт.',pending};
+      }catch(error){result.deploy=unknown('Данные публикации недоступны',error);}
+      try{
+        result.issues=(await api(base+'/issues?state=open','list')).filter(i=>!i.pull_request).map(i=>({id:i.number,title:i.title,kind:'task',kind_ru:'задача',updated:i.updated_at.slice(0,10)}));
+      }catch(error){result.issues_error=String(error);}
+      return result;
+    }
+    /* PUBLIC-SOURCES:END */
+
+    let pendingPublicData=null;
+    function commitPublicData(next){
+      // Do not replace the dialog's return target while a person reads details.
+      if(!$("backdrop").hidden){pendingPublicData=next;return;}
+      const active=document.activeElement;
+      const id=active?.id,key=active?.getAttribute("data-modal"),owner=active?.closest("[id]")?.id;
+      const label=active?.getAttribute("aria-label")?.split(". ")[0];
+      const visible=el=>el&&el.offsetParent!==null;
+      const matches=el=>visible(el)&&(key?el.getAttribute("data-modal")===key:label&&el.getAttribute("aria-label")?.startsWith(label));
+      const beforeScope=(owner&&$(owner))||document;
+      const ordinal=[...beforeScope.querySelectorAll("[data-modal],button[aria-label]")].filter(matches).indexOf(active);
+      render(next);
+      if(active&&!active.isConnected){
+        const scope=(owner&&$(owner))||document;
+        const replacement=id?$(id):[...scope.querySelectorAll("[data-modal],button[aria-label]")].filter(matches)[Math.max(0,ordinal)];
+        if(visible(replacement))replacement.focus();
+      }
+    }
     let LIVE=false;
     try{render(SNAPSHOT||{});}catch(e){}
-    if (SNAPSHOT?.standalone) return;
+    if (SNAPSHOT?.standalone){
+      if(SNAPSHOT.github_sources){
+        let busy=false,polls=0,timer;
+        const refresh=async()=>{
+          if(busy)return;
+          busy=true; $("github-refresh").disabled=true;
+          try{
+            const current=pendingPublicData||DATA;
+            const facts=await sourceEvidence(current.repo,current.github_sources);
+            if(facts.tech.state==="unknown"&&facts.deploy.state==="unknown")throw Error(facts.tech.detail);
+            const before=current.metrics.delivery_evidence||{};
+            // An API failure never erases an already confirmed observation.
+            const tech=facts.tech.state==="unknown"&&before.tech&&before.tech.state!=="unknown"?before.tech:facts.tech;
+            const deploy=facts.deploy.state==="unknown"&&before.deploy&&before.deploy.state!=="unknown"?before.deploy:facts.deploy;
+            commitPublicData({...current,issues:facts.issues??current.issues,metrics:{...current.metrics,delivery_evidence:{...before,tech,deploy}},github_observed_at:(facts.tech.state!=="unknown"&&facts.deploy.state!=="unknown"&&!facts.issues_error)?facts.observed_at:current.github_observed_at,github_refresh_error:facts.tech.state==="unknown"?facts.tech.detail:facts.deploy.state==="unknown"?facts.deploy.detail:facts.issues_error||null,github_issues_error:facts.issues_error||null});
+            if(facts.deploy.pending&&polls++<2)timer=setTimeout(refresh,30000);
+          }catch(error){commitPublicData({...(pendingPublicData||DATA),github_refresh_error:String(error)});}
+          finally{busy=false;$("github-refresh").disabled=false;}
+        };
+        $("github-refresh").addEventListener("click",()=>{clearTimeout(timer);polls=0;refresh();});
+        refresh();
+      }
+      return;
+    }
     fetch("data.json",{cache:"no-store"}).then(r=>r.ok?r.json():Promise.reject())
       .then(d=>{LIVE=true;render(d);}).catch(()=>{LIVE=false;render(DATA||SNAPSHOT||{});});
   })();
