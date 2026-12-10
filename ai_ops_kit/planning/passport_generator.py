@@ -180,6 +180,8 @@ def sections(repo_root: Path, evidence: dict | None = None) -> dict:
         "state": INFERRED, "source": "repo_audit.classify",
         "value": f"Класс: **{cls.get('class')}** (уверенность {cls.get('confidence')}). "
                  f"{'; '.join(cls.get('reasons') or []) or 'признаки зрелости не собраны'}. "
+                 "Класс описывает признаки репозитория (CI, тесты, документация, история), "
+                 "а не факт, что продукт уже выпущен пользователям. "
                  f"Подтверждение владельца желательно."}
 
     # 6. Здоровье — три отдельных сигнала. Product: нечем измерить -> unknown, НЕ Green.

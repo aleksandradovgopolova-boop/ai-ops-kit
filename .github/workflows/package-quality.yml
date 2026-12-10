@@ -225,7 +225,7 @@ jobs:
             echo "формат обязателен для коммитов после $FROM"
           fi
           set +e
-          cz check --rev-range "$RANGE"
+          python3 -m ai_ops_kit.devtools.commit_format_check --rev-range "$RANGE"
           rc=$?
           set -e
           if [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ]; then
