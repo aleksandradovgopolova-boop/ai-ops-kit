@@ -714,6 +714,18 @@ def test_hook_without_payload_cwd_resolves_repo_from_env(project, monkeypatch):
     assert sessions.load(project, "claude-code", "no-cwd")["prompt"] == "задача без cwd в payload"
 
 
+@pytest.mark.parametrize("runtime", ("cursor", "grok"))
+def test_cursor_before_submit_prompt_hook_is_noop(project, runtime):
+    payload = {"cwd": str(project), "session_id": "cloud-agent", "hook_event_name": "beforeSubmitPrompt"}
+    assert hook(runtime, payload) == {}
+
+
+def test_before_submit_prompt_still_rejected_for_codex(project):
+    payload = {"cwd": str(project), "session_id": "x", "hook_event_name": "beforeSubmitPrompt"}
+    with pytest.raises(ValueError, match="неподдерживаемое событие"):
+        hook("codex", payload)
+
+
 def test_resume_keeps_original_task_and_stop_detects_skip(project):
     sessions.begin(project, "codex", "a", "original")
     payload = {"cwd": str(project), "session_id": "a", "hook_event_name": "SessionStart", "source": "compact"}
