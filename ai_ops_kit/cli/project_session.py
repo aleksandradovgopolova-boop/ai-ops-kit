@@ -270,8 +270,14 @@ def _hook_project(runtime, payload):
     return root, f"Агент сейчас в другом worktree. Проверяю сессию в {root}. "
 
 
+# Cursor / Grok Build шлёт пред-хуки без постановки задачи; не блокируем Cloud-агента.
+_CURSOR_ADVISORY_EVENTS = frozenset({"beforeSubmitPrompt"})
+
+
 def hook(runtime, payload):
     event = payload.get("hook_event_name")
+    if event in _CURSOR_ADVISORY_EVENTS and runtime in ("cursor", "grok"):
+        return {}
     if event == "Stop":
         notice = ""
         try:
