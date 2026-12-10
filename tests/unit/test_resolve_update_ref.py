@@ -104,7 +104,7 @@ def test_stable_is_taken_when_a_tag_really_earned_it(tmp_path, no_installed):
         ("v1.0.0", _claims("1.0.0", "qualification")),
         ("v1.1.0", _claims("1.1.0", "stable", evidence=("child-a", "child-b"))),
     ])
-    res = installer.resolve_update_ref("stable", repo, allowed_range="")
+    res = installer.resolve_update_ref("stable", repo)
     assert res["ref"] == "v1.1.0", res
     assert res["kind"] == "tag"
 
@@ -112,7 +112,7 @@ def test_stable_is_taken_when_a_tag_really_earned_it(tmp_path, no_installed):
 @pytest.mark.unit
 def test_a_stronger_channel_satisfies_a_weaker_request(tmp_path, no_installed):
     repo = _repo(tmp_path, [("v1.0.0", _claims("1.0.0", "stable", evidence=("a", "b")))])
-    assert installer.resolve_update_ref("qualification", repo, allowed_range="")["ref"] == "v1.0.0"
+    assert installer.resolve_update_ref("qualification", repo)["ref"] == "v1.0.0"
 
 
 @pytest.mark.unit
@@ -127,7 +127,7 @@ def test_a_downgrade_is_refused_by_name(tmp_path, monkeypatch):
     """Понижение обновлением не является — то же правило, что у `doctor` (B2-16)."""
     monkeypatch.setattr(installer, "installed_version", lambda: "2.0.0")
     repo = _repo(tmp_path, [("v1.0.0", _claims("1.0.0", "stable", evidence=("a", "b")))])
-    res = installer.resolve_update_ref("stable", repo, allowed_range="")
+    res = installer.resolve_update_ref("stable", repo)
     assert res["ref"] is None, res
     assert "понижение" in res["reason"], res["reason"]
 
