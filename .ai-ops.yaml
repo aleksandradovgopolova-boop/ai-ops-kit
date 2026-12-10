@@ -1,0 +1,38 @@
+# Dogfood peer-runtime Grok на parent-репозитории кита (без .ai/managed/).
+# Синхронизация слоя: python3 -m ai_ops_kit.devtools.kit_grok_sync
+# Очередь работ — одна: planning/plan.yaml → `./ai-ops next` (не сырой список issues).
+schema_version: 1
+kind: ai-ops-child-config
+parent:
+  source: git+https://github.com/aleksandradovgopolova-boop/ai-ops-kit.git
+  installed_version: "4.18.3"
+  allowed_version_range: ">=4.0.0 <5.0.0"
+  update_channel: edge
+  update_policy: manual
+  auto_update: false
+project:
+  name: ai-ops-kit
+  documentation_language: ru
+  confidentiality_policy: internal
+standard:
+  version: 3
+  profile: ai-product
+presets:
+  enabled: []
+adapters:
+  enabled: [generic]
+providers:
+  default: anthropic
+  configured:
+    - {id: anthropic, credentials_ref: "env:ANTHROPIC_API_KEY"}
+  fallback_chain: [anthropic]
+runtimes:
+  default: grok
+  configured: [grok]
+openspec:
+  enabled: true
+  profile: core
+  schema: spec-driven
+communication:
+  audience: product
+  detail_level: concise
