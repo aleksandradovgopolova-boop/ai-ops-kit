@@ -22,9 +22,20 @@ threshold: 700
 ceilings:
   ai_ops_kit/cli/ai_ops_cli.py: 709
   installer/asset_ops.py: 701
+  installer/delivery_ops.py: 709
   installer/managed_state.py: 702
 
 raises:
+  - at: '2026-12-10'
+    what: raise_ceiling
+    from: >-
+      installer/delivery_ops.py = 588 (ниже порога 700)
+    to: 'installer/delivery_ops.py = 709'
+    work: 'fix(installer): materialize_runtime читает runtimes из child (#1704)'
+    why: >-
+      Чтение .ai-ops.yaml из корня устанавливаемого child (а не cwd parent при dogfood grok-only):
+      _child_cfg_at, опциональный cfg в _configured_runtimes/_surface_filter — без новых функций
+      вне materialize_runtime.
   - at: '2026-12-10'
     what: raise_ceiling
     from: >-
