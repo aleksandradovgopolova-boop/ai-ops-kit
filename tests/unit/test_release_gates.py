@@ -330,7 +330,8 @@ exec "{real_git}" ${{REPO:+-C "$REPO"}} "$@"
         assert first.startswith("FROM=$(python3 -c")
         script = ('FROM="%s"\n%s' % (anchor, tail)).replace(
             "${{ github.event.pull_request.base.sha }}", base)
-        env = dict(env, PATH=f"{bin_dir}:{env.get('PATH', '')}")
+        env = dict(env, PATH=f"{bin_dir}:{env.get('PATH', '')}",
+                   PYTHONPATH=str(KIT))
         return subprocess.run(["bash", "-c", script], cwd=str(repo), env=env,
                               capture_output=True, text=True)
 
@@ -385,7 +386,8 @@ esac
         step = next(str(s["run"]) for s in _lint_steps() if "commit_format_check" in str(s.get("run", "")))
         script = step.replace("${{ github.event.pull_request.base.sha }}", "")
         script = ('FROM="%s"\n%s' % (head, script.partition("\n")[2]))
-        env = dict(env, PATH=f"{bin_dir}:{os.environ.get('PATH', '')}")
+        env = dict(env, PATH=f"{bin_dir}:{os.environ.get('PATH', '')}",
+                   PYTHONPATH=str(KIT))
         result = subprocess.run(["bash", "-c", script], cwd=str(repo), env=env,
                                 capture_output=True, text=True)
         assert result.returncode == 0, result.stderr
