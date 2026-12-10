@@ -312,3 +312,96 @@ def test_project_can_choose_theme_blocks_and_sections(tmp_path, dashboard_data):
     assert measure_in_chrome(chrome, page, 1280, 720, probe) == {
         "theme": "mint", "blocks": ["metrics", "health"], "title": "Разделы проекта",
         "text": "КомандаТекст", "focus": True}
+
+
+@pytest.fixture(scope="module", params=[390, 1280])
+def public_console_page(request, tmp_path_factory):
+    """Execute the shipped reader/renderer; only the public API is a fixture."""
+    width = request.param
+    work = tmp_path_factory.mktemp('child-evidence-browser')
+    chrome = next((p for name in ('google-chrome', 'chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if (p := shutil.which(name))), None)
+    if not chrome:
+        if os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_OS') == 'Linux':
+            pytest.fail('Chrome required for public console evidence')
+        pytest.skip('Chrome required for public console evidence')
+    page = work / 'console.html'
+    build_data.render_child_page(work, page)
+    data = build_data.build(work, standalone=True)
+    data.update(product_name='Child', version='0.1.0-rc.13', channel='candidate', repo={'owner':'owner','name':'child','blob_base':'https://github.com/owner/child/blob/'+'a'*40})
+    data['github_sources'] = {'public_api':True,'checks':['dashboard-check.yml','quality.yml'],'deployment':{'workflow':'pages.yml','job':'publish'}}
+    data['product_metric_definitions'] = [{'id':str(i),'name':name,'value':None,'state':'unmeasured','source':'metrics.md'} for i,name in enumerate(['Время сборки','Доля без ручных исправлений','Количество дашбордов'])]
+    build_data.sync_snapshot(page, data)
+    prelude = r'''<script>
+    window.evidencePhase='pending';window.evidenceRequests=[];
+    window.fetch=async function(url,options){
+      evidenceRequests.push({url,options:{credentials:options.credentials,headers:options.headers}});
+      if(evidencePhase==='offline'||(evidencePhase==='issues-offline'&&url.includes('/issues?')))return {ok:false,status:429};
+      const sha='a'.repeat(40),base='https://api.github.com/repos/owner/child';
+      const item=(id,path)=>({id,run_attempt:1,path:'.github/workflows/'+path,repository:{full_name:'owner/child'},head_branch:'main',head_sha:sha,event:'push',status:'completed',conclusion:'success',html_url:'https://github.com/owner/child/actions/runs/'+id});
+      let body;
+      if(url===base)body={private:false,full_name:'owner/child',default_branch:'main'};
+      else if(url.includes('/git/ref/'))body={object:{sha}};
+      else if(url.includes('/actions/runs?'))body={total_count:2,workflow_runs:[item(1,'dashboard-check.yml'),item(2,'quality.yml')]};
+      else if(url.includes('/actions/workflows/')){const r=item(3,'pages.yml');r.event='workflow_dispatch';if(evidencePhase==='pending'){r.status='in_progress';r.conclusion=null;}body={total_count:1,workflow_runs:[r]};}
+      else if(url.includes('/jobs')){const n=Number(url.match(/actions\/runs\/(\d+)/)[1]);body={total_count:1,jobs:[{name:n===3?'publish':'check',run_id:n,run_attempt:1,head_sha:sha,status:'completed',conclusion:'success'}]};}
+      else if(url.includes('/issues?'))body=[];
+      else throw Error('Unexpected API '+url);
+      return {ok:true,status:200,json:async()=>body};
+    };
+    </script>'''
+    page.write_text(page.read_text(encoding='utf-8').replace('<script>',prelude+'<script>',1),encoding='utf-8')
+    original = page.read_bytes()
+    probe = r'''(async()=>{
+      const q=s=>document.querySelector(s),health=()=>q('#health-preview').textContent;
+      const until=async(test)=>{for(let i=0;i<150;i++){if(test())return;await new Promise(r=>setTimeout(r,20));}throw Error('Evidence did not update: '+health());};
+      await until(()=>health().includes('2/2')&&health().includes('Публикация завершается')&&!q('#github-refresh').disabled);
+      const before=evidenceRequests.length;
+      evidencePhase='complete';q('#github-refresh').click();
+      await until(()=>health().includes('Опубликовано: aaaaaaa')&&!q('#github-refresh').disabled);
+      const confirmed={text:health(),links:[...q('#health-evidence').querySelectorAll('a')].map(a=>a.href),metrics:q('#overview').textContent,overflow:document.documentElement.scrollWidth>innerWidth+1};
+      const after=evidenceRequests.length;
+      evidencePhase='issues-offline';q('#github-refresh').click();
+      await until(()=>q('#src-text').textContent.includes('не обновлён')&&!q('#github-refresh').disabled);
+      const partial={health:health(),tasks:q('#tasks-count').textContent,footer:q('#src-text').textContent};
+      evidencePhase='offline';q('#github-refresh').click();
+      await until(()=>q('#src-text').textContent.includes('не обновлён')&&!q('#github-refresh').disabled);
+      return {confirmed,partial,before,after,fallback:health(),footer:q('#src-text').textContent,requests:evidenceRequests};
+    })()'''
+    result = measure_in_chrome(chrome,page,width,1000,probe)
+    result['file_unchanged'] = page.read_bytes() == original
+    return result
+
+
+def test_child_console_reads_main_and_confirmed_pages(public_console_page):
+    result = public_console_page['confirmed']
+    assert 'Проверки aaaaaaa · 2/2' in result['text']
+    assert 'Опубликовано: aaaaaaa' in result['text']
+    assert 'https://github.com/owner/child/actions/runs/3' in result['links']
+    assert not result['overflow']
+
+
+def test_child_console_api_failure_preserves_confirmed_evidence(public_console_page):
+    assert 'Опубликовано: aaaaaaa' in public_console_page['fallback']
+    assert '2/2' in public_console_page['fallback']
+    assert 'не обновлён' in public_console_page['footer']
+
+
+def test_child_console_refresh_is_read_only_without_second_deploy(public_console_page):
+    assert public_console_page['after'] > public_console_page['before']
+    assert public_console_page['file_unchanged']
+    assert all('/dispatches' not in item['url'] and item['options']['credentials']=='omit' and 'Authorization' not in item['options']['headers'] for item in public_console_page['requests'])
+
+
+def test_child_console_known_metric_names_are_not_invented_measurements(public_console_page):
+    text = public_console_page['confirmed']['metrics']
+    for name in ('Время сборки','Доля без ручных исправлений','Количество дашбордов'):
+        assert name in text
+    assert 'Не измерено' in text
+    assert 'Идея → проверенный результат' not in text
+
+
+def test_child_console_stale_issue_list_is_not_labeled_fresh(public_console_page):
+    partial = public_console_page["partial"]
+    assert "список из снимка" in partial["tasks"]
+    assert "не обновлён" in partial["footer"]
+    assert "Опубликовано: aaaaaaa" in partial["health"]

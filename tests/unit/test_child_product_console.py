@@ -244,11 +244,12 @@ def test_optional_shared_pages_refresh(tmp_path, prior, valid):
     assert product.read_bytes() == b"product release"
 
 
-def test_upgrade_dedicated_publisher_preserves_owner_edits(tmp_path):
+@pytest.mark.parametrize("fixture", ["console-pages-4.18.3.txt", "console-pages-before-evidence.txt"])
+def test_upgrade_dedicated_publisher_preserves_owner_edits(tmp_path, fixture):
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[2]
-    previous = (root / "tests/fixtures/console-pages-4.18.3.txt").read_bytes()
+    previous = (root / "tests/fixtures" / fixture).read_bytes()
     publisher = tmp_path / ".github/workflows/ai-ops-product-console-pages.yml"
     publisher.parent.mkdir(parents=True)
     customized = previous + b"# project settings\n"
