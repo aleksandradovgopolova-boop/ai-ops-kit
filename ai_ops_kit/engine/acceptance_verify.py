@@ -1,61 +1,36 @@
 #!/usr/bin/env python3
-"""Сверка критериев приёмки с РЕЗУЛЬТАТОМ (B2-14, живой прогон BNBM 14.08.2026).
+"""Независимая приёмка по критериям и настоящим цитатам (B2-14, PR #118).
 
-ПОВОД — ЗАМЕР. Прогон на реальном продукте отдал владельцу draft PR со `sha_verified: True` и
-`overall_status: delivered`, тогда как критерий приёмки требовал дословно «в README нет строк с
-`public/media`»: строка осталась, только описание стало расплывчатым. `spec-coverage` при этом
-сообщал `acceptance_criteria: complete` — и это не его ошибка: `complete` там означает «раздел
-заполнен», а не «критерий выполнен». Разница в одном слове, а цена — единственный ложный green
-квалификации, и он на последнем шаге, там, где работа уходит человеку.
+Автор не судит собственную работу. Read-only reviewer выносит met/unmet/undetermined
+для каждого критерия; код проверяет существование цитаты, а не смысл выполнения.
+`verified` означает полный охват с подлинными основаниями; `met_all` — суждение судьи
+о выполнении; `quote_verified` — число машинно подтверждённых цитат. Эти факты различны.
 
-ЧТО ДЕЛАЕТ ЭТОТ МОДУЛЬ. Независимый read-only ревьюер (writer ≠ judge) читает дифф ревизии против
-КАЖДОГО объявленного критерия и выносит вердикт met/unmet/undetermined с ЦИТАТОЙ как основанием.
-Цитата не принимается на слово: код ищет её в изменении и в названном файле.
+Основания: absence-proof — удалено из того же файла и больше не встречается; file и
+post-state — текст в файле/диффе результата; removed-line — прежний текст, не исполнение;
+judge-only — машинного подтверждения нет. Ослабленное основание называется явно.
+Refuted absence подтверждает unmet, но не может подтвердить met. Поиск подстроки
+не доказывает смыслового выполнения и не заменяет независимое суждение.
 
-ЧЕГО КОД ПРОВЕРИТЬ НЕ МОЖЕТ — И ЭТО ГЛАВНЫЙ УРОК ЧЕТЫРЁХ КРУГОВ РЕВЬЮ (PR #118).
-Первые три круга пытались сделать заземление цитаты доказательством ВЫПОЛНЕНИЯ критерия. Каждый
-круг находил в нём один и тот же класс дефекта, и каждая правка меняла одну ошибку на обратную:
-проверка либо принимала то, чего не должна (цитата из удалённой строки, из сообщения коммита, любая
-строка, которой в файле нет), либо отвергала честный вердикт (критерий об отсутствии становился
-недоказуемым, и сверка объявлялась неполной на выполненной работе). Это признак неверной опоры, а
-не недостающих частных случаев: поиск подстроки решает вопрос «есть ли такой текст», а критерий
-приёмки — вопрос смысла, и подменять второе первым нельзя.
-
-ПОЭТОМУ ЗАЗЕМЛЕНИЕ ОТВЕЧАЕТ РОВНО НА ОДИН ВОПРОС: настоящая ли цитата. Найдена в изменении или в
-названном файле — вердикт опирается на реальный текст; не найдена НИГДЕ — цитата выдумана, и такой
-вердикт не принимается ни в какую сторону. Сила основания при этом НАЗЫВАЕТСЯ по каждому критерию
-(`basis`), а не выдаётся за доказательство:
-  `absence-proof` — самое сильное: фрагмент удалён ИЗ ЭТОГО файла и в файле его больше нет;
-  `post-state` / `file` — цитата есть в результате правки;
-  `removed-line` — цитата описывает состояние ДО правки: вердикт остаётся суждением судьи;
-  `judge-only` — машинного подтверждения нет вовсе.
-Отчёт и вывод прогона называют, сколько вердиктов подтверждено цитатой, а сколько держится только
-на слове судьи. Это честнее и полезнее, чем и «проверено», и «не сверялись»: владелец видит, где
-именно смотреть самому. Слабое основание НЕ обнуляет сверку — иначе механизм ломался бы на самом
-частом классе задач (удаление), а сломанную проверку выключают.
-
-ТРИ РАЗНЫХ ФАКТА, И ИХ НЕЛЬЗЯ СМЕШИВАТЬ:
-  `verified`        — сверка СОСТОЯЛАСЬ: вердикт есть по каждому критерию и ни одна цитата не выдумана;
-  `met_all`         — критерии ВЫПОЛНЕНЫ (по вердиктам судьи);
-  `quote_verified`  — сколько вердиктов опираются на подтверждённую цитату.
-Ложный green B2-14 родился из смешения первых двух: «доставлено» прочиталось как «выполнено».
-Поэтому `verified=True` при `met_all=False` — нормальный и полезный исход, а `met_all=True` при
-`quote_verified=0` обязано быть ВИДНО.
-
-ЧЕГО МОДУЛЬ НЕ ДЕЛАЕТ: не блокирует `ready`. Порядок обязателен — сначала advisory и полевые
-доказательства качества вердиктов, только потом блокировка (иначе гейт остановит все прогоны на
-вердикте, который никто не мерил, и его научатся обходить). Решение о блокировке — отдельное.
+Source с диапазоном проверяется только в этом диапазоне, без fallback к другому
+диффу/файлу. Срез не доказывает absence во всём файле. Исторические случаи удаления,
+замаскированного сохранения строки и rubber-stamp защищены test_acceptance_verify.py.
+Модуль не меняет ready сам: применимость и блокировку определяет вызывающий pipeline.
 """
 from __future__ import annotations
 
 import re
 import sys
 import textwrap
-from pathlib import Path
+import contextlib
+import os
+import stat
+from pathlib import Path, PureWindowsPath
 
 from ai_ops_kit.engine import tool_loop
 from ai_ops_kit.engine import tool_broker
 from ai_ops_kit.engine import reviewer_prompt
+from ai_ops_kit.shared import lifecycle_store
 
 # Сколько файлов ревьюеру разрешено прочитать поверх диффа. Дифф он получает целиком (со stat), так
 # что чтения нужны для проверки контекста, а не для знакомства с изменением.
@@ -359,13 +334,7 @@ def _diff_by_file(change_context) -> dict:
 
 
 def _rel_path(path) -> str:
-    """Путь к виду, в котором его печатает git: без `./`, без `a/`|`b/`, с прямыми слэшами.
-
-    Пятое ревью PR #118: сравнение `source` судьи с путями диффа шло дословно, поэтому `./README.md`
-    и `b/README.md` теряли `absence-proof` — и владелец получал причину «эта строка не удалялась в
-    этом изменении», которая ПРОСТО НЕВЕРНА. Неверная причина хуже отсутствующей: она отправляет
-    проверять не туда.
-    """
+    """Нормализовать git-путь; буквальный source всегда проверяется раньше этого алиаса."""
     p = str(path or "").strip().replace("\\", "/")
     while p.startswith("./"):
         p = p[2:]
@@ -400,6 +369,57 @@ def _read_source(work_root, source) -> tuple:
     return None, last
 
 
+def _read_source_range(work_root, source) -> tuple:
+    """Только конечный :N[-M]; буквальный существующий source уже проверен вызывающим."""
+    match = re.fullmatch(r"(.+):([1-9][0-9]{0,8})(?:-([1-9][0-9]{0,8}))?", source)
+    if not match:
+        return None, "некорректный диапазон source"
+    name, first, last = match.groups()
+    first, last = int(first), int(last or first)
+    if first > last or Path(name).is_absolute() or PureWindowsPath(name).drive:
+        return None, "некорректный путь или диапазон source"
+    root = Path(work_root).resolve()
+    for candidate in dict.fromkeys((name, _rel_path(name))):
+        relative = candidate.replace("\\", "/")
+        if relative.startswith("/") or any(p in ("", ".", "..") for p in relative.split("/")):
+            continue
+        path = root / relative
+        try:
+            if path.resolve() != path:
+                return None, "source диапазона содержит перенаправление"
+            if not path.is_file():
+                if path.exists():
+                    return None, "source диапазона не обычный файл"
+                continue
+            if os.name == "nt":
+                raw = lifecycle_store.windows_read_file(path, _MAX_SOURCE_BYTES)
+            else:
+                with contextlib.ExitStack() as handles:
+                    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+                    fd = os.open(root, flags)
+                    handles.callback(os.close, fd)
+                    for part in relative.split("/")[:-1]:
+                        fd = os.open(part, flags, dir_fd=fd)
+                        handles.callback(os.close, fd)
+                    leaf = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+                    stream = handles.enter_context(os.fdopen(leaf, "rb"))
+                    info = os.fstat(leaf)
+                    if not stat.S_ISREG(info.st_mode) or info.st_size > _MAX_SOURCE_BYTES:
+                        return None, "source не обычный ограниченный файл"
+                    raw = stream.read(_MAX_SOURCE_BYTES + 1)
+            if len(raw) > _MAX_SOURCE_BYTES:
+                return None, "source превышает предел чтения"
+            if path.resolve() != path:
+                return None, "source диапазона изменился при чтении"
+            lines = raw.decode("utf-8", errors="replace").splitlines(keepends=True)
+            if last > len(lines):
+                return None, "диапазон source выходит за границы файла"
+            return "".join(lines[first - 1:last]), None
+        except (OSError, ValueError, RuntimeError):
+            continue
+    return None, "source диапазона не найден или небезопасен"
+
+
 #: Основания, при которых вердикт опирается на ПРОВЕРЕННУЮ цитату из результата правки.
 STRONG_BASIS = {"absence-proof", "post-state", "file", "absence-refuted"}
 
@@ -411,24 +431,25 @@ FILE_CONFIRMED_BASES = {"file", "absence-proof", "absence-refuted"}
 
 
 def _ground_quote(quote, change_context, work_root, source, evidence="present") -> tuple:
-    """(basis | None, причина). `None` = цитата выдумана — вердикт не принимается ни в какую сторону.
+    """Заземлить цитату, не объявляя этим критерий выполненным.
 
-    ДВА ВИДА ОСНОВАНИЯ (второе ревью PR #118). `present` — цитата ЕСТЬ в результате правки (тело
-    ханка, затем названный файл). `absent` — цитаты В ФАЙЛЕ НЕТ, и это proof для критериев об
-    отсутствии («в README больше нет строк с public/media»).
-
-    Без второго вида механизм ломался на самом частом классе задач: при чистом удалении
-    единственное дословное свидетельство — удалённая строка, а её заземление справедливо
-    отвергает. Критерий оказывался `undetermined`, и прогон печатал «критерии НЕ сверялись» при
-    том что всё выполнено. `absent` при этом СИЛЬНЕЕ прежнего: он ловит и замаскированное удаление
-    (строка `public/media` осталась в другом виде) — проверкой файла, а не доверием к вердикту.
+    present ищет текст результата, absent проверяет весь файл и связь удаления
+    с этим же файлом. Неподтверждённое отсутствие остаётся judge-only; найденный
+    запрещённый текст даёт absence-refuted. Невалидный range не имеет fallback.
     """
     q = _norm(quote)
     if len(q) < 4:
         return None, "цитата короче 4 символов — подтвердить нечем"
     body, read_problem = _read_source(work_root, source)
-    by_file = {_rel_path(p): v for p, v in _diff_by_file(change_context).items()}
     src = str(source or "").strip()
+    if body is None and ":" in src:
+        if evidence == "absent":
+            return None, "evidence=absent требует весь файл без диапазона source"
+        selected, problem = _read_source_range(work_root, src)
+        if selected is None or q not in _norm(selected):
+            return None, problem or "цитата не найдена в указанном диапазоне source"
+        return "file", None
+    by_file = {_rel_path(p): v for p, v in _diff_by_file(change_context).items()}
     own_post, own_removed = by_file.get(_rel_path(src), ("", ""))
     any_post = "\n".join(v[0] for v in by_file.values())
     any_removed = "\n".join(v[1] for v in by_file.values())
@@ -446,20 +467,14 @@ def _ground_quote(quote, change_context, work_root, source, evidence="present") 
             # `unmet` оно сильное основание, для `met` (ниже, в сборке вердикта) — противоречие.
             return "absence-refuted", (f"объявлено отсутствие, но цитата В ФАЙЛЕ ЕСТЬ ({src}) — "
                                        f"основание опровергнуто чтением")
-        # Доказать не удалось — но вердикт судьи НЕ отвергается (четвёртое ревью PR #118): требование
-        # «удалённая строка обязательна» противоречило промпту и делало выполненный критерий об
-        # отсутствии недоказуемым по построению (удаления может не быть вовсе, дифф может быть
-        # усечён). Слабое основание НАЗЫВАЕТСЯ, а не обнуляет сверку.
+        # Отсутствие без связи с удалением — суждение судьи, не машинное доказательство.
+        # Слабое основание называется явно и не подменяется absence-proof.
         return "judge-only", (f"отсутствие не подтверждено машинно: {read_problem}" if body is None
                               else "отсутствие в файле подтверждено, но эта строка не удалялась "
                                    "в этом изменении — связь с правкой не доказана")
 
-    # met/present: ПОДТВЕРЖДЕНИЕ ПО ДОСТАВЛЕННОМУ ФАЙЛУ СИЛЬНЕЕ, ЧЕМ ПО ДИФФУ (Fix C, 31.08.2026,
-    # шесть живых замеров судьи). Кит сам прочитал файл на проверенном SHA (_read_source выше); если
-    # цитата есть в НЁМ — основание `file`: сверено с эталоном, а не с хунком, который мог устареть
-    # или быть частичным. Это же снимает зависимость от read-op судьи (claude-cli его детерминированно
-    # НЕ эмитит): авторитетное чтение доставленного файла делает КИТ. `post-state` (дифф) остаётся
-    # ЗАПАСНЫМ основанием — когда source не назван или файл не прочитан, а цитата есть в теле ханка.
+    # Файл сильнее diff: чтение Китом подтверждает цитату без ceremonial read-op судьи.
+    # Diff остаётся запасным основанием лишь для обычного source без range.
     if body is not None and q in _norm(body):
         return "file", None
     if q in _norm(own_post) or (not src and q in _norm(any_post)):
@@ -500,6 +515,8 @@ def make_acceptance_proposer(provider, criteria, revision=None):
             'undetermined","evidence":"present|absent","quote":"дословный фрагмент",'
             '"source":"путь/до/файла","reason":"кратко"}]}  — ИТОГ\n'
             "Правила:\n"
+            "* source — относительный путь; для present допустим file:N-M, и цитата должна быть "
+            "в названных строках. Для absent указывай весь файл без диапазона;\n"
             "* вердикт нужен по КАЖДОМУ критерию из списка, ни одного не пропускай;\n"
             "* status=met ТРЕБУЕТ дословной quote и source: цитата ПРОВЕРЯЕТСЯ КОДОМ — в теле "
             "диффа и в названном файле. Цитата, которой нет НИГДЕ, считается выдуманной и обнуляет "

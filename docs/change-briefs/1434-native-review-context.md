@@ -1,0 +1,13 @@
+# Native review: контекст подготовки и цитаты со строками — #1434
+
+Результат: независимый судья получает точное различие подготовки controller и результата current-session; настоящая цитата с относительным source вида file:N-M проверяется в названных строках.
+Пути: scoped native review_jobs → проверенный controller preparation context → fresh read-only judge; acceptance-result → engine.acceptance_verify grounding → исходный файл/диапазон; обычный whole-file/diff и evidence=absent сохраняют прежний смысл.
+Инварианты: required_evidence/source_per_claim/capability_status и warn/fail остаются blocking. Planned не переписывается в executed и не становится доказательством исполнения. Присутствие источников и смысл вердикта проверяет независимый судья. Невалидный диапазон/цитата вне диапазона не спасается другим файлом/диффом. Для absent диапазон не доказывает отсутствие во всём файле. Реальные literal colon filenames имеют приоритет; новые range-пути canonical/relative/regular, без symlink/drive/outside.
+Failure modes: неверный смысл planned-report; подмена его bytes/claim; out-of-bounds/обратные/malformed строки; quote за пределами диапазона; ложное absence по срезу или обход literal-path guard.
+Доказательство: red на фактическом source=verification.md:20-23; positive range и plain path без provider read-op; отрицательные ranges/absence/diff fallback/symlink/drive/outside; immutable parent inputs/claim/report/verdict при генерации context; старые warn/fail не меняются; native offline finalize до accepted только с новыми независимыми fixture-verdict, явно не live evidence. Targeted/core/lint, entire-delta review и exact-head CI до merge.
+Не входит: нормализация/перезапись чужих verdict, автоматическое снятие warn, самостоятельное выполнение/аттестация моделей, новый scheduler, trust/security/policy, dependencies, VERSION/release, рабочая ИИ-Среда.
+Основание: живой Codex0.147.0 source0c48c1c3 дошёл до двух реальных reviewers без дополнительных input receipts. Один warn по отсутствию execution в planned-artifact сохранён; второй pass не заземлился из-за suffix :20-23. Исторический прогон остаётся accepted=false; новая реализация требует независимого перевердикта и нового live-повтора. Приватные traces/пути в Git не публикуются.
+
+## Бюджет модуля
+
+Первый targeted проход:132 PASS; module-size guard отверг рост acceptance_verify.py с682 до744 строк при пороге700. Порог/манифест/состав baseline не меняем. Сокращаем повторные исторические пояснения и docstrings в этом же модуле, сохраняя явные контракты трёх фактов, absence, file/diff grounding и независимости. AST исполняемых неизменяемых функций сверяется с base отдельно. Новый доставляемый модуль не вводится.

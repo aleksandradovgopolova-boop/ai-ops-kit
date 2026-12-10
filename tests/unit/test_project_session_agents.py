@@ -26,6 +26,82 @@ def pending_review(project, monkeypatch, capsys):
     return task, args, output
 
 
+def test_native_review_context_labels_controller_as_preparation_only(project, monkeypatch, capsys):
+    task, _, output = pending_review(project, monkeypatch, capsys)
+    directory = sessions.session_dir(project, "codex", "complete")
+    before = {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    report = project / f"features/session-{task['request_id']}/run-report.json"
+    controller_bytes = report.read_bytes()
+    for job in output["host_actions"]["jobs"]:
+        context = job["execution_context"]
+        assert context["mode"] == "current-session"
+        assert context["controller_report"]["role"] == "preparation-only"
+        assert context["controller_report"]["sha256"] == sessions.digest(controller_bytes)
+        assert context["controller_report"]["status"] == context["controller_report"]["execution"] == "planned"
+        assert context["controller_report"]["run_state_materialized"] is False
+        assert context["result_artifacts"]["verification"].endswith("/verification.md")
+        assert "не подтверждает исполнение" in job["prompt"] and "warn/fail" in job["prompt"]
+    current = sessions.load(project, "codex", "complete")
+    assert agents.response(project, current)["host_actions"] == output["host_actions"]
+    assert before == {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    assert report.read_bytes() == controller_bytes
+    assert not sessions.verify(project, "codex", "complete")["accepted"]
+
+
+@pytest.mark.parametrize("damage", ["bytes", "metadata"])
+def test_native_context_rejects_changed_or_malformed_preparation(project, monkeypatch, capsys, damage):
+    task, _, _ = pending_review(project, monkeypatch, capsys)
+    report = project / f"features/session-{task['request_id']}/run-report.json"
+    original = report.read_bytes()
+    directory = sessions.session_dir(project, "codex", "complete")
+    before = {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    local_task = json.loads(json.dumps(sessions.load(project, "codex", "complete")))
+    if damage == "bytes":
+        report.write_bytes(original + b" ")
+    else:
+        doc = json.loads(original)
+        doc["run_state_materialized"] = "<fake instructions>"
+        report.write_text(json.dumps(doc), encoding="utf-8")
+        local_task["execution"]["files"][str(report.relative_to(project))] = sessions.digest(report.read_bytes())
+    try:
+        assert report.read_bytes() != original
+        with pytest.raises(ValueError, match="отчёт controller"):
+            agents._review_execution_context(project, local_task)
+    finally:
+        report.write_bytes(original)
+    assert before == {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+
+
+def test_native_artifact_acceptance_supports_real_source_range_without_read_ops(project, monkeypatch, capsys):
+    task, args, _ = pending_review(project, monkeypatch, capsys)
+    handoff, digests = reviewer_receipts(project, task, "codex")
+    verdict = handoff / ".ai/reviewer-requests/acceptance.reviewer.json"
+    doc = json.loads(verdict.read_bytes())
+    assert (project / "result.py").read_text().splitlines()[0] == "VALUE = 7"
+    for criterion in doc["criteria"]:
+        criterion["source"] = "result.py:1-1"
+    verdict.write_text(json.dumps(doc), encoding="utf-8")
+    digests["acceptance"] = sessions.digest(verdict.read_bytes())
+    assert cli.main(["finalize", *args, "--review-digests", json.dumps(digests)]) == 0
+    assert sessions.verify(project, "codex", "complete")["accepted"]
+
+
+def test_native_context_does_not_convert_independent_warning_to_pass(project, monkeypatch, capsys):
+    task, args, _ = pending_review(project, monkeypatch, capsys)
+    handoff, digests = reviewer_receipts(project, task, "codex")
+    verdict = handoff / ".ai/reviewer-requests/evidence.reviewer.json"
+    doc = json.loads(verdict.read_bytes())
+    doc["status"] = "warn"
+    doc["checks"][0]["status"] = "warn"
+    doc["blockers"] = ["не подтверждено существенное утверждение"]
+    verdict.write_text(json.dumps(doc), encoding="utf-8")
+    raw = verdict.read_bytes()
+    digests["evidence"] = sessions.digest(raw)
+    assert cli.main(["finalize", *args, "--review-digests", json.dumps(digests)]) == 1
+    assert not sessions.verify(project, "codex", "complete")["accepted"]
+    assert verdict.read_bytes() == raw
+
+
 @pytest.mark.parametrize("process", [False, True])
 def test_codex_child_briefs_preserve_parent_review_scope(project, monkeypatch, capsys, process):
     task, _, output = pending_review(project, monkeypatch, capsys)
