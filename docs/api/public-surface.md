@@ -327,6 +327,7 @@ experimental:
     # #1434: экспериментальный opt-in. Отсутствие ключа сохраняет прежнее поведение.
     # required доставляет проектные hooks; доверие и live-квалификация — отдельно.
     - standard.team_session
+    - standard.native_stop_continuation
     # #1183 (PR #1197): `standard.lint: advisory | required` — что значит «в дочке нет линтера».
     # Ключа нет -> advisory (находка владельцу, гейт не блокирует); `required` — отсутствие линтера
     # блокирует. Незнакомое значение читается строже (как required), а не мягче.

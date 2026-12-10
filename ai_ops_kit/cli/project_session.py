@@ -276,7 +276,10 @@ def hook(runtime, payload):
             from ai_ops_kit.cli import project_session_completion as completion
             # Сверить уже завершённую проверку без worker, модели и нового turn.
             # Pending/неизвестный исход не восстанавливается предположением.
-            verdict = completion.stop_verdict(root, runtime, payload["session_id"], turn=payload.get("turn_id"))
+            verdict = completion.stop_verdict(root, runtime, payload["session_id"], turn=payload.get("turn_id"),
+                                               stop_hook_active=payload.get("stop_hook_active"))
+            if "native_continuation" in verdict:
+                return verdict["native_continuation"]
             if verdict["accepted"]:
                 return {"systemMessage": notice.strip()} if notice else {}
             reason = notice + "AI Ops не подтвердил выполнение: " + verdict["reason"]

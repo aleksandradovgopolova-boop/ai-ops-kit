@@ -360,5 +360,78 @@ def worker(snapshot):
     return 0
 
 
+def _continuation_grant(root, task, *, stop_hook_active, turn):
+    """Проверить opt-in. Привязку и prepared claim уже проверил stop_verdict."""
+    from datetime import datetime, timezone
+    if stop_hook_active is not False or "native_continuation" in task:
+        return None
+    raw = sessions.within(root, ".ai-ops.yaml").read_bytes()
+    expected = session_prepared_update.runtime_binding(root, task)["config_sha256"]
+    if sessions.digest(raw) != expected:
+        raise ValueError("политика продолжения отличается от проверенной привязки")
+    config = yaml.safe_load(raw)
+    policy = (config.get("standard") or {}).get("native_stop_continuation") or {}
+    if not isinstance(policy, dict) or type(policy.get("max_continuations")) is not int:
+        return None
+    if policy["max_continuations"] != 1:
+        return None
+    return {
+        "request_id": task["request_id"], "runtime": task["runtime"],
+        "session_id": task["session_id"], "turn_id": turn,
+        "policy_sha256": sessions.digest(json.dumps(policy, sort_keys=True)),
+        "config_sha256": expected,
+        "state": "spent", "continuations": 1,
+        "spent_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@sessions.session_migration_store.guarded
+def stop_verdict(root, runtime, session, *, turn=None, stop_hook_active=None):
+    """Все чтения/проверки ДО записи accepted, без повторного исполнения."""
+    from ai_ops_kit.cli.project_session_completion import prepared, _reconcile, response
+    directory = sessions.session_dir(root, runtime, session)
+    with sessions.session_lock(directory / "requests"):
+        continuation = None
+        with sessions.reading():
+            task = sessions.load(root, runtime, session)
+            execution, verification = task.get("execution") or {}, task.get("verification") or {}
+            finished = (task.get("status") != "accepted" and verification.get("phase") == "finished"
+                        and execution.get("mode") == "current-session" and execution.get("prepared") is True)
+            latest = task.get("input_latest") or task["request_id"]
+            event = sessions.digest(json.dumps([runtime, session, turn])) if turn else ""
+            unfinished = (runtime == "codex" and event[:32] == latest and task.get("status") == "running"
+                          and not task.get("blocker") and "verification" not in task
+                          and execution.get("mode") == "current-session" and execution.get("prepared") is True)
+            if finished:
+                task = _reconcile(root, runtime, session, save=False)
+                if runtime == "codex" and event[:32] == latest and task.get("status") == "running":
+                    action = response(root, task).get("host_actions") or {}
+                    if action.get("jobs") or action.get("next_action") == "inspect_specialist_evidence":
+                        continuation = _continuation_grant(root, task, stop_hook_active=stop_hook_active, turn=turn)
+                        if continuation is not None:
+                            task["native_continuation"] = continuation
+            elif unfinished:
+                prepared(root, runtime, session, task)
+                continuation = _continuation_grant(root, task, stop_hook_active=stop_hook_active, turn=turn)
+                if continuation is not None:
+                    task["native_continuation"] = continuation
+                else:
+                    reason = "Ход Codex завершён до штатной проверки результата."
+                    if sessions.git(root, "--no-optional-locks", "status", "--porcelain"):
+                        reason += " Для finalize нужен чистый, зафиксированный результат."
+                    task.update(status="blocked", blocker=reason, next_step="Продолжи ту же задачу и выполни finalize.")
+            verdict = sessions._verify(root, runtime, session, task=task)
+        if finished or unfinished:
+            sessions.write(directory / (task["request_id"] + ".json"), task)
+        if continuation is not None:
+            verdict["native_continuation"] = {
+                "decision": "block",
+                "reason": (f"AI Ops: продолжи сохранённую задачу {task['request_id']} в этом же ходе. "
+                           "Расход одного разрешённого продолжения записан. Выполни текущий RunPlan, "
+                           "сохрани результат и вызови штатный finalize. Обработай доступные host_actions "
+                           "до accepted либо конкретного внешнего блокера. Соблюдай прежние права и approvals.")}
+        return verdict
+
+
 if __name__ == "__main__":
     raise SystemExit(worker(sys.argv[1]))

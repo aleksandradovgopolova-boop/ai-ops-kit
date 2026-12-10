@@ -23,7 +23,7 @@ if __name__ == "__main__":
 from ai_ops_kit.lifecycle import project_session as sessions
 from ai_ops_kit.shared import review_verdict
 from ai_ops_kit.cli import project_session_resume as resume_checks
-from ai_ops_kit.cli.project_session_resume import record_prepared
+from ai_ops_kit.cli.project_session_resume import record_prepared, stop_verdict  # noqa: F401 — прежний вход completion
 
 
 def prepared(root, runtime, session, task):
@@ -319,35 +319,6 @@ def reconcile(root, runtime, session, *, finished_only=False):
                     or execution.get("mode") != "current-session" or execution.get("prepared") is not True):
                 return task
         return _reconcile(root, runtime, session)
-
-
-@sessions.session_migration_store.guarded
-def stop_verdict(root, runtime, session, *, turn=None):
-    """Все чтения/проверки ДО записи accepted, без повторного исполнения."""
-    directory = sessions.session_dir(root, runtime, session)
-    with sessions.session_lock(directory / "requests"):
-        with sessions.reading():
-            task = sessions.load(root, runtime, session)
-            execution, verification = task.get("execution") or {}, task.get("verification") or {}
-            finished = (task.get("status") != "accepted" and verification.get("phase") == "finished"
-                        and execution.get("mode") == "current-session" and execution.get("prepared") is True)
-            latest = task.get("input_latest") or task["request_id"]
-            event = sessions.digest(json.dumps([runtime, session, turn])) if turn else ""
-            unfinished = (runtime == "codex" and event[:32] == latest and task.get("status") == "running"
-                          and not task.get("blocker") and "verification" not in task
-                          and execution.get("mode") == "current-session" and execution.get("prepared") is True)
-            if finished:
-                task = _reconcile(root, runtime, session, save=False)
-            elif unfinished:
-                prepared(root, runtime, session, task)
-                reason = "Ход Codex завершён до штатной проверки результата."
-                if sessions.git(root, "--no-optional-locks", "status", "--porcelain"):
-                    reason += " Для finalize нужен чистый, зафиксированный результат."
-                task.update(status="blocked", blocker=reason, next_step="Продолжи ту же задачу и выполни finalize.")
-            verdict = sessions._verify(root, runtime, session, task=task)
-        if finished or unfinished:
-            sessions.write(directory / (task["request_id"] + ".json"), task)
-        return verdict
 
 
 def _reconcile(root, runtime, session, *, save=True):
@@ -674,6 +645,12 @@ def response(root, task, *, before_read=None, retry_digests=None, inherited=Fals
                 "Перед finalize сохрани содержательный ответ с выводами и ссылками на источники в proposal, "
                 "а выполненные проверки, результаты и известные ограничения — в verification. "
                 "Проверь diff и зафиксируй результат только в пределах своих прав.")
+    # Это обязательство текущего хоста в уже открытом ходе, не запуск новой модели.
+    action["required_before_final_answer"] = (
+        action["status"] in ("execute_plan", "refresh_review", "reconcile_execution", "resolve_checks")
+        or bool(action["jobs"])
+        or action.get("next_action") == "inspect_specialist_evidence")
+    action["retry_without_new_evidence"] = False
     result["host_actions"] = action
     return result
 

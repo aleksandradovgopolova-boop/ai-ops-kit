@@ -86,6 +86,8 @@ runtimes:
         note: "current-session finalize выдаёт scoped native-agent jobs и команду продолжения;
           dispatch выполняет открытый host своими subagent tools. Пакет заданий не доказывает
           запуск; обязательные review/gates и ограничения headless provider сохраняются.
+          Opt-in native_stop_continuation добавляет одно сохранённое Stop-продолжение того же turn
+          Codex CLI0.147.0; default off, живая квалификация отдельно.
           Код: ai_ops_kit/cli/project_session_completion.py."}
       parallel_execution: {status: degraded, value: "governed concurrent orchestration (не live-verified)",
         note: "v4.12 (#1434): parallel_live_dispatch передаёт runtime+provider каждому пакету;

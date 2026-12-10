@@ -69,6 +69,12 @@
       "type": "object",
       "description": "Версия стандарта репозитория, ОТДЕЛЬНАЯ от версии пакета (SR-4), и override требований (SR-21..23).",
       "properties": {
+        "native_stop_continuation": {
+          "type": "object", "additionalProperties": false,
+          "required": ["max_continuations"],
+          "properties": {"max_continuations": {"type": "integer", "enum": [0, 1], "default": 0}},
+          "description": "Opt-in #1434: одно дополнительное native Stop-продолжение в том же Codex turn. По умолчанию выключено. Не задаёт бюджет денег или времени модели."
+        },
         "team_session": {"type": ["string", "boolean"], "enum": ["off", "required", false], "default": "off",
           "description": "Эксперимент #1434: проектные hooks Claude/Codex. Доверие runtime и живая квалификация проверяются отдельно."},
         "version": {"type": "integer", "description": "какой версии стандарта соответствует репозиторий"},
