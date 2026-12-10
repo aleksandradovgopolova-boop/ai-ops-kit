@@ -24,7 +24,7 @@
 | **Приёмка** | чеклист issue #1265 + RV-09; UI preview согласован до кода |
 | **Outcome** | fix-подобный UX: воспроизводимая проверка synthetic failure/retry; окно 24 ч после доставки (default для fix-типа UX) |
 | **historical_match** | `unmatched` (подбор historical_work_id — до первого cutoff) |
-| **UI approval** | **NOT_GRANTED** — первый артефакт: [UI-PREVIEW-ii-sreda-1265-content-search.md](UI-PREVIEW-ii-sreda-1265-content-search.md) |
+| **UI approval** | **GRANTED** 10.12.2026 — [UI-PREVIEW-ii-sreda-1265-content-search.md](UI-PREVIEW-ii-sreda-1265-content-search.md) |
 
 ## T0
 
@@ -41,5 +41,6 @@
 | ISO | Событие |
 |---|---|
 | 2026-12-10T13:53:45Z | T0: enrollment + выбор работы владельцем («любую сам выберешь») |
+| 2026-12-10T~14:00Z | UI approval: владелец «ок» на формулировку баннера и «Повторить» |
 | | T_useful: — |
 | | Первое «готово» / PR: — |
