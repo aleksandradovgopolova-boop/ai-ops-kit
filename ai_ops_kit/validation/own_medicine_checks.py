@@ -346,6 +346,43 @@ def check_communication_adapter(root, mod):
                          "доезжает до всех, кроме автора"), ""
 
 
+def _cursor_runtime_layer_active(mod) -> bool:
+    enabled = mod._configured_runtimes()
+    if enabled is None:
+        return False
+    return any(rt in enabled for rt in ("cursor", "grok"))
+
+
+def check_cursor_runtime_adapter(root, mod):
+    """Path A для Cursor/Grok: AGENTS.md + `.cursor/rules/` (cursor_runtime_setup).
+
+    Шаг срабатывает только если в `.ai-ops.yaml` явно указаны рантаймы `cursor` и/или `grok`.
+    У самого кита конфига нет — адаптер пропускается (как у дочки без этих рантаймов)."""
+    templates = ("templates/runtime/cursor-communication.md",
+                 "templates/runtime/cursor-ai-ops-rules.mdc")
+    missing = [name for name in templates if not (root / name).is_file()]
+    if missing:
+        return NOT_APPLIED, f"нет шаблонов Cursor/Grok runtime: {', '.join(missing)}", ""
+    if not _cursor_runtime_layer_active(mod):
+        return (NOT_APPLICABLE,
+                "адаптер Cursor/Grok включается только при `runtimes.configured` с `cursor` "
+                "и/или `grok`; у кита нет `.ai-ops.yaml`, шаг доставки пропускается (источник "
+                "политики и правил — шаблоны в parent, не копия в этом репозитории)",
+                "источник подтверждён: " + ", ".join(templates))
+    agents = root / "AGENTS.md"
+    text = agents.read_text(encoding="utf-8") if agents.is_file() else ""
+    rules = root / ".cursor" / "rules" / "ai-ops-kit.mdc"
+    if mod.COMM_MARK_BEGIN in text and mod.COMM_MARK_END in text and rules.is_file():
+        return APPLIED, ("блок политики в AGENTS.md и `.cursor/rules/ai-ops-kit.mdc` "
+                         "подключены для Cursor/Grok"), ""
+    gaps = []
+    if mod.COMM_MARK_BEGIN not in text or mod.COMM_MARK_END not in text:
+        gaps.append("блок политики в AGENTS.md")
+    if not rules.is_file():
+        gaps.append("`.cursor/rules/ai-ops-kit.mdc`")
+    return NOT_APPLIED, f"рантаймы cursor/grok настроены, но нет: {', '.join(gaps)}", ""
+
+
 def check_planning_seeded(root, mod):
     pom = ((mod.manifest().get("session_orchestration") or {})
            .get("product_operating_model") or {})
@@ -480,6 +517,7 @@ DELIVERY_CHECKS = {
     "plan_merge_driver": check_plan_merge_driver,
     "entry_point": check_entry_point,
     "communication_adapter": check_communication_adapter,
+    "cursor_runtime_adapter": check_cursor_runtime_adapter,
     "roadmap_migrated": check_roadmap_migrated,
     "architecture_migrated": check_architecture_migrated,
     "planning_seeded": check_planning_seeded,

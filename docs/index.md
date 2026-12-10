@@ -81,6 +81,7 @@ AI сопровождает продукт на всём жизненном ци
 - [Первый внешний запуск: инженерный остаток](guides/first-users-backlog.md) — что ещё нужно проверить и упростить после двуязычного старта.
 - [agent-guides/context-resource.md](agent-guides/context-resource.md) — стоимость, ограничения и измерения compiled контекста.
 - [agent-guides/pre-commit-checklist.md](agent-guides/pre-commit-checklist.md) — обязательные проверки перед коммитом.
+- [agent-guides/grok-cursor-runtime.md](agent-guides/grok-cursor-runtime.md) — Grok и Cursor как peer-runtime (path A + B).
 - [container-isolation.md](container-isolation.md) — изоляция рантайма движка.
 - [claude-readonly-contract.md](claude-readonly-contract.md) — граница read-only для Claude CLI: что остановлено до запуска и что не доказано.
 - [downstream-secret-scanning.md](downstream-secret-scanning.md) — secret-scanning в дочках без блокировки обновлений.
