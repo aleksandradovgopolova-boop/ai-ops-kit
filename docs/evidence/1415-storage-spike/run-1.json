@@ -1,0 +1,398 @@
+{
+  "kind": "storage-spike",
+  "issue": 1415,
+  "profile": "full",
+  "environment": {
+    "python": "3.13.5",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "cpu_count": 10,
+    "git": "git version 2.50.1 (Apple Git-155)",
+    "fsync_note": "на macOS os.fsync не делает F_FULLFSYNC: цена fsync здесь ниже, чем на Linux с ext4 и data=ordered"
+  },
+  "sections": {
+    "concurrency": {
+      "journal_append": [
+        {
+          "procs": 2,
+          "per_proc": 100,
+          "seconds": 0.4903,
+          "worker_failures": 0,
+          "exit_codes": [
+            0
+          ],
+          "appends_per_s": 407.9,
+          "expected": 200,
+          "lines": 200,
+          "whole": 200,
+          "torn": 0,
+          "malformed": 0,
+          "lost": 0,
+          "bytes": 114226,
+          "intact": true,
+          "chain_ok": true,
+          "events": 200,
+          "seq_contiguous": true
+        },
+        {
+          "procs": 4,
+          "per_proc": 100,
+          "seconds": 1.5211,
+          "worker_failures": 0,
+          "exit_codes": [
+            0
+          ],
+          "appends_per_s": 263.0,
+          "expected": 400,
+          "lines": 400,
+          "whole": 400,
+          "torn": 0,
+          "malformed": 0,
+          "lost": 0,
+          "bytes": 228576,
+          "intact": true,
+          "chain_ok": true,
+          "events": 400,
+          "seq_contiguous": true
+        },
+        {
+          "procs": 8,
+          "per_proc": 100,
+          "seconds": 5.122,
+          "worker_failures": 0,
+          "exit_codes": [
+            0
+          ],
+          "appends_per_s": 156.2,
+          "expected": 800,
+          "lines": 800,
+          "whole": 800,
+          "torn": 0,
+          "malformed": 0,
+          "lost": 0,
+          "bytes": 457276,
+          "intact": true,
+          "chain_ok": true,
+          "events": 800,
+          "seq_contiguous": true
+        }
+      ],
+      "usage_ledger": [
+        {
+          "procs": 2,
+          "per_proc": 100,
+          "seconds": 0.1271,
+          "worker_failures": 0,
+          "exit_codes": [
+            0
+          ],
+          "appends_per_s": 1573.6,
+          "expected": 200,
+          "lines": 200,
+          "whole": 200,
+          "torn": 0,
+          "malformed": 0,
+          "lost": 0,
+          "bytes": 97200,
+          "intact": true
+        },
+        {
+          "procs": 4,
+          "per_proc": 100,
+          "seconds": 0.1384,
+          "worker_failures": 0,
+          "exit_codes": [
+            0
+          ],
+          "appends_per_s": 2890.2,
+          "expected": 400,
+          "lines": 400,
+          "whole": 400,
+          "torn": 0,
+          "malformed": 0,
+          "lost": 0,
+          "bytes": 194400,
+          "intact": true
+        },
+        {
+          "procs": 8,
+          "per_proc": 100,
+          "seconds": 0.271,
+          "worker_failures": 0,
+          "exit_codes": [
+            0
+          ],
+          "appends_per_s": 2952.0,
+          "expected": 800,
+          "lines": 800,
+          "whole": 800,
+          "torn": 0,
+          "malformed": 0,
+          "lost": 0,
+          "bytes": 388800,
+          "intact": true
+        }
+      ],
+      "interaction_log": [
+        {
+          "procs": 8,
+          "per_proc": 500,
+          "pad_bytes": 200,
+          "seconds": 0.1782,
+          "worker_failures": 0,
+          "exit_codes": [
+            0
+          ],
+          "expected": 4000,
+          "lines": 4000,
+          "whole": 4000,
+          "torn": 0,
+          "malformed": 0,
+          "lost": 0,
+          "bytes": 1115120,
+          "intact": true
+        },
+        {
+          "procs": 8,
+          "per_proc": 500,
+          "pad_bytes": 4000,
+          "seconds": 0.1662,
+          "worker_failures": 0,
+          "exit_codes": [
+            0
+          ],
+          "expected": 4000,
+          "lines": 4000,
+          "whole": 4000,
+          "torn": 0,
+          "malformed": 0,
+          "lost": 0,
+          "bytes": 16315120,
+          "intact": true
+        },
+        {
+          "procs": 8,
+          "per_proc": 500,
+          "pad_bytes": 9000,
+          "seconds": 0.2431,
+          "worker_failures": 0,
+          "exit_codes": [
+            0
+          ],
+          "expected": 4000,
+          "lines": 4000,
+          "whole": 4000,
+          "torn": 0,
+          "malformed": 0,
+          "lost": 0,
+          "bytes": 36315120,
+          "intact": true
+        },
+        {
+          "procs": 8,
+          "per_proc": 500,
+          "pad_bytes": 70000,
+          "seconds": 0.405,
+          "worker_failures": 0,
+          "exit_codes": [
+            0
+          ],
+          "expected": 4000,
+          "lines": 4000,
+          "whole": 4000,
+          "torn": 0,
+          "malformed": 0,
+          "lost": 0,
+          "bytes": 280315120,
+          "intact": true
+        }
+      ],
+      "sqlite_wal": [
+        {
+          "procs": 2,
+          "per_proc": 100,
+          "seconds": 0.0477,
+          "worker_failures": 0,
+          "exit_codes": [
+            0
+          ],
+          "appends_per_s": 4192.9,
+          "rows": 200,
+          "intact": true
+        },
+        {
+          "procs": 4,
+          "per_proc": 100,
+          "seconds": 0.0659,
+          "worker_failures": 0,
+          "exit_codes": [
+            0
+          ],
+          "appends_per_s": 6069.8,
+          "rows": 400,
+          "intact": true
+        },
+        {
+          "procs": 8,
+          "per_proc": 100,
+          "seconds": 0.0989,
+          "worker_failures": 0,
+          "exit_codes": [
+            0
+          ],
+          "appends_per_s": 8089.0,
+          "rows": 800,
+          "intact": true
+        }
+      ]
+    },
+    "journal": [
+      {
+        "events": 1000,
+        "bytes": 571626,
+        "avg_line_bytes": 571.6,
+        "read_ok": true,
+        "read_ms": 50.14,
+        "append_median_ms": 13.32,
+        "append_samples": 10,
+        "intact_after": true
+      },
+      {
+        "events": 5000,
+        "bytes": 2862626,
+        "avg_line_bytes": 572.5,
+        "read_ok": true,
+        "read_ms": 167.91,
+        "append_median_ms": 151.46,
+        "append_samples": 10,
+        "intact_after": true
+      },
+      {
+        "events": 10000,
+        "bytes": 5726376,
+        "avg_line_bytes": 572.6,
+        "read_ok": true,
+        "read_ms": 276.88,
+        "append_median_ms": 295.91,
+        "append_samples": 10,
+        "intact_after": true
+      },
+      {
+        "events": 20000,
+        "bytes": 11463876,
+        "avg_line_bytes": 573.2,
+        "read_ok": true,
+        "read_ms": 935.82,
+        "append_median_ms": 1024.3,
+        "append_samples": 10,
+        "intact_after": true
+      },
+      {
+        "events": 50000,
+        "bytes": 28676376,
+        "avg_line_bytes": 573.5,
+        "read_ok": true,
+        "read_ms": 2491.0,
+        "append_median_ms": 2789.18,
+        "append_samples": 10,
+        "intact_after": true
+      }
+    ],
+    "history": [
+      {
+        "features": 100,
+        "events_per_feature": 32,
+        "events_total": 3200,
+        "bytes_total": 1818880,
+        "run_history_ms": 327.8,
+        "runs_found": 400,
+        "runs_expected": 400
+      },
+      {
+        "features": 1000,
+        "events_per_feature": 32,
+        "events_total": 32000,
+        "bytes_total": 18220480,
+        "run_history_ms": 1436.9,
+        "runs_found": 4000,
+        "runs_expected": 4000
+      },
+      {
+        "features": 5000,
+        "events_per_feature": 32,
+        "events_total": 160000,
+        "bytes_total": 91244480,
+        "run_history_ms": 5646.9,
+        "runs_found": 20000,
+        "runs_expected": 20000
+      }
+    ],
+    "ledger": [
+      {
+        "records": 10000,
+        "bytes": 4877899,
+        "load_ms": 265.5,
+        "aggregate_ms": 86.5,
+        "calls": 10000,
+        "sqlite": {
+          "bulk_insert_ms": 286.9,
+          "one_workitem_ms": 0.09,
+          "one_workitem_rows": 20,
+          "group_by_all_ms": 3.4
+        }
+      },
+      {
+        "records": 100000,
+        "bytes": 48778990,
+        "load_ms": 2939.4,
+        "aggregate_ms": 861.3,
+        "calls": 100000,
+        "sqlite": {
+          "bulk_insert_ms": 2626.9,
+          "one_workitem_ms": 0.45,
+          "one_workitem_rows": 200,
+          "group_by_all_ms": 186.6
+        }
+      },
+      {
+        "records": 300000,
+        "bytes": 146336970,
+        "load_ms": 8249.3,
+        "aggregate_ms": 2702.4,
+        "calls": 300000,
+        "sqlite": {
+          "bulk_insert_ms": 10658.3,
+          "one_workitem_ms": 1.42,
+          "one_workitem_rows": 600,
+          "group_by_all_ms": 497.1
+        }
+      }
+    ],
+    "git": [
+      {
+        "ledger_records": 10000,
+        "ledger_bytes": 4975100,
+        "commits": 20,
+        "git_bytes_base": 181696,
+        "git_bytes_after_commits": 3411302,
+        "growth_per_commit_bytes": 161480,
+        "commit_median_ms": 187.07,
+        "git_bytes_after_gc": 177031,
+        "gc_ms": 3228.4
+      },
+      {
+        "ledger_records": 100000,
+        "ledger_bytes": 48876191,
+        "commits": 20,
+        "git_bytes_base": 1564929,
+        "git_bytes_after_commits": 32466740,
+        "growth_per_commit_bytes": 1545090,
+        "commit_median_ms": 1595.96,
+        "git_bytes_after_gc": 1162858,
+        "gc_ms": 38064.6
+      }
+    ]
+  },
+  "not_measured": [],
+  "elapsed_s": 230.4
+}
