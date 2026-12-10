@@ -531,7 +531,6 @@ def review_jobs(root, task, expected, paths):
     from ai_ops_kit.engine import reviewer_handoff
     handoff = sessions.session_dir(root, task["runtime"], task["session_id"]) / (task["request_id"] + ".reviews")
     jobs, human_jobs, model_jobs = [], [], []
-    execution_context = _review_execution_context(root, task) if paths else None
     for path in paths:
         path = sessions.within(root, str(path.relative_to(root)))
         raw = path.read_bytes()
@@ -541,6 +540,7 @@ def review_jobs(root, task, expected, paths):
                 or path != reviewer_handoff.request_path(handoff, gid)
                 or any(request.get(k) != v for k, v in expected.items())):
             raise ValueError("review request не соответствует текущей задаче")
+        execution_context = _review_execution_context(root, task) if gid != 'ai_red_team' else None
         verdict = reviewer_handoff.verdict_path(handoff, gid)
         if sessions.within(root, str(verdict.relative_to(root))).resolve() != root.resolve() / verdict.relative_to(root):
             raise ValueError("путь verdict изменён")

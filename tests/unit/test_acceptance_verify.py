@@ -63,6 +63,26 @@ def test_literal_colon_filename_precedes_source_range(tmp_path):
     assert av._ground_quote("буквальный источник", "", tmp_path, "notes:1") == ("file", None)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="colon — допустимый POSIX filename")
+@pytest.mark.parametrize("damage", ["oversize", "outside-link", "broken-link", "directory"])
+def test_rejected_literal_colon_source_never_reads_another_file(tmp_path, damage):
+    (tmp_path / "notes").write_text("подставная цитата\n", encoding="utf-8")
+    literal = tmp_path / "notes:1"
+    if damage == "oversize":
+        literal.write_bytes(b"X" * (av._MAX_SOURCE_BYTES + 1))
+    elif damage == "directory":
+        literal.mkdir()
+    else:
+        outside = tmp_path.with_name(tmp_path.name + "-external.txt")
+        if damage == "outside-link":
+            outside.write_text("посторонняя информация\n", encoding="utf-8")
+        literal.symlink_to(outside)
+    assert literal.exists() or literal.is_symlink()
+    assert av._read_source(tmp_path, "notes:1")[0] is None
+    basis, reason = av._ground_quote("подставная цитата", "", tmp_path, "notes:1")
+    assert basis is None and reason
+
+
 @pytest.mark.parametrize("source", ["missing.md:1", "../outside.md:1", "C:/private/file.md:1", "C:relative.md:1"])
 def test_unsafe_or_missing_ranged_source_never_uses_other_diff(tmp_path, source):
     basis, reason = av._ground_quote("public/media", DIFF, tmp_path, source)
