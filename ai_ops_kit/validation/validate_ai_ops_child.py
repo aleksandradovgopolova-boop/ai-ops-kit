@@ -48,6 +48,14 @@ def fail(where, msg):
     errors.append(f"{where}: {msg}")
 
 
+def _parent_repo_own_medicine() -> bool:
+    """Кит не ставит себе `.ai/managed/` — dogfood Grok на parent без полной child-установки."""
+    try:
+        return PKG.resolve() == REPO_ROOT.resolve()
+    except OSError:
+        return False
+
+
 def main():
     if not CHILD_CONFIG.exists():
         print("нет .ai-ops.yaml — репозиторий не является child; пропуск.")
@@ -61,6 +69,15 @@ def main():
         return 1
     if cfg.get("kind") != "ai-ops-child-config":
         fail(".ai-ops.yaml", f"kind '{cfg.get('kind')}' != ai-ops-child-config")
+
+    prov_file = MANAGED / ".provenance.json"
+    if _parent_repo_own_medicine() and not prov_file.exists():
+        print(
+            "parent-репозиторий кита: own-medicine без managed-слоя "
+            "(см. validate_own_medicine) — полная child-проверка пропущена."
+        )
+        return 0
+
     for block in ("parent", "presets", "adapters", "providers"):
         if block not in cfg:
             fail(".ai-ops.yaml", f"нет блока '{block}'")
@@ -73,7 +90,6 @@ def main():
 
     # 3. версии
     inst = str((cfg.get("parent") or {}).get("installed_version", ""))
-    prov_file = MANAGED / ".provenance.json"
     if prov_file.exists():
         try:
             prov = json.loads(prov_file.read_text(encoding="utf-8"))
