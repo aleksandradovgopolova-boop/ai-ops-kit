@@ -43,8 +43,22 @@ export XAI_API_KEY=...
 
 Модели и endpoint: `registry/models.yaml`, `registry/providers.yaml`, код — `OPENAI_COMPATIBLE_VENDORS["xai"]`.
 
+## Живая квалификация xAI (вне PR CI)
+
+Минимальный round-trip к `api.x.ai` не гоняется в обычном CI — нужен `XAI_API_KEY` и сеть.
+Пакет сценария и трассировка к регрессиям: `qualification/xai-provider-live-2026-12-10/`.
+
+```bash
+export XAI_API_KEY=...   # не коммитить
+python3 -m ai_ops_kit.devtools.xai_live_smoke --record qualification/xai-provider-live-2026-12-10/live-report.json
+# или
+python3 -m pytest tests/live/test_xai_provider.py -v -m live
+```
+
+Без ключа smoke завершается с кодом `2` и явным сообщением; unit-тесты мокируют провайдер.
+
 ## Ограничения
 
 - Native Cursor/Grok Build **не** исполняет гейты кита автоматически — enforcement остаётся за
   `./ai-ops run` или за дисциплиной по слэш-командам.
-- Живой API xAI в реестре объявлен; отдельная квалификация на продакшен-объёме — по политике команды.
+- Живой API xAI в реестре объявлен; отчёт с реальным ответом храните локально или в закрытом evidence.
