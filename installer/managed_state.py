@@ -391,7 +391,7 @@ def _preparing_branch(root):
     return os.environ.get(_DEFERRED_ROOT_ENV) == str(Path(root).resolve())
 
 
-def asset_inventory(root, refresh_ci=False):
+def asset_inventory(root, refresh_ci=False, *, preserve_lint_hooks=False):
     """Шаг поставки и его footprint объявляются ВМЕСТЕ; delivery и snapshot читают это место."""
     root, core, ao = Path(root), _core(), _ao()
     scaffolding = ao._child_scaffolding()
@@ -419,9 +419,9 @@ def asset_inventory(root, refresh_ci=False):
          [root / "AGENTS.md", root / ".cursor" / "rules" / "ai-ops-kit.mdc"]),
         ("team_session", lambda: core.ensure_team_session(root),
          [root / p for p in ("AGENTS.md", "CLAUDE.md", ".claude/settings.json", ".codex/hooks.json")]),
-        ("lint_hook", lambda: ao._lint_hook_setup().ensure_lint_hook(root), [root / ".claude/settings.json"]),
+        ("lint_hook", lambda: ao._lint_hook_setup().ensure_lint_hook(root, **({"preserve": True} if preserve_lint_hooks else {})), [root / ".claude/settings.json"]),
         ("codex_lint_hook", lambda: ao._lint_hook_setup().ensure_lint_hook(
-            root, runtime="codex", active="codex" in (core._configured_runtimes() or [])),
+            root, runtime="codex", active="codex" in (core._configured_runtimes() or []), **({"preserve": True} if preserve_lint_hooks else {})),
          [root / ".codex/hooks.json"]),
         ("roadmap_migrated", lambda: scaffolding._migrate_legacy_roadmap(root),
          [root / a["artifact"] for a in scaffolding._migrate_legacy_roadmap(root, dry=True)]),

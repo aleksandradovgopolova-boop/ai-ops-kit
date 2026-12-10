@@ -190,7 +190,7 @@ def _install_communication_adapter(root: Path, dry=False):
     return {"action": action, "path": str(dst)}
 
 
-def deliver_assets(root: Path = None, refresh_ci: bool = False) -> dict:
+def deliver_assets(root: Path = None, refresh_ci: bool = False, *, preserve_lint_hooks=False) -> dict:
     """Привести ассеты ребёнка в соответствие с китом. -> отчёт по каждому шагу.
 
     ОДНО МЕСТО, ГДЕ ЖИВЁТ ДОСТАВКА. Шаги были размазаны по `cmd_update` и `cmd_init`, часть — за
@@ -198,11 +198,11 @@ def deliver_assets(root: Path = None, refresh_ci: bool = False) -> dict:
     шаблон CI не доехал ни до одного ребёнка, а зоны `.ai/` не переживали клон. Теперь и установка,
     и обновление зовут одно и то же, а значит расхождение между ними невозможно по построению.
 
-    Все шаги идемпотентны и читают ИСХОДНИК кита (templates/, docs/, registry/), а не managed-слой
-    ребёнка, — поэтому вызываются до замены managed-файлов.
+    Шаги читают исходник Кита и вызываются до замены managed-файлов.
     """
     root = Path(root or _ao().REPO_ROOT)
-    return {name: action() for name, action, _ in _core().asset_inventory(root, refresh_ci)}
+    return {name: action() for name, action, _ in _core().asset_inventory(root, refresh_ci,
+            **({"preserve_lint_hooks": True} if preserve_lint_hooks else {}))}
 
 
 def _assets_report_line(assets: dict) -> str:

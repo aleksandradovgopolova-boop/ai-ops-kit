@@ -203,9 +203,9 @@ with tempfile.TemporaryDirectory(prefix='ai-ops-hook-preview-') as preview:
    (target / name).parent.mkdir(parents=True, exist_ok=True)
    shutil.copy2(path, target / name)
  core.ensure_team_session(target)
- module._lint_hook_setup().ensure_lint_hook(target)
- module._lint_hook_setup().ensure_lint_hook(target, runtime='codex',
-             active='codex' in (core._configured_runtimes() or []))
+ # Prepared update preserves optional lint definitions; lifecycle compatibility is still mandatory.
+ module._lint_hook_setup().ensure_lint_hook(target, preserve=True)
+ module._lint_hook_setup().ensure_lint_hook(target, runtime='codex', preserve=True)
  for name in ('.codex/hooks.json', '.claude/settings.json'):
   path = target / name
   after = path.read_bytes() if path.is_file() else None
@@ -336,7 +336,7 @@ def apply(root, snapshot_path, snapshot_sha, source, revision, *, timeout=180):
         store.create(directory / "journal.json", journal)
         try:
             result = sessions.run_process([str(executable), "-P", str(source / "installer/ai_ops.py"),
-                "update", "--in-place"], root, directory, timeout=timeout, env=_environment(source, executable))
+                "update", "--in-place", "--preserve-lint-hooks"], root, directory, timeout=timeout, env=_environment(source, executable))
             if result.returncode:
                 raise ValueError("stock installer failed; inspect before any rollback or retry")
             _source(source, revision)

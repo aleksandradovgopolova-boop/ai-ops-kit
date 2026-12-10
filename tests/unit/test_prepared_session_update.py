@@ -106,7 +106,7 @@ def test_unknown_verification_is_not_disposed(prepared_linked, tmp_path, phase):
 
 
 @pytest.fixture
-def stock_prepared(tmp_path, monkeypatch):
+def stock_prepared(tmp_path, monkeypatch, request):
     """Actual stock installer and controller; only provider readiness is a synthetic stub."""
     from ai_ops_kit.providers import codex_native
     kit = Path(__file__).resolve().parents[2]
@@ -137,6 +137,13 @@ def stock_prepared(tmp_path, monkeypatch):
     cfg.setdefault('standard', {})['team_session'] = 'required'
     path.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     stock('update', '--in-place')
+    if getattr(request, 'param', None) == 'without-lint':
+        for relative in ('.codex/hooks.json', '.claude/settings.json'):
+            settings = primary / relative
+            if settings.exists():
+                doc = json.loads(settings.read_text())
+                doc.get('hooks', {}).pop('PostToolUse', None)
+                settings.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + '\n')
     sessions.git(primary, 'add', '-A')
     sessions.git(primary, 'add', '-f', '.ai/managed')
     sessions.git(primary, 'commit', '-qm', 'installed stock')

@@ -409,7 +409,10 @@ def _untagged_refusal(allow_untagged):
 
 
 def cmd_update(force=False, smoke_checks=None, refresh_ci=False, in_place=False, allow_downgrade=False,
-               allow_untagged=False):
+               allow_untagged=False, preserve_lint_hooks=False):
+    if preserve_lint_hooks and not in_place:
+        print("--preserve-lint-hooks требует явного --in-place; настройки не изменены.", file=sys.stderr)
+        return 2
     refused, warning = _untagged_refusal(allow_untagged)
     if refused:
         print(refused, file=sys.stderr)
@@ -423,13 +426,14 @@ def cmd_update(force=False, smoke_checks=None, refresh_ci=False, in_place=False,
     from stack_profiles import INSTALL_BUSY, install_lock
     try:
         with install_lock(_ao().REPO_ROOT):
-            return _update_locked(force, smoke_checks, refresh_ci, in_place)
+            return _update_locked(force, smoke_checks, refresh_ci, in_place,
+                                  **({"preserve_lint_hooks": True} if preserve_lint_hooks else {}))
     except BlockingIOError:
         print(f"ОШИБКА: {INSTALL_BUSY}")
         return 2
 
 
-def _update_locked(force, smoke_checks, refresh_ci, in_place):
+def _update_locked(force, smoke_checks, refresh_ci, in_place, preserve_lint_hooks=False):
     inst, target = _core().installed_version(), _core().pkg_version()
     # F-022: политика дочки ЧИТАЕТСЯ и исполняется. `pr` -> обновление уходит в ветку, а не в
     # рабочее дерево; `manual` -> владелец сам решает, когда обновляться, применение на месте
@@ -505,7 +509,8 @@ def _update_locked(force, smoke_checks, refresh_ci, in_place):
         # доехал ни до кого. Все шаги идемпотентны и читают исходник кита, а не managed-слой ребёнка,
         # поэтому их порядок относительно замены managed-файлов роли не играет.
         uninstall_record = _ao()._uninstall_ops().begin(_ao().REPO_ROOT, _core())
-        _assets = _core().deliver_assets(_ao().REPO_ROOT, refresh_ci=refresh_ci)
+        _assets = _core().deliver_assets(_ao().REPO_ROOT, refresh_ci=refresh_ci,
+                        **({"preserve_lint_hooks": True} if preserve_lint_hooks else {}))
         report.update(_assets)
         _ci_line = _core()._assets_report_line(_assets)
 

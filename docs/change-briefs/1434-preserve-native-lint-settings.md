@@ -1,0 +1,9 @@
+# Сохранить настройки линтера при prepared update — #1434
+
+Результат: stock prepared update доставляет исправление managed без добавления/снятия/перезаписи необязательных PostToolUse lint hooks в уже доверенном проекте.
+Пути: prepared PROBE → unchanged lifecycle-hook compatibility → stock installer update --in-place --preserve-lint-hooks → asset inventory → прежний preservation/postflight.
+Инварианты: .codex/hooks.json и .claude/settings.json побайтово прежние; lifecycle hooks продолжают проверяться и несовместимость/новое определение отказывает до intent. Нельзя принять задачу, переписать claim/binding/историю, поменять policy/trust/security. Новые lint hooks честно not-applied, не «установлены»; обычный update/init по умолчанию прежний.
+Failure modes: флаг молча теряется между CLI/installer; preview и real path различаются; incompatible lifecycle hook обходится; существующий optional hook изменён; отсутствие hook ошибочно объявлено выполненной проверкой.
+Доказательства: actual installer delivery с существующими lifecycle hooks и отсутствующим optional lint; новые managed bytes действительно доставлены; task/claim/index/settings сохранены; negative lifecycle mismatch до записи; обычный update добавляет lint как прежде; флаг без in-place отказывает до действия. Целевые installer/migration/core/structural tests, независимое entire-delta review и exact-head CI.
+Не входит: включение/выключение lint policy, доверие новым hooks, замена capture snapshot, ручное restore после update, активная ИИ-Среда, новый scheduler/dependencies, VERSION/release.
+Основание: честный prepared-apply7f6ed334 отказал в probe, до target transaction/installer. Snapshot/task остались точными. Копировать managed/пропускать gate/менять standard.lint_hook нельзя. Минимальный source fix согласует preview и stock delivery; исходный отказ остаётся свидетельством, новый source требует нового явного запуска после review.

@@ -117,12 +117,15 @@ def _shape_problem(doc) -> str | None:
     return None
 
 
-def ensure_lint_hook(root, dry: bool = False, *, runtime="claude-code", active=True) -> dict:
+def ensure_lint_hook(root, dry: bool = False, *, runtime="claude-code", active=True, preserve=False) -> dict:
     """Привести свою запись в `.claude/settings.json` к `standard.lint_hook`. -> {action, path, detail}.
 
     action: created | updated | unchanged | removed | not-installed (выключен и записи нет) |
     skipped-unreadable (JSON с комментариями/битый/не той формы — файл НЕ тронут)."""
     root = Path(root)
+    if preserve:
+        return {"action": "preserved", "path": str(root / (".codex/hooks.json" if runtime == "codex" else SETTINGS_REL)),
+                "detail": "Новые определения lint hooks не применены; прежние настройки сохранены побайтово."}
     group = kit_group(runtime)
     path = root / (".codex/hooks.json" if runtime == "codex" else SETTINGS_REL)
     enabled = bool(active and lint_hook_enabled(root))
@@ -154,6 +157,8 @@ def ensure_lint_hook(root, dry: bool = False, *, runtime="claude-code", active=T
 def lint_hook_report_line(res) -> str:
     """Строка отчёта установщика. -> str (пустая, если ничего не произошло)."""
     action = (res or {}).get("action")
+    if action == "preserved":
+        return "\n" + res["detail"] + " " + str(res["path"])
     if str((res or {}).get("path", "")).endswith(".codex/hooks.json"):
         if action in ("created", "updated"):
             return ("\nХук проверки apply_patch добавлен в .codex/hooks.json. Codex требует доверия "
