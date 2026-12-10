@@ -282,15 +282,17 @@ def _child_context(root, runtime, payload):
     agent_id = payload["agent_id"]
     if not isinstance(agent_id, str) or not agent_id.strip():
         raise ValueError("некорректный agent_id в событии " + runtime)
-    with sessions.session_lock(sessions.session_dir(root, runtime, session) / "requests"):
-        task = sessions.load(root, runtime, session, missing_ok=True)
-        if task is None or task["status"] not in ("pending", "running", "blocked"):
-            raise ValueError("для дочернего агента не найдена активная задача в этой сессии; "
-                             "сверь поручение с основным агентом")
-        verdict = sessions._verify(root, runtime, session, task=task)
-        return (f"Дочерний агент работает по задаче {task['request_id']} основной сессии. "
-                f"Передай ей результат. Запуск и приёмку ведёт основной агент. "
-                f"Задача ожидает приёмки: {verdict['reason']}.")
+    # Только атомарное чтение: параллельным детям не нужен writer lock родителя.
+    # Общая проверка/её reason не являются поручением этому дочернему агенту.
+    task = sessions.load(root, runtime, session, missing_ok=True)
+    if task is None or task["status"] not in ("pending", "running", "blocked"):
+        raise ValueError("для дочернего агента не найдена активная задача в этой сессии; "
+                         "сверь поручение с основным агентом")
+    return (f"Дочерний агент работает по задаче {task['request_id']} основной сессии. "
+            "Выполняй только своё изолированное поручение и передай ей результат. "
+            "Запуск и приёмку основной задачи ведёт основной агент. "
+            "Если нет полного исходного поручения с единственным разрешённым результатом, "
+            "получи его от основного агента; не выбирай другие задания по общей задаче.")
 
 
 def _hook_payload_cwd(payload):
@@ -341,7 +343,7 @@ def hook(runtime, payload):
             root, notice = _hook_project(runtime, payload)
             if not sessions.required(root):
                 return {}
-            if runtime == "claude-code" and "agent_id" in payload:
+            if "agent_id" in payload:
                 return {"systemMessage": notice + _child_context(root, runtime, payload)}
             # #1642: в сессии нет сохранённой задачи (только старт, ответ без постановки) —
             # подтверждать нечего. Раньше ход останавливался сырой ошибкой «нет active.json».
@@ -368,8 +370,7 @@ def hook(runtime, payload):
     session = payload["session_id"]
     if not sessions.required(root):
         return {}
-    if "agent_id" in payload and (event == "UserPromptSubmit" or
-                                   (event == "SessionStart" and runtime == "claude-code")):
+    if "agent_id" in payload and event in ("UserPromptSubmit", "SessionStart"):
         context = _child_context(root, runtime, payload)
         return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": handoff + context}}
     if event == "UserPromptSubmit":

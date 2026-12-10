@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -128,6 +129,89 @@ def test_codex_child_briefs_preserve_parent_review_scope(project, monkeypatch, c
     assert before == {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
     assert not sessions.load(project, "codex", "complete").get("input_receipts")
     assert agents.response(project, sessions.load(project, "codex", "complete"))["host_actions"] == output["host_actions"]
+    assert not sessions.verify(project, "codex", "complete")["accepted"]
+
+
+def test_child_context_never_discloses_parent_finalize_or_other_jobs(project, monkeypatch, capsys):
+    task, _, output = pending_review(project, monkeypatch, capsys)
+    directory = sessions.session_dir(project, "codex", "complete")
+    before = {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    job = next(j for j in output["host_actions"]["jobs"] if j["gate"] == "acceptance")
+    response = cli.hook("codex", {"cwd": str(project), "session_id": "complete",
+        "agent_id": "acceptance-peer", "hook_event_name": "UserPromptSubmit",
+        "turn_id": "child-followup", "prompt": "Проверь, что verdict записан"})
+    context = response["hookSpecificOutput"]["additionalContext"]
+    assert task["request_id"] in context
+    assert "finalize" not in context and ".request.json" not in context and ".reviewer.json" not in context
+    assert "нет полного исходного поручения" in context
+    assert before == {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    assert agents.response(project, sessions.load(project, "codex", "complete"))["host_actions"] == output["host_actions"]
+    assert "SHA256" in job["prompt"] and job["verdict"] in job["prompt"]
+
+
+def test_readonly_child_hook_does_not_compete_with_parent_writer_lock(project, monkeypatch, capsys):
+    task, _, output = pending_review(project, monkeypatch, capsys)
+    directory = sessions.session_dir(project, "codex", "complete")
+    before = {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    job = output["host_actions"]["jobs"][0]
+    payload = {"cwd": str(project), "session_id": "complete", "agent_id": "parallel-peer",
+               "hook_event_name": "UserPromptSubmit", "turn_id": "parallel-child", "prompt": job["prompt"]}
+    entry = Path(__file__).resolve().parents[2] / "templates/runtime/team_hook.py"
+    with sessions.session_lock(directory / "requests"):
+        process = subprocess.run([sys.executable, str(entry), "--runtime", "codex"], cwd=project,
+            env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"), input=json.dumps(payload).encode(),
+            capture_output=True, timeout=15)
+    assert process.returncode == 0, process.stderr
+    response = json.loads(process.stdout)
+    assert response.get("continue") is not False, response
+    assert task["request_id"] in response["hookSpecificOutput"]["additionalContext"]
+    assert before == {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    assert not sessions.verify(project, "codex", "complete")["accepted"]
+
+
+def test_parallel_child_hooks_read_without_lock_or_state_changes(project, monkeypatch, capsys):
+    task, _, output = pending_review(project, monkeypatch, capsys)
+    directory = sessions.session_dir(project, "codex", "complete")
+    before = {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    entry = Path(__file__).resolve().parents[2] / "templates/runtime/team_hook.py"
+    jobs = output["host_actions"]["jobs"]
+
+    def invoke(index):
+        payload = {"cwd": str(project), "session_id": "complete", "agent_id": f"peer-{index}",
+                   "hook_event_name": "UserPromptSubmit", "turn_id": f"parallel-{index}",
+                   "prompt": jobs[index % len(jobs)]["prompt"]}
+        return subprocess.run([sys.executable, str(entry), "--runtime", "codex"], cwd=project,
+            env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"), input=json.dumps(payload).encode(),
+            capture_output=True, timeout=15)
+
+    with sessions.session_lock(directory / "requests"):
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(invoke, range(4)))
+    assert len(results) == 4
+    for process in results:
+        assert process.returncode == 0, process.stderr
+        response = json.loads(process.stdout)
+        assert response.get("continue") is not False, response
+        assert task["request_id"] in response["hookSpecificOutput"]["additionalContext"]
+    assert before == {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    assert not sessions.verify(project, "codex", "complete")["accepted"]
+
+
+@pytest.mark.parametrize("event", ["SessionStart", "UserPromptSubmit", "Stop"])
+def test_codex_child_lifecycle_never_owns_parent_acceptance(project, monkeypatch, capsys, event):
+    task, _, _ = pending_review(project, monkeypatch, capsys)
+    directory = sessions.session_dir(project, "codex", "complete")
+    before = {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    response = cli.hook("codex", {"cwd": str(project), "session_id": "complete",
+        "agent_id": "scoped-peer", "hook_event_name": event,
+        "turn_id": "child-event", "stop_hook_active": False, "prompt": "Только своё review"})
+    assert response.get("continue") is not False, response
+    assert "decision" not in response
+    context = response.get("systemMessage") or response["hookSpecificOutput"]["additionalContext"]
+    assert task["request_id"] in context and "Дочерний агент" in context
+    assert "runtime=codex" not in context and "finalize" not in context
+    assert ".request.json" not in context and ".reviewer.json" not in context
+    assert before == {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
     assert not sessions.verify(project, "codex", "complete")["accepted"]
 
 
