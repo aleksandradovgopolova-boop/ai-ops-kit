@@ -1,0 +1,11 @@
+{
+  "schema": "xai-live-smoke/1",
+  "status": "ok",
+  "provider": "xai",
+  "model": "grok-4-fast",
+  "prompt": "Ответь одним словом: ping",
+  "response_preview": "<первые ~120 символов ответа>",
+  "latency_ms": 0,
+  "kit_version": "<VERSION файла кита>",
+  "recorded_at": "2026-12-10T12:00:00+00:00"
+}

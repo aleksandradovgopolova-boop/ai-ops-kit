@@ -1,0 +1,20 @@
+{
+  "scope": "xAI openai-compatible path (grok-4-fast) после #1701",
+  "registered_at": "2026-12-10T15:10:00+03:00",
+  "owner_live_report": null,
+  "claims": {
+    "registry_and_factory": {
+      "evidence": "registry/providers.yaml, registry/models.yaml, OPENAI_COMPATIBLE_VENDORS['xai']",
+      "automated": [
+        "tests/unit/test_cursor_grok_runtime.py::test_xai_provider_resolves",
+        "tests/unit/test_xai_live_smoke.py::test_smoke_exits_without_key_when_not_dry",
+        "tests/contracts/test_xai_qualification_trace.py"
+      ]
+    },
+    "live_round_trip": {
+      "evidence": "XAI_API_KEY в env; python3 -m ai_ops_kit.devtools.xai_live_smoke",
+      "automated": ["tests/live/test_xai_provider.py::test_xai_grok_4_fast_minimal_roundtrip"],
+      "manual": true
+    }
+  }
+}

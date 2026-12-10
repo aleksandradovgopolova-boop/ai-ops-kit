@@ -15,6 +15,8 @@ DIR_TIER = {
     "unit": "unit",
     "contracts": "contract",
     "integration": "integration",
+    # Живые вызовы (API/сеть): по ярусу — integration; `live` — ортогональный маркер (`pytest -m live`).
+    "live": "integration",
     # Корпус regression-тестов полевых дефектов (P2): по ЯРУСУ это быстрые поведенческие тесты
     # уровня unit; «regression» же — ОРТОГОНАЛЬНЫЙ маркер (`pytest -m regression`), а не ярус,
     # поэтому каталог отображается в ярус `unit`, а не в самого себя (значение обязано быть в

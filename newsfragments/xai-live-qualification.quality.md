@@ -1,0 +1,1 @@
+Пакет живой квалификации xAI (`qualification/xai-provider-live-2026-12-10/`), CLI `xai_live_smoke` и live-тест под `XAI_API_KEY` — вне PR CI.
