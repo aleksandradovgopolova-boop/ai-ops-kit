@@ -630,12 +630,17 @@ def response(root, task, *, before_read=None, retry_digests=None, inherited=Fals
         if sessions.digest(raw) != verification.get("sha256"):
             raise ValueError("отчёт передачи агентам изменён")
         report = json.loads(raw)
+        waits = [g for g in ((report.get("pipeline") or {}).get("gates") or {}).get("gate_results", [])
+                 if isinstance(g, dict) and g.get("awaiting_human") and g.get("status") != "pass"]
         current = sessions.binding(root, "session-" + task["request_id"], before_read=before_read)
         if (report.get("request_id") != task["request_id"] or report.get("attempt") != verification.get("attempt")
                 or report.get("scope") != verification.get("scope")):
             raise ValueError("отчёт передачи относится к другой задаче/попытке")
         if report.get("scope") != scope(task, current, before_read=before_read) or report.get("binding") != current:
             action.update(status="refresh_review", next_action="finalize")
+        elif waits:
+            action.update(status="awaiting_external_evidence", next_action="resolve_external_gate", gates=waits,
+                          instructions="Сохрани точные причины внешнего ожидания; обычный reviewer не заменяет квалифицированного судью или обязательное approval. Повтор без нового evidence не разрешён.")
         elif any(report.get("agent_handoff", {}).get(key) for key in ("jobs", "human_jobs", "model_jobs")):
             action = report["agent_handoff"]
             if action.get("scope") != report["scope"]:
