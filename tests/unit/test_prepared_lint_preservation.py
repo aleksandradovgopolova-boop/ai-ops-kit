@@ -72,7 +72,12 @@ def test_stock_prepared_update_delivers_managed_and_preserves_absent_optional_ho
     assert (root / '.ai/managed' / sessions.POLICY).read_bytes() != policy_before
     assert (root / '.ai/managed' / sessions.POLICY).read_bytes() == (source / sessions.POLICY).read_bytes()
     assert all((root / name).read_bytes() == raw for name, raw in settings.items())
-    assert retained(root, sessions.load(root, 'codex', 'owner')) == before
+    saved = sessions.load(root, 'codex', 'owner')
+    expected = dict(task, prepared_update=applied['id'],
+                    next_step='Продолжи ту же подготовленную задачу; прежние проверки и reviews требуют нового подтверждения.')
+    assert saved == expected
+    after = retained(root, saved)
+    assert all(after[key] == value for key, value in before.items() if key != 'task')
     report = json.loads((root / '.ai/runtime/last-update-report.json').read_text())
     assert report['status'] == 'ok'
     assert 'preserved' in json.dumps(report) and 'не применены' in json.dumps(report, ensure_ascii=False)

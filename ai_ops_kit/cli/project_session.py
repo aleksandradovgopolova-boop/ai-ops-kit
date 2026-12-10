@@ -519,7 +519,7 @@ def main(argv=None):
                         print(json.dumps(result, ensure_ascii=False))
                         return 1  # handoff всё ещё не является accepted
                     task = sessions.pending(root, args.runtime, args.session)
-                    signals = intake_signals(task, args.signals, canonical=not args.autonomous)
+                    signals = intake_signals(task, args.signals)
                     from ai_ops_kit.engine import pipeline_helpers
                     missing = (pipeline_helpers.missing_intake_signals(signals) if args.autonomous
                                else current_intake_missing(signals))
@@ -528,6 +528,8 @@ def main(argv=None):
                                              autonomous=args.autonomous)
                         raise ValueError("; ".join(pipeline_helpers.intake_signals_hint(missing))
                                          + ". Запуск не начат; уточни signals той же сохранённой задачи.")
+                    if not args.autonomous:
+                        signals = canonical_current_signals(signals)
                     result = prepare(root, args.runtime, args.session, task, signals, autonomous=args.autonomous)
                     if result is None:
                         task = sessions.pending(root, args.runtime, args.session)
