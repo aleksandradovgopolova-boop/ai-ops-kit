@@ -1,7 +1,11 @@
 # Живая квалификация провайдера xAI (grok-4-fast)
 
-Срез после merge Grok/Cursor peer-runtime (#1701): проводка `make_provider("xai")` объявлена в
-реестре, но **живой** round-trip к `api.x.ai` не входит в PR-контур CI (нужен `XAI_API_KEY` и сеть).
+**Не путать с peer-runtime `cursor` / `grok`:** слэш-команды и AGENTS в IDE, как у Claude Code /
+Codex, **не требуют** `XAI_API_KEY` у кита.
+
+Здесь — только opt-in путь **`./ai-ops run --provider xai`**: после #1701 проводка
+`make_provider("xai")` объявлена в реестре, но **живой** round-trip к `api.x.ai` не входит в PR CI
+(нужен ключ и сеть, если гоняете orchestrator с xAI).
 
 ## Что считается «пройдено»
 
