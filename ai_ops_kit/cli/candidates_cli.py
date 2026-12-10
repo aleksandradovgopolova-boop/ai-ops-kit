@@ -29,24 +29,35 @@
 from __future__ import annotations
 
 import json
+import stat
 from pathlib import Path
 
 
-def _load_outcome_doc(path: Path):
+def _load_outcome_doc(path: Path, *, strict=False):
     """Прочитать outcome-объект (контракт/отчёт) read-only. Нет файла/битый → None (не бросаем:
     отсутствие замера — законное состояние фичи, а не сбой источника). Тот же приём, что у
     `ai_ops_cli_intents._feature_measured_outcome` — второго читателя формы не заводим по существу."""
     import yaml as _yaml
-    if not path.is_file():
-        return None
     try:
+        if not stat.S_ISREG(path.stat().st_mode):
+            if strict:
+                raise ValueError(f"Ожидается обычный файл: {path}")
+            return None
         doc = _yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, _yaml.YAMLError):
+    except FileNotFoundError:
+        if strict and path.is_symlink():
+            raise
         return None
+    except (OSError, UnicodeError, _yaml.YAMLError) as exc:
+        if strict:
+            raise ValueError(f"Не удалось прочитать {path}") from exc
+        return None
+    if strict and not isinstance(doc, dict):
+        raise ValueError(f"Неверный формат {path}")
     return doc if isinstance(doc, dict) else None
 
 
-def _collect_outcome_items(child_root) -> list:
+def _collect_outcome_items(child_root, *, strict=False) -> list:
     """Собрать `(feature, contract, readout, evaluation)` по `features/*/outcome-contract.yaml`.
 
     Загрузка файлов И вердикт (`evaluate_outcome`) живут ЗДЕСЬ, на слое CLI, СОЗНАТЕЛЬНО: `evaluate_
@@ -57,29 +68,47 @@ def _collect_outcome_items(child_root) -> list:
     root = Path(child_root)
     fdir = root / "features"
     items: list = []
-    if not fdir.is_dir():
-        return items
-    for cpath in sorted(fdir.glob("*/outcome-contract.yaml")):
-        contract = _load_outcome_doc(cpath)
+    if strict:
+        try:
+            features = sorted(fdir.iterdir())
+        except FileNotFoundError:
+            if fdir.is_symlink():
+                raise
+            return items
+        paths = (feature / "outcome-contract.yaml" for feature in features
+                 if stat.S_ISDIR(feature.stat().st_mode))
+    else:
+        paths = sorted(fdir.glob("*/outcome-contract.yaml"))
+    for cpath in paths:
+        contract = _load_outcome_doc(cpath, strict=strict)
         if contract is None:
             continue
         feature = cpath.parent.name
-        readout = _load_outcome_doc(cpath.parent / "outcome-readout.yaml")
-        evaluation = vpo.evaluate_outcome(contract, readout)
+        readout = _load_outcome_doc(cpath.parent / "outcome-readout.yaml", strict=strict)
+        try:
+            if strict and (contract.get("kind") != "OutcomeContract" or vpo.check(contract)):
+                raise ValueError(f"Проверьте контракт {cpath}")
+            if strict and readout is not None and (readout.get("kind") != "OutcomeReadout" or vpo.check(readout)):
+                raise ValueError(f"Проверьте отчёт {cpath.parent / 'outcome-readout.yaml'}")
+            if strict and readout is not None and vpo.cross_check(contract, readout):
+                raise ValueError(f"Отчёт не соответствует контракту в {cpath.parent}")
+            evaluation = vpo.evaluate_outcome(contract, readout)
+        except (TypeError, AttributeError) as exc:
+            raise ValueError(f"Неверный формат данных результата в {cpath.parent}") from exc
         items.append((feature, contract, readout, evaluation))
     return items
 
 
-def outcome_decision_candidates(child_root) -> list:
+def outcome_decision_candidates(child_root, *, strict=False) -> list:
     """Недобравшие фичи (вердикт `failed` по числам ИЛИ неподтверждённая гипотеза) → продуктовые
     РЕШЕНИЯ-кандидаты (DRAFT). READ-ONLY. Загрузку/вердикт делает `_collect_outcome_items` (CLI),
     проектор `intelligence.decision_candidates` — чистый. -> list[dict]."""
     from ai_ops_kit.intelligence import decision_candidates
-    proj = decision_candidates.project_decision_candidates(_collect_outcome_items(child_root))
+    proj = decision_candidates.project_decision_candidates(_collect_outcome_items(child_root, strict=strict))
     return proj.get("candidates") or []
 
 
-def gather_candidates(child_root) -> list:
+def gather_candidates(child_root, *, roadmap=None) -> list:
     """Union кандидатов из ТРЁХ источников: находки дочек + непокрытые направления роадмапа +
     недобравшие фичи как продуктовые решения.
 
@@ -88,12 +117,14 @@ def gather_candidates(child_root) -> list:
     `outcome_decision_candidates`, делает диск-I/O по `features/*/` перед чистым проектором: его
     ОБОРАЧИВАЕМ симметрично инбоксу, чтобы сбой сбора исходов не ронял команду `candidates`. Глушителя
     `except: pass` тут нет — на сбое честно берём пустой список этого источника (это НЕ «кандидатов
-    нет», а «источник не собрался»; остальные два всё равно отработают). -> list[dict]."""
+    нет», а «источник не собрался»; остальные два всё равно отработают). Можно передать результат чтения роадмапа, чтобы CLI использовал один снимок."""
     from ai_ops_kit.intelligence import child_findings, roadmap_candidates
     root = Path(child_root)
     out: list = []
     out.extend(child_findings.project_findings(root).get("candidates") or [])
-    out.extend(roadmap_candidates.project_uncovered_directions(root).get("candidates") or [])
+    if roadmap is None:
+        roadmap = roadmap_candidates.project_uncovered_directions(root)
+    out.extend(roadmap["candidates"])
     try:
         decision = outcome_decision_candidates(root)
     except Exception:  # noqa: BLE001 — сбой источника исходов не роняет команду candidates
@@ -132,12 +163,18 @@ def _source_label(cand: dict) -> str:
     return _SOURCE_LABEL.get(str(cand.get("source") or ""), "наблюдение из прогона")
 
 
-def _list_candidates(child_root, cands, js: bool) -> int:
+def _list_candidates(cands, roadmap, js: bool) -> int:
     """Показать кандидатов (только чтение)."""
     if js:
-        print(json.dumps({"kind": "TaskCandidates", "count": len(cands), "candidates": cands},
-                         ensure_ascii=False, indent=2))
+        report = {"kind": "TaskCandidates", "count": len(cands), "candidates": cands}
+        if not roadmap["readable"]:
+            report.update(plan_readable=False, note=roadmap["note"], next_step=roadmap["next_step"])
+        print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0
+    if not roadmap["readable"]:
+        print(f"Список неполон: {roadmap['note']}\n{roadmap['next_step']}")
+        if not cands:
+            return 0
     if not cands:
         print("Кандидатов нет: непокрытых направлений роадмапа и открытых наблюдений не найдено.\n"
               "Это не «нечего делать» — это «резать пока нечего» по прочитанным источникам.")
@@ -149,11 +186,13 @@ def _list_candidates(child_root, cands, js: bool) -> int:
         print(f"    откуда: {_source_label(c)}")
         if c.get("rationale"):
             print(f"    почему: {c['rationale']}")
-        print(f"    принять: ./ai-ops candidates accept {c.get('id')}")
+        if roadmap["readable"]:
+            print(f"    принять: ./ai-ops candidates accept {c.get('id')}")
         if str(c.get("source") or "") == "child-finding":
             # Наблюдение-кандидат можно СНЯТЬ как неактуальное (уже исправлено/протухло) — с причиной.
             print(f"    снять:   ./ai-ops candidates decline {c.get('id')} --why \"уже исправлено\"")
-    print("\nПринять всех: ./ai-ops candidates accept --all")
+    if roadmap["readable"]:
+        print("\nПринять всех: ./ai-ops candidates accept --all")
     return 0
 
 
@@ -187,7 +226,7 @@ def _accept_candidates(child_root, cands, ids, take_all: bool, js: bool, goal=No
         print(json.dumps(rep, ensure_ascii=False, indent=2))
         return 1 if rep.get("error") else 0
     if rep.get("error"):
-        print(f"Принять не удалось: {rep['error']}")
+        print(f"Принять не удалось: {rep['error']}\n{rep['next_step']}")
         return 1
     added = rep.get("to_add") or []
     skipped = rep.get("skipped_existing") or []
@@ -252,6 +291,15 @@ def _decline_candidates(child_root, cands, ids, reason: str, js: bool) -> int:
     return 1 if errors else 0
 
 
+def _sync_refusal(js, error, hint):
+    next_step = f"{hint} Сверьте текущее состояние: ./ai-ops candidates sync-issues"
+    if js:
+        print(json.dumps({"ok": False, "error": error, "next_step": next_step}, ensure_ascii=False))
+    else:
+        print(f"{error}. {next_step}")
+    return 2
+
+
 def _sync_issues(child_root, cands, apply: bool, js: bool) -> int:
     """`candidates sync-issues`: завести открытых кандидатов задачами в трекере через `gh`.
 
@@ -262,16 +310,19 @@ def _sync_issues(child_root, cands, apply: bool, js: bool) -> int:
     import subprocess
     from ai_ops_kit.cli.roadmap_sync_cli import GhIssueClient
     from ai_ops_kit.planning import candidate_issue_sync as sync_mod
-    client = GhIssueClient(child_root)
+    client = GhIssueClient(child_root, label=sync_mod.LABEL, description="Задача-кандидат (sync-issues)")
     try:
         result = sync_mod.sync(cands, client, apply=apply)
     except FileNotFoundError:
-        print("  · не проверено: не найден `gh` — установите GitHub CLI и `gh auth login`")
-        return 2
-    except subprocess.CalledProcessError as e:
-        reason = (e.stderr or e.stdout or str(e)).strip().splitlines()[-1:] or [str(e)]
-        print(f"  · не проверено: GitHub недоступен — {reason[0]}")
-        return 2
+        return _sync_refusal(js, "Не удалось запустить gh в каталоге проекта",
+                             "Проверьте каталог проекта и установку GitHub CLI.")
+    except sync_mod.InvalidCandidateId as exc:
+        return _sync_refusal(js, str(exc), "Исправьте идентификатор в источнике кандидата.")
+    except (ValueError, KeyError, TypeError):
+        return _sync_refusal(js, "Не удалось прочитать ответ GitHub CLI", "Проверьте версию gh.")
+    except subprocess.CalledProcessError as exc:
+        return _sync_refusal(js, f"Команда GitHub CLI завершилась с кодом {exc.returncode}",
+                             "Проверьте соединение и доступ к репозиторию через gh auth status.")
     if js:
         print(json.dumps({
             "apply": apply, "in_sync": result.in_sync,
@@ -304,18 +355,34 @@ def run_candidates(child_root, a) -> int:
     root = Path(child_root)
     args = _positionals(a)
     verb = (args[0].strip().lower() if args else "list")
-    cands = gather_candidates(root)
+    if verb == "sync-issues":
+        from ai_ops_kit.intelligence import child_findings
+        try:
+            cands = child_findings.project_findings(root, strict=True)["candidates"]
+            cands.extend(outcome_decision_candidates(root, strict=True))
+        except (OSError, ValueError) as exc:
+            return _sync_refusal(js, str(exc), "Проверьте доступ и содержимое файлов проекта.")
+        return _sync_issues(root, cands, bool(getattr(a, "apply", False)), js)
+    from ai_ops_kit.intelligence import roadmap_candidates
+    roadmap = roadmap_candidates.project_uncovered_directions(root)
+    take_all = bool(getattr(a, "all", False))
+    if verb == "accept" and take_all and not roadmap["readable"]:
+        if js:
+            print(json.dumps({"ok": False, "applied": False, "to_add": [], "skipped_existing": [],
+                              "skipped_no_goal": [], "skipped_collision": [], "error": roadmap["note"],
+                              "next_step": roadmap["next_step"]}, ensure_ascii=False))
+        else:
+            print(f"Принять не удалось: {roadmap['note']}\n{roadmap['next_step']}")
+        return 1
+    cands = gather_candidates(root, roadmap=roadmap)
     if verb in ("", "list"):
-        return _list_candidates(root, cands, js)
+        return _list_candidates(cands, roadmap, js)
     if verb == "accept":
-        take_all = bool(getattr(a, "all", False))
         ids = args[1:]
         return _accept_candidates(root, cands, ids, take_all, js, goal=getattr(a, "goal", None))
     if verb in ("decline", "dismiss", "resolve"):
         # Три слова-синонима на одну операцию — чтобы владелец не угадывал точный глагол.
         return _decline_candidates(root, cands, args[1:], _reason_from(a), js)
-    if verb == "sync-issues":
-        return _sync_issues(root, cands, bool(getattr(a, "apply", False)), js)
     # Неизвестный глагол — назвать, что умеет, а не молча вернуть успех.
     if js:
         print(json.dumps({"ok": False, "reason": f"неизвестная подкоманда: {verb}",

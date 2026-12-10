@@ -67,7 +67,7 @@ def _core():
 def _with_init_lock(command):
     @wraps(command)
     def run(target_dir, *, profile=None):
-        from stack_profiles import install_lock, verify_new_install
+        from stack_profiles import INSTALL_BUSY, install_lock, verify_new_install
         root = Path(target_dir).resolve()
         if not root.is_dir():
             return command(target_dir, profile=profile)
@@ -77,7 +77,7 @@ def _with_init_lock(command):
                     verify_new_install(root, _ao().PKG, _core().manifest(), profile[1])
                 return command(target_dir, profile=profile)
         except BlockingIOError:
-            print("ОШИБКА: другая операция меняет установку в этом проекте")
+            print(f"ОШИБКА: {INSTALL_BUSY}")
             return 2
     return run
 

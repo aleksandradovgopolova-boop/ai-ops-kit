@@ -31,6 +31,7 @@
   python3 -m ai_ops_kit.devtools.capability_inventory            — markdown в stdout
   python3 -m ai_ops_kit.devtools.capability_inventory --json     — та же карта как JSON
   python3 -m ai_ops_kit.devtools.capability_inventory --write    — записать docs/capability-map.md
+  python3 -m ai_ops_kit.devtools.capability_inventory --doc-counts {check,write} — проверить или обновить числа в документах
   python3 -m ai_ops_kit.devtools.capability_inventory --check    — код 1, если docs/capability-map.md устарел
 
 Только stdlib + pyyaml. Инструмент разработки самого кита (devtools): в дочку не едет.
@@ -40,9 +41,11 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import re
 import sys
 from datetime import date
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import yaml
 
@@ -507,13 +510,68 @@ def render_markdown(inv: dict | None = None) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def _doc_counts(mode: str) -> int:
+    """Проверить весь набор перед записью. Повтор после прерывания обновит оставшиеся файлы."""
+    targets = {"README.md": {"commands-total", "gates-total", "agents-total"}}
+    marker_for_claim = {"gates_count": "gates-total", "agents_count": "agents-total"}
+    changed = {}
+    try:
+        counts = {"commands-total": len(commands()), "gates-total": len(gates()),
+                  "agents-total": len(roles())}
+        for key, value in counts.items():
+            if not value:
+                raise ValueError(f"{key}: в источнике нет записей, проверьте реестр")
+        registry = yaml.safe_load((PKG / "registry/release-claims.yaml").read_bytes())
+        for rule in registry["derived_numbers_in_docs"]:
+            marker = marker_for_claim.get(rule["claim"])
+            if marker:
+                targets.setdefault(rule["file"], set()).add(marker)
+        for name, markers in targets.items():
+            path = PKG / name
+            if path.resolve() != path or not path.is_relative_to(PKG):
+                raise ValueError(f"путь вне рабочей копии или ссылка: {name}")
+            original = path.read_bytes().decode("utf-8")
+            content = original
+            for key in sorted(markers):
+                marker = f"<!-- claim:{key} -->"
+                match = re.search(r"(?<![\w.+-])[0-9]+(?=\s*" + re.escape(marker) + ")", content)
+                if content.count(marker) != 1 or match is None:
+                    raise ValueError(f"{name}: нужен один маркер {marker} с целым числом перед ним")
+                content = content[:match.start()] + str(counts[key]) + content[match.end():]
+            if content != original:
+                changed[path] = content
+        if mode == "check" and changed:
+            names = ", ".join(str(p.relative_to(PKG)) for p in changed)
+            print(f"{names}: обновите числа командой python3 -m "
+                  f"{PKG_NAME}.devtools.capability_inventory --doc-counts write", file=sys.stderr)
+            return 1
+        for path, content in changed.items():
+            with NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+                staging = Path(temp.name)
+            try:
+                staging.write_bytes(content.encode("utf-8"))
+                staging.chmod(path.stat().st_mode)
+                staging.replace(path)
+            finally:
+                staging.unlink(missing_ok=True)
+    except (OSError, ValueError, KeyError, yaml.YAMLError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Витрина возможностей кита (built≠wired честно).")
     ap.add_argument("--json", action="store_true", help="вывести карту как JSON")
     ap.add_argument("--write", action="store_true", help=f"записать {PAGE_REL}")
     ap.add_argument("--check", action="store_true",
                     help=f"код 1, если {PAGE_REL} расходится со сгенерированным")
+    ap.add_argument("--doc-counts", choices=("check", "write"), help="числа в документации")
     a = ap.parse_args(argv)
+    if a.doc_counts:
+        if a.json or a.write or a.check:
+            ap.error("--doc-counts используется отдельно от режимов карты возможностей")
+        return _doc_counts(a.doc_counts)
     if a.json:
         # JSON ВЕДЁТ картой продукта (`headline.scorecard`), счёт возможностей — под `breadth`. Это
         # тот же сдвиг меры, что и на странице: заглавный показатель — 5 метрик, не число.

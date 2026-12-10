@@ -255,3 +255,17 @@ def test_gather_candidates_union_includes_decision_finding_and_roadmap(tmp_path)
     # источники честно помечены
     sources = {c.get("source") for c in cands}
     assert {"outcome-decision", "roadmap-direction", "child-finding"} <= sources
+
+
+def test_tracker_refuses_mismatched_measurement_before_github(tmp_path, monkeypatch, capsys):
+    import json
+    from ai_ops_kit.cli import ai_ops_cli, roadmap_sync_cli
+
+    readout = _readout(41)
+    readout["measured"]["metric"] = "другая метрика"
+    _write_outcome(tmp_path, "search.v2", _contract(42, 50), readout)
+    def unexpected_call(*args, **kwargs):
+        raise AssertionError("GitHub cannot be reached with mismatched local inputs")
+    monkeypatch.setattr(roadmap_sync_cli.GhIssueClient, "_run", unexpected_call)
+    assert ai_ops_cli.main(["candidates", str(tmp_path), "sync-issues", "--apply", "--json"]) == 2
+    assert "search.v2" in json.loads(capsys.readouterr().out)["error"]
