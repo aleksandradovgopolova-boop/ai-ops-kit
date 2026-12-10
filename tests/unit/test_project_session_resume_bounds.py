@@ -302,3 +302,91 @@ def test_legacy_lowercase_equivalent_resume_preserves_original_representation(pr
                      "--signals", json.dumps(task["execution"]["signals"])]) == 1
     assert state(project) == before
     assert sessions.load(project, "codex", "bounded-resume")["execution"]["signals"]["task_type"] == "quick"
+
+
+@pytest.mark.parametrize("change", [{"destructive": False}, {"unknown_policy_flag": False}])
+def test_same_plan_signal_change_is_rejected_by_hashed_controller_input(project, prepared, change):
+    task = json.loads(json.dumps(prepared))
+    original = json.loads(json.dumps(task["execution"]["signals"]))
+    report_path = project / ("features/session-" + task["request_id"] + "/run-report.json")
+    report = json.loads(report_path.read_text())
+    assert report["input_signals"] == dict(original, task_text=task["prompt"])
+    task["execution"]["signals"].update(change)
+    command = task["execution"]["command"]
+    command[command.index("--signals", 5) + 1] = json.dumps(task["execution"]["signals"])
+    before = state(project)
+    with pytest.raises(ValueError, match="controller report"):
+        resume.check(project, task)
+    assert state(project) == before
+    assert json.loads(report_path.read_text())["input_signals"] == report["input_signals"]
+
+
+def test_deleting_controller_input_anchor_is_rejected_before_resume(project, prepared):
+    report_path = project / ("features/session-" + prepared["request_id"] + "/run-report.json")
+    report = json.loads(report_path.read_text()); assert report.pop("input_signals")
+    report_path.write_text(json.dumps(report))
+    before = state(project)
+    with pytest.raises(ValueError, match="артефакт изменён"):
+        resume.check(project, prepared)
+    assert state(project) == before
+
+
+def test_original_destructive_flag_cannot_be_downgraded_with_controller_argv(project, monkeypatch):
+    from ai_ops_kit.engine import run_plan
+    task = sessions.begin(project, "codex", "policy-flag", "Контроль защитного признака", "one-turn")
+    monkeypatch.chdir(project)
+    args = ["run", "--runtime", "codex", "--session", "policy-flag"]
+    original = {"task_type": "QUICK", "size": "small", "risk": "low", "destructive": True}
+    assert cli.main(args + ["--signals", json.dumps(original)]) == 1
+    task = sessions.load(project, "codex", "policy-flag")
+    assert task["execution"]["prepared"]
+    task["execution"]["signals"]["destructive"] = False
+    changed = task["execution"]["signals"]
+    before_plan, after_plan = run_plan.build_plan(original), run_plan.build_plan(changed)
+    assert all(before_plan[k] == after_plan[k] for k in ("base_workflow", "gates", "task_hash", "execution_budget"))
+    command = task["execution"]["command"]
+    command[command.index("--signals", 5) + 1] = json.dumps(changed)
+    before = state(project, "policy-flag")
+    with pytest.raises(ValueError, match="controller report"):
+        resume.check(project, task)
+    assert state(project, "policy-flag") == before
+
+
+def test_legacy_controller_report_remains_readable_without_new_anchor(project, prepared):
+    task = json.loads(json.dumps(prepared))
+    relative = "features/session-" + task["request_id"] + "/run-report.json"
+    path = project / relative
+    report = json.loads(path.read_text()); assert report.pop("input_signals")
+    path.write_text(json.dumps(report))
+    task["execution"]["files"][relative] = sessions.digest(path.read_bytes())
+    before = state(project)
+    resume.check(project, task)
+    assert state(project) == before
+
+
+def test_missing_hashed_report_is_not_a_legacy_signal_snapshot(project, prepared):
+    task = json.loads(json.dumps(prepared))
+    relative = "features/session-" + task["request_id"] + "/run-report.json"
+    assert task["execution"]["files"].pop(relative)
+    before = state(project)
+    with pytest.raises(ValueError, match="hashed controller report"):
+        resume.check(project, task)
+    assert state(project) == before
+
+
+def test_bool_to_number_signal_change_cannot_match_original_json(project, prepared):
+    task = json.loads(json.dumps(prepared))
+    task["execution"]["signals"]["irreversible"] = 1
+    command = task["execution"]["command"]
+    command[command.index("--signals", 5) + 1] = json.dumps(task["execution"]["signals"])
+    path = project / ("features/session-" + task["request_id"] + "/run-report.json")
+    report = json.loads(path.read_text()); report["input_signals"]["irreversible"] = True
+    path.write_text(json.dumps(report))
+    task["execution"]["files"][str(path.relative_to(project))] = sessions.digest(path.read_bytes())
+    # Артефакт исходной fixture теперь содержит настоящий bool; mutable копии — число.
+    assert report["input_signals"]["irreversible"] == task["execution"]["signals"]["irreversible"]
+    assert type(report["input_signals"]["irreversible"]) is bool
+    before = state(project)
+    with pytest.raises(ValueError, match="controller report"):
+        resume.check(project, task)
+    assert state(project) == before

@@ -144,6 +144,7 @@ def _run_controller_path(task_text, signals, child_root, features_dir, feature,
     report = {
         "schema_version": 1, "kind": "run-report",
         "workitem_id": fid, "base_workflow": base_wf, "controller_attempt": controller_attempt,
+        "input_signals": dict(signals),
         "required_tracks": [t["track"] for t in plan["required_tracks"]],
         "conditional_tracks": [t["track"] for t in plan["conditional_tracks"]],
         "skipped_tracks": [{"track": t["track"], "reason": t["reason"]} for t in plan["skipped_tracks"]],
