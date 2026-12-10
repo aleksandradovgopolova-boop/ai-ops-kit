@@ -1,0 +1,45 @@
+# Когорта primary — work 1 из 24: ii-sreda #1265 (RR-SE)
+
+Первая **включённая** работа после снятия паузы 10.12.2026. Открывает 28-дневное окно набора когорты (протокол v2).
+
+## До T0 (зарегистрировано до начала исполнения)
+
+| Поле | Значение |
+|---|---|
+| **work_id** | `cv-2026-12-10-ii-sreda-1265` |
+| **cohort** | primary / ii-sreda |
+| **protocol_version** | CHILD-VALUE-PROTOCOL v2 |
+| **дата регистрации** | 2026-12-10 (МСК) |
+| **Дочка** | Proektnyy-ofis/ii-sreda |
+| **исходный SHA дочки** | `8e8e7f22642ec91fa0f8a2d7d7445478c4890fcd` (main) |
+| **Запрос / backlog** | `rr-content-search-errors` → GitHub [#1265](https://github.com/Proektnyy-ofis/ii-sreda/issues/1265) |
+| **Пользователь** | сотрудник (библиотека материалов, UC-05/07) |
+| **Включена** | yes (primary cohort) |
+| **Owner-led** | да / **знакомство с Kit:** высокое |
+| **Исполнитель** | cloud agent (Cursor/Grok) по поручению владельца |
+| **runtime-model-version** | cursor-grok cloud agent |
+| **Kit на дочке** | 4.18.3 (из merge #1429 на main) |
+| **Тип / сложность** | feature / small (ограниченный UI-срез поиска) |
+| **Полезное поведение** | при сбое content-search пользователь видит ошибку, подписанный title/type fallback, retry; запрос и прежние результаты не теряются |
+| **Приёмка** | чеклист issue #1265 + RV-09; UI preview согласован до кода |
+| **Outcome** | fix-подобный UX: воспроизводимая проверка synthetic failure/retry; окно 24 ч после доставки (default для fix-типа UX) |
+| **historical_match** | `unmatched` (подбор historical_work_id — до первого cutoff) |
+| **UI approval** | **NOT_GRANTED** — первый артефакт: [UI-PREVIEW-ii-sreda-1265-content-search.md](UI-PREVIEW-ii-sreda-1265-content-search.md) |
+
+## T0
+
+**`2026-12-10T13:53:45Z`** — регистрация карточки и старт фазы «UI preview» (до изменений в `MaterialsPage.tsx`).
+
+## Фаза исполнения (текущая)
+
+1. Подготовить before/after для владельца (без merge в ii-sreda до одобрения).
+2. После UI approval — ветка в ii-sreda, реализация, тесты, PR.
+3. Журналировать вмешательства, CI, evidence по мере прогона.
+
+## События (заполняется по ходу)
+
+| ISO | Событие |
+|---|---|
+| 2026-12-10T13:53:45Z | T0: enrollment + выбор работы владельцем («любую сам выберешь») |
+| | T_useful: — |
+| | Первое «готово» / PR: — |

@@ -18,7 +18,9 @@
 | ai-ops-cockpit | 0 / 0 | Обновление до общей версии Kit с v4.9.2 — предусловие общей когорты (протокол) |
 | Exploratory | 1 (ii-sreda #1143/#1146) | Не в основной когорте; см. [interim JSON](child-value-interim-2026-10-16.json) |
 
-Машиночитаемый снимок interim: `qualification/child-value-interim-2026-10-16.json` (status `insufficient_observations`, `recruitment_started_at`: null).
+Машиночитаемый снимок interim: `qualification/child-value-interim-2026-10-16.json` (status `insufficient_observations` до обновления).
+
+**Окно набора открыто:** `recruitment_started_at` = **2026-12-10T13:53:45Z** (T0 первой включённой работы [ii-sreda #1265](CHILD-VALUE-WORK-2026-12-10-ii-sreda-1265.md)); дедлайн когорты +28 дней от этой метки, если набор не закрыт раньше.
 
 ## Следующий шаг исполнения
 
