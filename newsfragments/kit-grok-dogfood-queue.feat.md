@@ -1,1 +1,0 @@
-Dogfood Grok на ките: `.ai-ops.yaml`, `kit_grok_sync`, единая очередь через `./ai-ops next` в правилах Cursor.
