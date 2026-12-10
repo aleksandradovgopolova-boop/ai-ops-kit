@@ -1,0 +1,38 @@
+{
+  "issue": 1446,
+  "work_id": "kit-plans-own-releases",
+  "registered_at": "2026-12-10T12:00:00+03:00",
+  "scope": "Автоматическая трассировка остатка приёмки #1439 к unit/contract тестам; не замена живого Actions/Pages evidence и не owner acceptance.",
+  "owner_acceptance": null,
+  "claims": {
+    "release_ready_window": {
+      "evidence": "issue #1446 comment 2026-12-03; release.yml ready_window; v4.15.0 run 43880442341",
+      "automated": ["tests/unit/test_release_ready_window.py"]
+    },
+    "repeat_reorder_no_duplicate_notices": {
+      "evidence": "#1439 failure mode 3",
+      "automated": [
+        "tests/unit/test_release_plan_state.py::test_same_facts_repeated_or_reordered_do_not_create_notice",
+        "tests/unit/test_release_plan_state.py::test_semantic_failure_gets_one_deterministic_transition_not_human_receipt",
+        "tests/unit/test_release_plan_state.py::test_refresh_recovers_skipped_summary_once_for_next_run",
+        "tests/contracts/test_release_replanning_acceptance_1446.py"
+      ]
+    },
+    "pr_ci_policy_at_pr_commit": {
+      "evidence": "release 4.18.3; PR #1684; head_sha preference 2026-12-10",
+      "automated": [
+        "tests/unit/test_release_plan.py::test_pr_is_checked_against_the_policy_of_its_own_commit",
+        "tests/unit/test_release_plan.py::test_policy_for_pr_prefers_head_sha_matching_pr_ci"
+      ]
+    },
+    "per_child_version_observation": {
+      "evidence": "docs/agent-guides/release-replanning.md §частный отчёт",
+      "automated": ["tests/unit/test_release_child_observation.py"],
+      "limits": "production_runtime/production_restore остаются unknown; fleet rollback #1406 вне среза"
+    }
+  },
+  "open_until_owner": [
+    "полевое подтверждение interruption на длинном capture с реальным GitHub quota",
+    "production delivery/recovery дочек вне read-only CLI"
+  ]
+}

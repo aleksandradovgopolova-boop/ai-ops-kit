@@ -757,6 +757,16 @@ def test_pr_is_checked_against_the_policy_of_its_own_commit(tmp_path):
     assert rp._policy_at(repo, old, current) == {"package-quality.yml": ["quality (fast-1)", "quality (fast-2)"]}
 
 
+def test_policy_for_pr_prefers_head_sha_matching_pr_ci(tmp_path):
+    import subprocess
+
+    repo, old, current = _git_policy_repo(tmp_path)
+    new = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+    pr = {"head_sha": old, "merge_sha": new}
+    assert rp._policy_for_pr(repo, pr, current) == {"package-quality.yml": ["quality (fast-1)", "quality (fast-2)"]}
+    assert rp._policy_for_pr(repo, {"head_sha": new, "merge_sha": old}, current) == current
+
+
 @pytest.mark.parametrize("case", ["unknown_sha", "not_a_sha", "no_git", "invalid_file"])
 def test_policy_lookup_falls_back_to_the_current_strict_list(tmp_path, case):
     repo, old, current = _git_policy_repo(tmp_path)
