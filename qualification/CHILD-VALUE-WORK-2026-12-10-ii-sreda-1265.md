@@ -44,5 +44,7 @@
 | 2026-12-10T~14:00Z | UI approval: владелец «ок» на формулировку баннера и «Повторить» |
 | 2026-12-10T~14:30Z | Cloud worker [ii-sreda search error UI](bc-9e9e183c-246d-5876-8d9c-f4950bb9c4b9): ошибка AI Ops cwd — задача не принята, PR в ii-sreda нет |
 | 2026-12-10T~14:45Z | Повтор: worker [ii-sreda #1265 UI fix](bc-16ed614b-53ed-50a0-b47a-9c137fe1095c), без ai-ops CLI в дочке |
+| 2026-12-10T~15:10Z | Тот же сбой `cwd` у [ii-sreda #1265 UI fix](bc-16ed614b-53ed-50a0-b47a-9c137fe1095c) — hook team_session, не код MaterialsPage |
+| 2026-12-10T~15:15Z | Фикс в ките: fallback cwd в `project_session` (PR kit); worker [ii-sreda 1265 with hook patch](bc-7710870e-558e-56f4-af64-52c8c97ed180) патчит `.ai/managed` и делает #1265 |
 | | T_useful: — |
 | | Первое «готово» / PR: — |
