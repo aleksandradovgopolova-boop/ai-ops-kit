@@ -55,6 +55,7 @@
     "allowed_range_widened": {"type": "string"},
     "entry_point": {"type": "object"},
     "communication_adapter": {"type": "object"},
+    "cursor_runtime_adapter": {"type": "object"},
     "team_session": {"type": "object"},
     "lint_hook": {"type": "object"},
     "codex_lint_hook": {"type": "object"},
