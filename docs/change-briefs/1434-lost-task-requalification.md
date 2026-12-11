@@ -44,3 +44,25 @@ ordinary task, если пропала вся allocation-пара и удалё�
 только после целого committed allocation и того же accepted record. Fixture
 prepared-update явно доставляет и session_migration_store при overlay текущего
 project_session поверх git archive HEAD, чтобы не собирать несовместимые версии.
+
+## Исправление R4: статус не заменяет фактическую квалификацию
+
+Сквозной путь: canonical finalize/run → accepted task → explicit `loss qualify`
+→ canonical `_verify` под прежними locks → qualification intent/receipt/commit
+последним → ordinary intake. Этот seal относится только к новой задаче;
+старый loss receipt навсегда `accepted=false`. Вызов не принимает success/verdict
+от caller и не запускает процесс или модель. Он закрепляет hash-bound accepted
+record и bounded evidence, включая сохранённый model-completion report.
+
+Failure modes: status-only без execution; failed/stale evidence; чужая
+root/session или удалённый lineage; неизвестный/частичный/подменённый seal;
+прерывание до/после atomic link. После известного intent explicit
+`qualify-reconcile` использует тот же operation/request ID и снова вызывает
+canonical verify до commit. Полный seal проверяет historical task/evidence и
+model completion без замораживания будущих source/HEAD/refs/index. Отсутствие seal
+не разрешает ordinary replacement, даже если task вручную помечена accepted.
+
+Доказательство: исходный RED status-only; controlled real fixture process →
+verify → seal → ordinary → source/HEAD/refs/index edits; no extra process calls;
+реальные SIGKILL до/после link всех трёх документов и same-ID reconcile;
+negative preservation. Fixture не является живой приёмкой двух аккаунтов.

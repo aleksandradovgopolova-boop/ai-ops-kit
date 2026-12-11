@@ -324,7 +324,8 @@ def has_intake_evidence(directory):
     directory = Path(directory)
     return (any(os.path.lexists(directory / name) for name in ('intake-intent.json', 'intake-commit.json'))
             or any(directory.glob('.creating-intake-intent.json-*'))
-            or any(directory.glob('.creating-intake-commit.json-*')))
+            or any(directory.glob('.creating-intake-commit.json-*'))
+            or has_qualification_evidence(directory))
 
 
 def committed_intake_intent(directory):
@@ -332,4 +333,55 @@ def committed_intake_intent(directory):
     marker = document(Path(directory) / 'intake-commit.json')
     if marker != intake_commit_marker(intent):
         raise ValueError('partial/tampered loss intake; explicit intake-reconcile required')
+    return intent
+
+
+def has_qualification_evidence(directory):
+    return any(path.name.startswith(('qualification-', '.creating-qualification-'))
+               for path in Path(directory).iterdir())
+
+
+def qualification_receipt(intent):
+    return {'kind': 'session-loss-qualification-receipt', 'schema_version': 1,
+            'intent_sha256': sha(intent), 'operation_id': intent['operation_id'],
+            'request_id': intent['request_id'], 'accepted': True}
+
+
+def qualification_commit(intent):
+    return {'kind': 'session-loss-qualification-commit', 'schema_version': 1,
+            'intent_sha256': sha(intent), 'receipt_sha256': sha(qualification_receipt(intent)),
+            'operation_id': intent['operation_id'], 'request_id': intent['request_id']}
+
+
+def committed_qualification_intent(directory):
+    """Pure read boundary: a partial seal cannot authorize ordinary work."""
+    directory = Path(directory)
+    if not all(os.path.lexists(directory / ('qualification-' + name + '.json'))
+               for name in ('intent', 'receipt', 'commit')):
+        raise ValueError('missing/partial qualification seal; explicit qualify-reconcile required')
+    intent = document(directory / 'qualification-intent.json')
+    token(intent['operation_id'])
+    token(intent['request_id'])
+    if (intent.get('kind') != 'session-loss-qualification-intent' or intent.get('schema_version') != 1
+            or document(directory / 'qualification-receipt.json') != qualification_receipt(intent)
+            or document(directory / 'qualification-commit.json') != qualification_commit(intent)):
+        raise ValueError('partial/tampered qualification seal; explicit qualify-reconcile required')
+    expected = {'qualification-intent.json', 'qualification-receipt.json', 'qualification-commit.json'}
+    for path in directory.iterdir():
+        if path.name.startswith(('qualification-', '.creating-qualification-')):
+            # SIGKILL after link may retain exactly the private atomic twin.
+            canonical = path if path.name in expected else next(
+                (directory / name for name in expected
+                 if re.fullmatch(re.escape('.creating-' + name + '-') + '[0-9a-f]{32}', path.name)), None)
+            if canonical is None:
+                raise ValueError('unknown qualification evidence; preserved')
+            entry = io.read(canonical, atomic=True)
+            if entry['mode'] != 0o600 or io.raw(entry) != io.encoded(document(canonical)):
+                raise ValueError('qualification evidence bytes/mode changed')
+            if path != canonical:
+                info, leaf = path.lstat(), canonical.lstat()
+                twin = (info.st_dev, info.st_ino) == (leaf.st_dev, leaf.st_ino)
+                temporary = entry if twin else io.read(path)
+                if info.st_uid != os.getuid() or temporary != entry:
+                    raise ValueError('conflicting qualification temporary; preserved')
     return intent

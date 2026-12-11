@@ -168,6 +168,116 @@ def validate_task(root, task, lineage):
         raise ValueError('new loss intake uncommitted/tampered')
 
 
+def _qualification_proof(root, task):
+    """Only the accepted record and its evidence, never future source/refs/index."""
+    paths = set((task.get('execution') or {}).get('files') or {})
+    paths.update((task.get('execution') or {}).get('artifact_inputs') or {})
+    record = sessions.session_dir(root, task['runtime'], task['session_id']) / (task['request_id'] + '.json')
+    paths.add(record.relative_to(root).as_posix())
+    if len(paths) > store.MAX_FILES:
+        raise ValueError('qualification evidence exceeds bounded budget')
+    proof, total = {}, 0
+    for relative in sorted(paths):
+        path = sessions.within(root, relative)
+        if path.relative_to(root).as_posix() != relative:
+            raise ValueError('qualification evidence path is not canonical')
+        entry = store.fingerprint(path)
+        if entry is None:
+            raise ValueError('qualification evidence missing')
+        total += entry['size']
+        if total > store.MAX_TOTAL:
+            raise ValueError('qualification evidence exceeds bounded budget')
+        proof[relative] = entry
+    return proof
+
+
+def _qualification_matches(root, intent, known, task, receipt_path, checksum):
+    expected = {'kind': 'session-loss-qualification-intent', 'schema_version': 1,
+                'operation_id': store.token(intent['operation_id']), 'root': str(root),
+                'runtime': task['runtime'], 'session_id': task['session_id'], 'request_id': task['request_id'],
+                'intake_sha256': store.sha(known), 'loss_receipt_sha256': checksum,
+                'evidence': _qualification_proof(root, task)}
+    if intent != expected or Path(receipt_path).parent != store.common(root) / store.AREA / task['loss_lineage']['old_request']:
+        raise ValueError('qualification seal does not match accepted allocation/evidence')
+    sessions.review_verdict.recheck_model_completion(task, lambda path: sessions.within(root, path).read_bytes())
+    if ((task.get('execution') or {}).get('mode') == 'current-session'
+            and sessions.artifact_inputs(root, 'session-' + task['request_id']) != task['execution'].get('artifact_inputs')):
+        raise ValueError('historical qualification artifact inventory changed')
+
+
+def _qualified_task(root, known, receipt_path, checksum):
+    original = known['task']
+    if str(root) != known['root']:
+        raise ValueError('qualification requires the allocated checkout')
+    record = sessions.session_dir(root, original['runtime'], original['session_id']) / (original['request_id'] + '.json')
+    task = store.document(record, canonical=False)
+    pointer = store.document(record.parent / 'active.json', canonical=False)
+    if pointer != {'request_id': original['request_id']}:
+        raise ValueError('qualification requires current allocated task')
+    validate_task(root, task, task['loss_lineage'])
+    if task.get('status') != 'accepted' or sessions._verify(root, task['runtime'], task['session_id'], task=task).get('accepted') is not True:
+        raise ValueError('canonical verification has not accepted the new qualification')
+    return task
+
+
+def _write_qualification(directory, intent, *, reconcile):
+    expected = {'qualification-intent.json': intent,
+                'qualification-receipt.json': store.qualification_receipt(intent),
+                'qualification-commit.json': store.qualification_commit(intent)}
+    # Validate every existing leaf/temporary before any reconcile write.
+    for path in directory.iterdir():
+        if not path.name.startswith(('qualification-', '.creating-qualification-')):
+            continue
+        if not reconcile:
+            raise ValueError('known qualification operation; explicit qualify-reconcile required')
+        if path.name in expected:
+            if store.document(path) != expected[path.name] or store.io.read(path, atomic=True)['mode'] != 0o600:
+                raise ValueError('conflicting qualification evidence; preserved')
+        elif not _known_temporary(path, expected):
+            raise ValueError('unknown qualification evidence; preserved')
+    for name, value in expected.items():
+        store.create_exact(directory / name, value) if reconcile else store.create(directory / name, value)
+    store.committed_qualification_intent(directory)
+    return {'status': 'verified_qualification', 'accepted': True, 'models': 0,
+            'request_id': intent['request_id'], 'operation_id': intent['operation_id'],
+            'qualification_receipt': str(directory / 'qualification-receipt.json'),
+            'qualification_receipt_sha256': store.sha(expected['qualification-receipt.json'])}
+
+
+@sessions.session_migration_store.guarded
+def qualify(root, runtime, session, receipt_path, checksum, *, quiescent_window=False, reconcile=False):
+    """Seal canonical acceptance of the NEW allocation; never executes a model/process."""
+    if quiescent_window is not True:
+        raise ValueError('qualification requires explicit quiescent-window intent')
+    root = sessions.project_root(root)
+    receipt_path = Path(receipt_path).absolute()
+    directory, old = _operation(root, receipt_path, checksum, runtime, session)
+    with store.locks(root, old, create_locks=True):
+        known = store.committed_intake_intent(directory)
+        if known['root'] != str(root):
+            raise ValueError('qualification requires the allocated checkout')
+        if known['task']['runtime'] != runtime or known['task']['session_id'] != session:
+            raise ValueError('qualification runtime/session differs from allocated task')
+        exists = store.has_qualification_evidence(directory)
+        if exists and not reconcile:
+            raise ValueError('known qualification operation; explicit qualify-reconcile required')
+        # Reconcile knows exactly the existing operation ID. No allocation from missing state.
+        intent = store.known_intent(directory, 'qualification-intent.json') if reconcile else None
+        if reconcile and os.path.lexists(directory / 'qualification-commit.json'):
+            sealed = store.committed_qualification_intent(directory)
+            _require_accepted_allocation(directory, known, runtime, session)
+            return _write_qualification(directory, sealed, reconcile=True)
+        task = _qualified_task(root, known, receipt_path, checksum)
+        if intent is None:
+            intent = {'kind': 'session-loss-qualification-intent', 'schema_version': 1,
+                      'operation_id': uuid.uuid4().hex, 'root': str(root), 'runtime': runtime,
+                      'session_id': session, 'request_id': task['request_id'],
+                      'intake_sha256': store.sha(known), 'loss_receipt_sha256': checksum,
+                      'evidence': _qualification_proof(root, task)}
+        _qualification_matches(root, intent, known, task, receipt_path, checksum)
+        return _write_qualification(directory, intent, reconcile=reconcile)
+
+
 def incomplete(root, runtime, session):
     """Deny pointerless partial intake too; canonical ordinary load stays fail-closed."""
     if not os.path.lexists(Path(root) / '.git'):
@@ -180,23 +290,32 @@ def incomplete(root, runtime, session):
             intent = _known_allocation(directory)
             task = intent['task']
             if (intent['root'] == str(Path(root).resolve()) and task['runtime'] == runtime
-                    and task['session_id'] == session and not (directory / 'intake-commit.json').exists()):
-                raise ValueError('incomplete loss intake; explicit intake-reconcile required')
+                    and task['session_id'] == session):
+                if not (directory / 'intake-commit.json').exists():
+                    raise ValueError('incomplete loss intake; explicit intake-reconcile required')
+                if store.has_qualification_evidence(directory):
+                    store.committed_qualification_intent(directory)
 
 
-def _require_accepted_allocation(known, runtime, session):
+def _require_accepted_allocation(directory, known, runtime, session):
     original = known['task']
     record = sessions.session_dir(known['root'], runtime, session) / (original['request_id'] + '.json')
     saved = store.document(record, canonical=False)
     immutable = ('request_id', 'runtime', 'session_id', 'prompt', 'binding', 'input_origin', 'loss_lineage', 'turn_id')
     if (saved.get('status') != 'accepted' or any(saved.get(key) != original.get(key) for key in immutable)):
         raise ValueError('continue the known loss requalification; no replacement request')
+    intent = store.committed_qualification_intent(directory)
+    lineage = saved['loss_lineage']
+    _qualification_matches(Path(known['root']), intent, known, saved, lineage['receipt'], lineage['receipt_sha256'])
 
 
 def validate_stored_task(root, task):
     lineage = task.get('loss_lineage')
     if lineage is not None:
         validate_task(root, task, lineage)
+        directory = Path(lineage['receipt']).parent
+        if store.has_qualification_evidence(directory):
+            _require_accepted_allocation(directory, store.committed_intake_intent(directory), task['runtime'], task['session_id'])
         return
     area = store.common(root) / store.AREA
     if not area.exists() and not area.is_symlink():
@@ -213,7 +332,7 @@ def validate_stored_task(root, task):
         known = store.committed_intake_intent(directory)
         if known['task']['request_id'] == task['request_id']:
             raise ValueError('allocated loss intake is missing its lineage')
-        _require_accepted_allocation(known, task['runtime'], task['session_id'])
+        _require_accepted_allocation(directory, known, task['runtime'], task['session_id'])
 
 
 def allow_new_request(root, runtime, session, after_loss):
@@ -234,6 +353,6 @@ def allow_new_request(root, runtime, session, after_loss):
         loss.validated(root, path, checksum)
         if store.has_intake_evidence(directory):
             known = store.committed_intake_intent(directory)
-            _require_accepted_allocation(known, runtime, session)
+            _require_accepted_allocation(directory, known, runtime, session)
         elif after_loss != {'receipt': str(path), 'sha256': checksum}:
             raise ValueError('explicit after-loss receipt required before new qualification')

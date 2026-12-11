@@ -16,7 +16,7 @@ from ai_ops_kit.lifecycle import session_loss_intake
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('capture', 'apply', 'reconcile', 'intake', 'intake-reconcile'))
+    parser.add_argument('action', choices=('capture', 'apply', 'reconcile', 'intake', 'intake-reconcile', 'qualify', 'qualify-reconcile'))
     parser.add_argument('--project', required=True, type=Path, help='действующий checkout того же common Git')
     parser.add_argument('--old-root', type=Path)
     parser.add_argument('--runtime', choices=('codex', 'claude-code'))
@@ -48,7 +48,14 @@ def main(argv=None):
         else:
             if args.after_loss is None or args.receipt_sha256 is None:
                 raise ValueError('new qualification requires explicit after-loss receipt and sha256')
-            if args.action == 'intake':
+            if args.action in ('qualify', 'qualify-reconcile'):
+                if args.runtime is None or args.session is None:
+                    raise ValueError('qualification requires runtime/session of allocated task')
+                result = session_loss_intake.qualify(args.project, args.runtime, args.session,
+                                                     args.after_loss, args.receipt_sha256,
+                                                     quiescent_window=args.quiescent_window,
+                                                     reconcile=args.action == 'qualify-reconcile')
+            elif args.action == 'intake':
                 raw = sys.stdin.buffer.read(262145)
                 if len(raw) > 262144:
                     raise ValueError('payload exceeds 256 KiB')
@@ -61,8 +68,9 @@ def main(argv=None):
             else:
                 task = session_loss_intake.reconcile(args.project, args.after_loss, args.receipt_sha256,
                                                     quiescent_window=args.quiescent_window)
-            result = {'status': 'new_qualification', 'accepted': False, 'models': 0,
-                      'request_id': task['request_id'], 'loss_lineage': task['loss_lineage']}
+            if args.action in ('intake', 'intake-reconcile'):
+                result = {'status': 'new_qualification', 'accepted': False, 'models': 0,
+                          'request_id': task['request_id'], 'loss_lineage': task['loss_lineage']}
         print(json.dumps(result, ensure_ascii=False))
         return 0  # administrative operation succeeded, never workflow acceptance
     except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:

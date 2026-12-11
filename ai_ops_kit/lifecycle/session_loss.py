@@ -148,6 +148,8 @@ def projection(repository, entries):
         # A missing new-intake commit must not be silently ignored by register.
         if store.has_intake_evidence(directory):
             store.committed_intake_intent(directory)
+        if store.has_qualification_evidence(directory):
+            store.committed_qualification_intent(directory)
         result = [dict(entry, status='superseded', status_reason='lost_not_accepted',
                        _loss_disposition={'receipt': str(directory / 'receipt.json'), 'sha256': store.sha(receipt)})
                   if (entry.get('id') == 'session-' + identity['request']

@@ -109,3 +109,52 @@ canonical leaf. Временные файлы сохраняются, чужие
 новой рабочей папки не заморожены прежним CAS. Старые claim/row/branch, исходники,
 receipt и отсутствие старых JSON продолжают проверяться: подмена или появление
 старой задачи приводит к отказу. Проверки fixture не заменяют живую приёмку.
+
+## Закрепление проверенной новой квалификации
+
+После реального штатного исполнения/finalize и успешного `verify` той же новой
+задачи агент явно выполняет:
+
+```sh
+python3 -m ai_ops_kit.cli.project_session loss qualify --project "$NEW" \
+  --runtime codex --session "$SESSION" --after-loss "$RECEIPT" \
+  --receipt-sha256 "$RECEIPT_SHA256" --quiescent-window
+```
+
+Команда берёт текущую именно allocated task под common/request/migration locks и
+сама вызывает canonical verify: требуются фактическое execution, checked files
+и применимый model-completion report. Передать success/verdict параметром нельзя.
+Ручного `status=accepted` недостаточно. Команда не выполняет процесс или модель.
+Она сохраняет immutable `qualification-intent.json` с новым operation ID, точным
+request ID, digests loss/intake, accepted task и bounded evidence, затем
+`qualification-receipt.json` и `qualification-commit.json` последним.
+
+Выход `status=verified_qualification`, `accepted=true` относится только к новой
+квалификации. `models=0` — число вызовов модели самой административной командой,
+а не характеристика уже исполненной задачи. Прежний loss receipt остаётся
+`lost_not_accepted`, `accepted=false`, `models=0` навсегда. Успех операции не
+подтверждает доставку результата или живую приёмку независимых аккаунтов.
+
+До целого seal ordinary replacement запрещён. Неизвестные, изменённые или
+частичные документы/временные файлы не исправляются обычным load/intake. После
+обрыва сначала установите исход, затем используйте известную операцию:
+
+```sh
+python3 -m ai_ops_kit.cli.project_session loss qualify-reconcile --project "$NEW" \
+  --runtime codex --session "$SESSION" --after-loss "$RECEIPT" \
+  --receipt-sha256 "$RECEIPT_SHA256" --quiescent-window
+```
+
+Без единственного известного intent команда отказывает; новый operation/request
+не создаётся. До commit снова выполняется canonical verify, поэтому stale
+execution/source/evidence не закрепляется. Временные файлы после SIGKILL
+сохраняются; допустимы только точные bytes/mode/UUID-имена и штатная atomic-link
+пара. При подмене команда отказывает до записи. Повтор для полного seal читает
+тот же результат, включая после перехода к следующей обычной задаче.
+
+После полного seal новые source, HEAD, refs и index могут законно меняться.
+Later guards сверяют исторические accepted task/evidence и сохранённый
+model completion, не вызывая verify против уже нового checkout binding.
+Исторические task и evidence надо сохранять: их утрата или изменение блокирует
+продолжение. Это узкий протокол квалификации после loss, не новый способ approval
+и не замена обычным gates.
