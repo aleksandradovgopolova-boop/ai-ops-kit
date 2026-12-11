@@ -41,6 +41,73 @@ PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is
            Path(__file__).resolve().parents[2])
 
 ZONES = ("managed", "project", "custom", "generated", "runtime")
+_VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[.-][0-9A-Za-z.-]+)?$")
+
+# Отозванные выпуски (#1647 / trusted delivery). Список — константа в коде, НЕ registry-файл:
+# правка release-claims.yaml в одном PR с кодом ломает parallel-safety, а отдельный yaml
+# поднимал бы потолок поставки. Пустой frozenset — норма; добавлять версию в том же релизе,
+# который несёт отзыв. Child-CI зовёт assert_not_revoked с PYTHONPATH=доверенный пин.
+REVOKED_RELEASES: frozenset[str] = frozenset()
+# Пример: frozenset({"4.15.0"})
+
+
+# ─── Пин доставки кита (#1647): SHA/VERSION/отзыв — в ЭТОМ модуле, без нового файла поставки ─
+
+def load_revoked(revoked: frozenset[str] | set[str] | None = None) -> set[str]:
+    """Множество отозванных версий (по умолчанию — REVOKED_RELEASES этого модуля)."""
+    return set(REVOKED_RELEASES if revoked is None else revoked)
+
+
+def assert_not_revoked(version: str, revoked: frozenset[str] | set[str] | None = None) -> None:
+    ver = version.strip().lstrip("v")
+    if ver in load_revoked(revoked):
+        raise RuntimeError(
+            f"выпуск v{ver} отозван (ai_ops_kit.lifecycle.child_doctor.REVOKED_RELEASES) — "
+            "поставка отказана"
+        )
+
+
+def verify_kit_checkout(kit_root: Path, expected_version: str) -> str:
+    """Сверить VERSION и exact-tag; вернуть полный SHA. Несовпадение — fail-closed."""
+    root = Path(kit_root)
+    expected = expected_version.strip().lstrip("v")
+    if not _VERSION_RE.fullmatch(expected):
+        raise ValueError(f"ожидалась версия вида X.Y.Z, получено: {expected_version!r}")
+    actual = "".join((root / "VERSION").read_text(encoding="utf-8").split())
+    if actual != expected:
+        raise RuntimeError(f"VERSION кита {actual!r} не совпадает с объявленной {expected!r}")
+    tag = subprocess.run(
+        ["git", "-C", str(root), "describe", "--tags", "--exact-match"],
+        capture_output=True, text=True, timeout=30, check=False,
+    )
+    if tag.returncode == 0 and tag.stdout.strip() and tag.stdout.strip() != f"v{expected}":
+        raise RuntimeError(f"тег checkout {tag.stdout.strip()!r} не совпадает с v{expected}")
+    sha_run = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "HEAD"],
+        capture_output=True, text=True, timeout=30, check=False,
+    )
+    if sha_run.returncode != 0:
+        raise RuntimeError(f"не удалось получить SHA кита: {sha_run.stderr.strip()}")
+    sha = sha_run.stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise RuntimeError(f"ожидался полный SHA (40 hex), получено: {sha!r}")
+    return sha
+
+
+def kit_cache_key(version: str, sha: str) -> str:
+    ver = version.strip().lstrip("v")
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError(f"в ключе кэша нужен полный SHA, получено: {sha!r}")
+    return f"v{ver}-{sha}"
+
+
+def assert_kit_cache_matches(cache_root: Path, expected_version: str, expected_sha: str) -> None:
+    root = Path(cache_root)
+    if not root.is_dir():
+        raise RuntimeError(f"кэша нет: {root}")
+    sha = verify_kit_checkout(root, expected_version)
+    if sha != expected_sha:
+        raise RuntimeError(f"кэш {root} содержит {sha}, ожидался пин {expected_sha} — отказ")
 
 # ЗАМЕЧАНИЕ — НЕ ОТКАЗ (правка 19.08.2026, поймано сквозным тестом пути владельца).
 # Первая редакция возвращала 1 на ЛЮБОЙ несошедшийся пункт, и свежая установка сразу давала
@@ -260,6 +327,12 @@ def check_update_source(root, installer) -> tuple[int, str]:
         except (OSError, subprocess.TimeoutExpired) as exc:
             revision = f"неизвестен ({exc})"
     source = f"Источник обновления: {package}, версия {target}, коммит {revision}"
+    try:
+        # Отзыв — всегда из ЭТОГО модуля (локальный REVOKED_RELEASES), не из кандидата:
+        # старый kit без assert_not_revoked иначе ронял update AttributeError (#1737).
+        assert_not_revoked(target)
+    except RuntimeError as exc:
+        return 2, f"{source}\n{exc}"
     available, current = (tuple(map(int, v.split("."))) for v in versions)
     if available < current:
         return 2, (f"{source}\nУстановлен Кит {installed}. Обновление до {target} привело бы к откату. "

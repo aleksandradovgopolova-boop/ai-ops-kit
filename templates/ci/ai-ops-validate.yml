@@ -58,34 +58,80 @@ jobs:
       # Одна джоба, отчёт разделён на две части (SR-17). Здесь — что установка кита цела: версии
       # согласованы, managed-слой не тронут, копия не отстала. Ниже — соответствие ПРОДУКТА дочки
       # стандарту. Вторая джоба того же смысла удвоила бы время и создала два места отказа.
-      - name: Клонировать kit на пин = installed_version (.ai-ops.yaml)
+      # ПИН = тег v<installed_version> + полный SHA (#1647 / owner-review 2026-12-11 §5).
+      # Кэш self-hosted ключуется версией И SHA: сдвиг main не меняет код старого прогона.
+      # Несовпадение VERSION/тега/SHA в кэше — отказ (fail-closed), а не «докачать с tip».
+      - name: Клонировать kit на пин = installed_version + SHA (.ai-ops.yaml)
+        id: kit
         run: |
+          set -euo pipefail
           SRC=$(python3 -c "import yaml;s=yaml.safe_load(open('.ai-ops.yaml'))['parent']['source'];print(s[4:] if s.startswith('git+') else s)")
           VER=$(python3 -c "import yaml;print(yaml.safe_load(open('.ai-ops.yaml'))['parent']['installed_version'])")
           echo "kit pin = v$VER (из .ai-ops.yaml, не protected)"
-          # Клон в $RUNNER_TEMP, а НЕ в /tmp: свой раннер не одноразовый, /tmp живёт между
-          # прогонами, и клон падал на «destination path already exists». $RUNNER_TEMP раннер
-          # чистит на каждую джобу — и на своей машине, и на раннерах GitHub.
           DEST="$RUNNER_TEMP/ai-ops-kit"
-          # Свой раннер живёт между прогонами: кит закреплённой версии храним в кэше
-          # раннера и копируем локально, а не качаем в каждом workflow. Замер ии-среды
-          # 02.12.2026: медленная сеть раннера — 11 МБ кита за 1–2 мин, × 5–6 проверок
-          # на каждый PR. Облачный раннер одноразовый — там клон как прежде.
-          # Кэш публикуется атомарно (rename): параллельные раннеры одной машины
-          # не видят полузаписанный каталог; проигравший гонку просто удаляет свой.
+          PIN="$RUNNER_TEMP/ai-ops-kit-pin.$$"
+          rm -rf "$PIN" "$DEST"
+          git clone --depth 1 --branch "v$VER" "$SRC" "$PIN" \
+            || { echo "не удалось клонировать kit v$VER из $SRC — нет тега v$VER, нет доступа или каталог занят"; exit 1; }
+          # Проверки INLINE (не import из пина): шаблон может доехать раньше модуля в старом теге.
+          SHA=$(python3 -c "
+          import re, subprocess, sys, importlib.util
+          from pathlib import Path
+          root, ver = Path(sys.argv[1]), sys.argv[2].lstrip('v')
+          actual = ''.join((root / 'VERSION').read_text(encoding='utf-8').split())
+          if actual != ver:
+              sys.exit(f'VERSION кита {actual!r} != объявленной {ver!r}')
+          tag = subprocess.run(['git', '-C', str(root), 'describe', '--tags', '--exact-match'],
+                               capture_output=True, text=True)
+          if tag.returncode == 0 and tag.stdout.strip() != f'v{ver}':
+              sys.exit(f'тег {tag.stdout.strip()!r} != v{ver}')
+          sha = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
+          if not re.fullmatch(r'[0-9a-f]{40}', sha):
+              sys.exit(f'нужен полный SHA, получено {sha!r}')
+          # Отзыв — константа в коде пина (child_doctor.REVOKED_RELEASES), не registry-файл.
+          pin = root / 'ai_ops_kit' / 'lifecycle' / 'child_doctor.py'
+          if pin.is_file():
+              spec = importlib.util.spec_from_file_location('_pin_revoke', pin)
+              mod = importlib.util.module_from_spec(spec)
+              spec.loader.exec_module(mod)
+              mod.assert_not_revoked(ver)
+          print(sha)
+          " "$PIN" "$VER")
+          echo "kit_sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "kit_version=$VER" >> "$GITHUB_OUTPUT"
+          echo "kit pin ok: v$VER @ $SHA"
           if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ]; then
-            CACHE="${AI_OPS_KIT_CACHE:-$HOME/.cache/ai-ops-kit}/v$VER"
-            if [ ! -f "$CACHE/VERSION" ]; then
-              mkdir -p "$(dirname "$CACHE")"; TMP="$CACHE.tmp.$$"; rm -rf "$TMP"
-              git clone -q --depth 1 --branch "v$VER" "$SRC" "$TMP" \
-                && { python3 -c 'import os,sys; os.rename(sys.argv[1], sys.argv[2])' "$TMP" "$CACHE" 2>/dev/null || rm -rf "$TMP"; }
+            CACHE_KEY="v${VER}-${SHA}"
+            CACHE="${AI_OPS_KIT_CACHE:-$HOME/.cache/ai-ops-kit}/$CACHE_KEY"
+            if [ -d "$CACHE" ]; then
+              python3 -c "
+              import re, subprocess, sys
+              from pathlib import Path
+              root, ver, expect = Path(sys.argv[1]), sys.argv[2].lstrip('v'), sys.argv[3]
+              actual = ''.join((root / 'VERSION').read_text(encoding='utf-8').split())
+              if actual != ver:
+                  sys.exit(f'кэш VERSION {actual!r} != {ver!r}')
+              sha = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
+              if sha != expect:
+                  sys.exit(f'кэш SHA {sha} != пин {expect} — отказ')
+              " "$CACHE" "$VER" "$SHA" \
+                || { echo "кэш $CACHE не совпал с пином v$VER@$SHA — отказ (fail-closed)"; exit 1; }
+              rm -rf "$PIN"
+              cp -R "$CACHE" "$DEST"
+              echo "kit v$VER@$SHA — из кэша раннера ($CACHE)"
+            else
+              mkdir -p "$(dirname "$CACHE")"
+              TMP="$CACHE.tmp.$$"
+              rm -rf "$TMP"
+              mv "$PIN" "$TMP"
+              python3 -c 'import os,sys; os.rename(sys.argv[1], sys.argv[2])' "$TMP" "$CACHE" \
+                || { rm -rf "$TMP"; echo "не удалось опубликовать кэш $CACHE"; exit 1; }
+              cp -R "$CACHE" "$DEST"
+              echo "kit v$VER@$SHA — записан в кэш раннера ($CACHE)"
             fi
-            if [ "$(git -C "$CACHE" describe --tags --exact-match 2>/dev/null)" = "v$VER" ]; then
-              cp -R "$CACHE" "$DEST" && echo "kit v$VER — из кэша раннера ($CACHE)"
-            fi
+          else
+            mv "$PIN" "$DEST"
           fi
-          [ -d "$DEST" ] || git clone --depth 1 --branch "v$VER" "$SRC" "$DEST" \
-            || { echo "не удалось клонировать kit v$VER из $SRC — нет тега v$VER, нет доступа к репозиторию или каталог занят (причина в выводе git выше)"; exit 1; }
       # ГЕЙТ ОТСТАВАНИЯ (2026-08-18). Второй по размеру класс находок поля — «исправление живёт в
       # ките и не доезжает до установленной копии»: 8 из 48 (F-030..F-033, B2-15, B2-19, B2-29,
       # OK-01). F-032 показал форму точнее всего: в дочке лежали ОБЕ версии точки входа, а отчёт
