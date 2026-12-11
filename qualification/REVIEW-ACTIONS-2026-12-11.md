@@ -4,13 +4,13 @@
 
 ## Решение
 
-Берём в работу **итерацию 1** по таблице §8 ревью — три параллельных P0. Когорта child-value (#1243) продолжается отдельно; приёмка по-прежнему owner-delegated после merge в дочке.
+Итерация 1 (§8 ревью) — три P0. Когорта child-value (#1243) отдельно; приёмка owner-delegated после merge в дочке.
 
 | P0 | Смысл | Статус |
 |---|---|---|
-| Приёмка файла | Сообщение «CSV» ≠ содержимое файла; усилить skill + проверку дочки + static-html evidence | дочка [#108](https://github.com/aleksandradovgopolova-boop/dashboard-kit/pull/108) → `3e8d1344` (17:24 МСК); parent [#1733](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/pull/1733) CI |
-| Доверенная поставка | validate/record/update: pin SHA, verify≠write, отзыв (#1647) | воркер `Trusted kit delivery` |
-| Восстановление ревью | #1702 уже открыт (dirty vs main); живая приёмка после rebase | следующий слот после P0 приёмки |
+| Приёмка файла | Сообщение «CSV» ≠ содержимое файла; skill + проверка дочки + static-html evidence | **готово**: дочка [#108](https://github.com/aleksandradovgopolova-boop/dashboard-kit/pull/108) → `3e8d1344`; parent [#1733](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/pull/1733) → `5143ecc3` |
+| Доверенная поставка | validate/record/update: pin version+SHA, verify≠write, отзыв в коде (#1647) | **готово**: [#1737](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/pull/1737) → `6e5f8028` (19:16 МСК) |
+| Восстановление ревью | rebase #1702; одна assignment → один результат; empty turn / resume | **влито**: [#1702](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/pull/1702) → `6fc59366` (19:11 МСК). Живая приёмка empty-turn (900s) — отдельный follow-up |
 
 Отложено на итерацию 2: пакетный журнал, прореживание status-dashboard, minimal bootstrap, A/B/C инструкций.
 
