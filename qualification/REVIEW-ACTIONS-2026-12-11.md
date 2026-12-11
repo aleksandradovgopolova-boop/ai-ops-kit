@@ -8,7 +8,7 @@
 
 | P0 | Смысл | Статус |
 |---|---|---|
-| Приёмка файла | Сообщение «CSV» ≠ содержимое файла; усилить skill + проверку дочки + static-html evidence | **в работе** |
+| Приёмка файла | Сообщение «CSV» ≠ содержимое файла; усилить skill + проверку дочки + static-html evidence | дочка [#108](https://github.com/aleksandradovgopolova-boop/dashboard-kit/pull/108) → `3e8d1344` (17:24 МСК); parent [#1733](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/pull/1733) CI |
 | Доверенная поставка | validate/record/update: pin SHA, verify≠write, отзыв (#1647) | воркер `Trusted kit delivery` |
 | Восстановление ревью | #1702 уже открыт (dirty vs main); живая приёмка после rebase | следующий слот после P0 приёмки |
 
