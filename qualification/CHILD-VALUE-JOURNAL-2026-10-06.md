@@ -53,7 +53,10 @@
 
 | cv-2026-12-11-dashboard-kit-2 | #24 / 2026-12-11T10:40:00Z | feature / small / Kit 4.19.0 @ `cbe9f2b` | рецепты строк и loading | feature-window | unmatched | **accepted** (owner-delegated 11.12) |
 
-Всего зарегистрированных наблюдений: **7**; завершённых по приёмке: **5**.
+| cv-2026-12-11-ii-sreda-work5 | #1335 п.2 / 2026-12-11T11:25:00Z | fix / small | origin.conversationId на material | fix-window | unmatched | **in_progress** |
+| cv-2026-12-11-dashboard-kit-3 | #23 / 2026-12-11T11:25:00Z | feature / small | slider + file upload | feature-window | unmatched | **in_progress** |
+
+Всего зарегистрированных наблюдений: **9**; завершённых по приёмке: **6** (ii-sreda 4 + dashboard-kit 2; onboarding отдельно).
 Автономный контур 11.12: приёмка не блокирует следующую работу.
 Набор когорты открыт до +28 дней от T0 (10.12.2026).
 
