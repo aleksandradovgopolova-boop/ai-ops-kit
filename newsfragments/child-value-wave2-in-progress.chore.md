@@ -1,1 +1,1 @@
-Child-value: wave 2 — work 5 ii-sreda и work 3 dashboard-kit зарегистрированы (6 принятых в журнале).
+Child-value: wave 2 — work 5 #1437 (#1335 п.2) и dashboard-kit work 3 в журнале.
