@@ -70,7 +70,7 @@ def git(root, *args, binary=False):
 
 @read_phase
 def project_root(cwd):
-    return Path(git(Path(cwd), "rev-parse", "--show-toplevel")).resolve()
+    return session_migration_store.project_root(cwd)
 
 
 def hook_group(runtime, *, legacy=False):
@@ -295,6 +295,13 @@ def _begin_read(root, runtime, session, prompt, turn, directory, continuation_va
             active.setdefault("input_events", []).append(relative)
             active["input_latest"] = request
             return active, False, (path, payload)
+    return new_task(root, runtime, session, prompt, turn, request), True, None
+
+
+def new_task(root, runtime, session, prompt, turn, request, *, after_loss=None):
+    """Canonical fresh task constructor, shared by journalled loss requalification."""
+    from ai_ops_kit.lifecycle import session_loss_intake
+    session_loss_intake.allow_new_request(root, runtime, session, after_loss)
     task = {"schema_version": 1, "request_id": request, "session_id": session,
             "runtime": runtime, "turn_id": turn, "prompt": prompt, "status": "pending"}
     # Диагностика повреждения по-прежнему сохраняется; timeout не оставляет полупостановку.
@@ -302,7 +309,7 @@ def _begin_read(root, runtime, session, prompt, turn, directory, continuation_va
         task["binding"] = binding(root, "session-" + request)
     except (OSError, ValueError, yaml.YAMLError) as exc:
         task.update(status="blocked", blocker=str(exc), next_step="Восстановить установку штатным update и повторить задачу.")
-    return task, True, None
+    return task
 
 
 def input_receipt(task, prompt, turn, event):
@@ -418,6 +425,8 @@ def _has_session_evidence(directory):
 @read_phase
 def load(root, runtime, session, *, missing_ok=False):
     session_migration_store.incomplete(root)
+    from ai_ops_kit.lifecycle import session_loss_intake
+    session_loss_intake.incomplete(root, runtime, session)
     directory = session_dir(root, runtime, session)
     pointer = directory / "active.json"
     if pointer.is_symlink():
@@ -437,6 +446,7 @@ def load(root, runtime, session, *, missing_ok=False):
     task = json.loads(within(directory, f"{request}.json").read_text(encoding="utf-8"))
     if task.get("runtime") != runtime or task.get("session_id") != session or task.get("request_id") != request:
         raise ValueError("подтверждение принадлежит другой задаче/сессии/runtime")
+    session_loss_intake.validate_stored_task(root, task)
     return task
 
 

@@ -393,7 +393,7 @@ ceilings:
   #   См. `raises`.
   # 2026-09-29: 681 -> 682 под единый формат issue `planning/issue_format.py` (issues-one-format).
   #   См. `raises`.
-  substantive_files: 710
+  substantive_files: 714
   # 2026-12-01: 704 -> 705 под остановку процессов на Windows (#1616): один доставляемый модуль
   #   ai_ops_kit/shared/process_group.py. Реальная установка 703 -> 704. См. запись в `raises`.
   # 2026-10-26: 685 -> 686 под verify-scope-delivered-command (#1321): один доставляемый модуль
@@ -4361,3 +4361,66 @@ raises:
     why_it_works_in_the_child: >-
       При включённых runtimes cursor/grok установщик кладёт в managed-слой два шаблона для
       доставки в AGENTS.md и `.cursor/rules/`; без них path A не доезжает до дочки.
+
+  - at: "2026-12-10"
+    what: substantive_files
+    from_count: 710
+    to_count: 714
+    measured_before: 709
+    measured_after: 713
+    work: "team-kit-autostart (#1434, PR #1708): утрата задачи и новая квалификация"
+    files:
+      - ai_ops_kit/lifecycle/session_loss.py
+      - ai_ops_kit/lifecycle/session_loss_store.py
+      - ai_ops_kit/lifecycle/session_loss_intake.py
+      - ai_ops_kit/cli/project_session_loss.py
+    why_it_works_in_the_child: >-
+      В установленной дочке session_loss.py выполняет bounded capture/CAS disposition
+      lost_not_accepted и читает подтверждённую проекцию координации, не переписывая raw claim.
+      session_loss_store.py читает приватные fingerprints и immutable journal/commit,
+      проверяет точные bytes и owner/locks. session_loss_intake.py через canonical constructor
+      сохраняет новую постановку с lineage и восстанавливает известный UUID после прерывания;
+      CLI project_session_loss.py даёт штатные capture/apply/reconcile/intake входы из
+      project_session loss. Без этих модулей установленный child не может разрешить утрату
+      original task JSON без выдуманной приёмки или обхода missing-state guards.
+      Два штатных init в независимых no-hardlinks clones с unset CODEX_HOME/PYTHONPATH:
+      base d3fa4cfe — 709 файлов / 6847588 Б, candidate 94cdac82 — 713 / 6887653 Б.
+      Добавлены ровно четыре перечисленных runtime файла; строгий предел < поднят
+      минимально с 710 до 714. Volume 7100000, package ceiling 19 и module ceiling 700
+      не меняются; это учёт работающих child входов, а не резерв на будущие файлы.
+
+  - at: "2026-12-11"
+    what: step
+    measured_before: 6852998
+    measured_after: 6904765
+    work: "team-kit-autostart (#1434, PR #1708): bounded loss и verified qualification seal"
+    files:
+      - ai_ops_kit/lifecycle/session_loss.py
+      - ai_ops_kit/lifecycle/session_loss_store.py
+      - ai_ops_kit/lifecycle/session_loss_intake.py
+      - ai_ops_kit/cli/project_session_loss.py
+      - ai_ops_kit/cli/project_session.py
+      - ai_ops_kit/lifecycle/project_session.py
+      - ai_ops_kit/lifecycle/session_migration_store.py
+      - ai_ops_kit/lifecycle/work_claims.py
+      - ai_ops_kit/lifecycle/active_work.py
+    why_it_works_in_the_child: >-
+      Разовый скачок этой delta измерен штатным delivered_merge_footprint.py --strict-step:
+      base 326e1da5ec7cd404fd40ab6caaf9d19c6dcf5778, head
+      42bde7cdaec03957c43760903b85bec5a7c804d2; merge-tree projection пересечения с
+      managed_set выросла на 51767 Б до 6904765 Б / 711 assets. session_loss.py
+      выполняет bounded capture/CAS, lost_not_accepted и derived projection;
+      session_loss_store.py проверяет retained index, owner/fingerprints, locks и
+      immutable journal/commit. session_loss_intake.py создаёт canonical новую task
+      с lineage, восстанавливает известный ID после обрыва и закрепляет qualification
+      seal только после фактического canonical verify accepted task/evidence.
+      project_session_loss.py доставляет явные административные CLI действия,
+      cli/project_session.py направляет к ним loss dispatch. lifecycle/project_session.py
+      разделяет штатный fresh-task constructor и проверяет loss guards при begin/load;
+      session_migration_store.py сохраняет bounded pure Git root/read barrier без
+      зависимости coordination storage от controller. work_claims.py читает derived
+      team projection, active_work.py исключает её запись в raw registry. Все эти
+      входы работают из установленного child: без них утрата original task JSON
+      либо остаётся неразрешимой, либо ручной accepted status подменяет реальную
+      квалификацию. Обычный шаг 40000, volume 7100000, file ceiling 714,
+      package ceiling 19 и module ceiling 700 не меняются.

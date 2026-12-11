@@ -207,3 +207,5 @@
 
 - [Поручение Codex-ревьюеру не меняет постановку — #1434](1434-codex-review-input.md).
 - [Grok и Cursor как peer-runtime — dual path A+B](grok-cursor-runtime.md).
+
+- [#1434 — утрата состояния и новая квалификация](1434-lost-task-requalification.md).

@@ -393,6 +393,9 @@ def entrypoint():
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "loss":
+        from ai_ops_kit.cli import project_session_loss
+        return project_session_loss.main(argv[1:])
     if argv and argv[0] == "migrate":
         from ai_ops_kit.cli import project_session_migrate
         return project_session_migrate.main(argv[1:])

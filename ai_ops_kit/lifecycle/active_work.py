@@ -163,7 +163,7 @@ def persist_reconciliation(path, reconciled):
     активной и предупреждать о ней. Пишем ТОЛЬКО переход в `superseded` и только для своей машины:
     чужая опубликованная заявка — не наша запись, снимать её за другого нельзя."""
     changed = {w["id"]: w for w in (reconciled or [])
-               if w.get("status") == "superseded" and w.get("id")}
+               if w.get("status") == "superseded" and w.get("id") and not w.get("_loss_disposition")}
     if not changed:
         return 0
     mine = _machine()

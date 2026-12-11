@@ -23,3 +23,7 @@ includes:
   - ai_ops_kit/gates/concurrency_preflight.py
   - ai_ops_kit/lifecycle/merge_memory.py
   - ai_ops_kit/shared/generate_runtime.py
+  - ai_ops_kit/lifecycle/session_loss.py
+  - ai_ops_kit/lifecycle/session_loss_store.py
+  - ai_ops_kit/lifecycle/session_loss_intake.py
+  - ai_ops_kit/cli/project_session_loss.py

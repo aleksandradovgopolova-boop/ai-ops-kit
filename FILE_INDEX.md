@@ -922,3 +922,7 @@ workflow (release.yml: VERSION в main -> тег + Release; идемпотент
 - `tests/unit/test_stack_presets.py` — установка профиля и поставка навыков через CLI.
 
 - `tests/unit/test_security_commit_inputs.py` — доменная проверка по объектам точного Git-коммита, ошибки источника и сохранность рабочего дерева.
+
+- `ai_ops_kit/lifecycle/session_loss.py`, `session_loss_store.py`, `session_loss_intake.py`, `ai_ops_kit/cli/project_session_loss.py` — bounded orphan loss, immutable disposition, новая canonical квалификация с lineage и explicit hash-bound qualification seal; `docs/agent-guides/session-loss-requalification.md`, `tests/unit/test_session_loss.py`, `tests/unit/test_session_loss_recovery.py` — протокол, Git/crash/reconcile и historical-evidence regression.
+
+- `tests/unit/test_session_read_boundary.py` — pure coordination-read boundary, bounded Git root и Windows read-phase/reentrancy без controller import.

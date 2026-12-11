@@ -74,6 +74,22 @@ Native review scope включает `managed_sha256` и `config_sha256`: пре
 не подтверждают новые правила. Это experimental-путь с отдельными
 [предусловиями и восстановлением](../agent-guides/session-state-migration.md#подготовленная-current-session).
 
+## Прекращение утраченной задачи (experimental)
+
+`python3 -m ai_ops_kit.cli.project_session loss capture|apply|reconcile|intake|intake-reconcile|qualify|qualify-reconcile`
+— локальный POSIX CLI с явным окном и точными digests. `lost_not_accepted` не
+является приёмкой; новая canonical постановка получает проверяемый lineage и
+проходит все проверки заново. Коды: 0 — административная операция выполнена,
+2 — отказ. Capture/apply/intake сохраняют `accepted=false`; только `qualify`
+после canonical verify новой allocated task сообщает `verified_qualification`,
+`accepted=true`. `models=0` означает отсутствие вызовов модели самой
+административной операцией. Старый loss receipt остаётся `accepted=false`.
+Qualification seal пишется intent → receipt → commit последним; частичный исход
+требует explicit known `qualify-reconcile` с тем же ID. Ordinary replacement
+требует целого seal и неизменных historical task/evidence; новый source/HEAD/index
+не замораживается. Обычная поверхность без явного receipt прежняя.
+См. [протокол утраты и новой квалификации](../agent-guides/session-loss-requalification.md).
+
 ## Как этот документ не расходится с кодом
 
 Блок ниже — не иллюстрация, а **сама декларация**: его читает

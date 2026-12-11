@@ -278,7 +278,8 @@ def team_view(child_root, local_active: list, published: bool) -> list:
                 continue    # моя же заявка, приехавшая вторым транспортом — не второй держатель
             seen.add(key)
             view.append(r)
-    return view
+    from ai_ops_kit.lifecycle import session_loss
+    return session_loss.projection(child_root, view) if child_root is not None and _git_common_dir(child_root) else view
 
 
 def shared_registry_path(start=None):
