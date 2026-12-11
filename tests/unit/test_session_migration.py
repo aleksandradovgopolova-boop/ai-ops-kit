@@ -414,3 +414,21 @@ def test_historical_claude_command_exception_is_limited_to_capture_and_exact_ref
     with pytest.raises(ValueError, match="independent product/config change|нет штатного Stop|Stop — хук изменён"):
         migration.preview(project, snapshot, captured["sha256"], plan)
     assert migration.protected_files(project) == before and not plan.exists()
+
+
+def test_stock_skill_refresh_accepts_kit_bytes_and_refuses_owner_edit(project, tmp_path):
+    """Shipped skill sync matches kit source; owner edit still blocks migration."""
+    initialize(project)
+    skill = project / ".claude/skills/e2e-browser-testing/SKILL.md"
+    skill.parent.mkdir(parents=True, exist_ok=True)
+    kit_skill = Path(migration.__file__).resolve().parents[2] / "skills/e2e-browser-testing/SKILL.md"
+    skill.write_bytes(b"previous shipped skill\n")
+    snapshot, plan = tmp_path / "snapshot.json", tmp_path / "plan.json"
+    captured = migration.capture(project, snapshot)
+    upgrade(project)
+    skill.write_bytes(kit_skill.read_bytes())
+    preview = migration.preview(project, snapshot, captured["sha256"], plan)
+    assert preview["eligible"] >= 0
+    skill.write_text(kit_skill.read_text(encoding="utf-8") + "\n# owner tweak\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="independent product/config change"):
+        migration.preview(project, snapshot, captured["sha256"], tmp_path / "plan-owner.json")
