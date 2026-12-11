@@ -49,7 +49,9 @@
 | cv-2026-12-11-dashboard-kit-onboarding | Kit sync / 2026-12-11T09:18:00Z | onboarding | dashboard-kit 4.19.0 @ `c18f5a7` | — | unmatched | **completed** |
 | cv-2026-12-11-dashboard-kit-1 | #34 / 2026-12-11T10:05:00Z | fix / small / Kit 4.19.0 @ `bcf5471` | иконки без финансовых Tabler | feature-window | unmatched | **accepted** (owner-delegated 11.12) |
 
-Всего зарегистрированных наблюдений: **5**; завершённых по приёмке: **4** (ii-sreda 3 + dashboard-kit 1).
+| cv-2026-12-11-ii-sreda-work4 | #1335 п.1 / 2026-12-11T10:35:00Z | fix / small / Kit 4.18.3 | GroundingLine countUsedSources | fix-window | unmatched | **in_progress** |
+
+Всего зарегистрированных наблюдений: **6**; завершённых по приёмке: **4**.
 Автономный контур 11.12: приёмка не блокирует следующую работу.
 Набор когорты открыт до +28 дней от T0 (10.12.2026).
 
