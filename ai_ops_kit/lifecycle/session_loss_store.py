@@ -215,12 +215,109 @@ def old_identity(repository, old_root, runtime, session, request, *, check_dead=
             'index': index, 'head': fingerprint(admin / 'HEAD')}
 
 
+def _tracked_source_modes(arguments):
+    prefix = arguments[:arguments.index('ls-files')]
+    result = gitio.raw_group([*prefix, 'ls-files', '--stage', '-z'], timeout=10, binary=True)
+    if result.returncode:
+        raise ValueError('tracked source modes unavailable')
+    modes = {}
+    for entry in result.stdout.split(b'\0'):
+        if not entry:
+            continue
+        header, name = entry.split(b'\t', 1)
+        mode, _object, stage = header.split()
+        name = os.fsdecode(name)
+        # Conflicted/multiple stages cannot establish an alias or target kind.
+        modes[name] = mode if stage == b'0' and name not in modes else None
+        if len(modes) > MAX_FILES:
+            raise ValueError('tracked source inventory exceeds bounded budget')
+    return modes
+
+
+def _source_identity(info):
+    return (info.st_dev, info.st_ino, info.st_nlink, info.st_mode, info.st_uid,
+            info.st_gid, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _source_regular(info):
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or info.st_uid != os.getuid() or info.st_size > MAX_FILE):
+        raise ValueError('source alias target requires bounded owned regular file without links')
+
+
+def _source_anchor(path, pinned_parent, expected):
+    with io.parent(path) as (current_parent, leaf):
+        pinned, current = os.fstat(pinned_parent), os.fstat(current_parent)
+        if ((pinned.st_dev, pinned.st_ino) != (current.st_dev, current.st_ino)
+                or _source_identity(os.stat(leaf, dir_fd=current_parent, follow_symlinks=False))
+                != _source_identity(expected)):
+            raise ValueError('source alias path changed during read')
+
+
+def _source_alias(root, name, modes):
+    """Only Git-tracked source aliases; protected evidence still uses fingerprint."""
+    path = Path(root) / name
+    observed = False
+    try:
+        with io.parent(path) as (parent_fd, leaf):
+            before = os.stat(leaf, dir_fd=parent_fd, follow_symlinks=False)
+            observed = True
+            if not stat.S_ISLNK(before.st_mode):
+                return fingerprint(path)  # Preserve regular core.symlinks=false checkouts.
+            if before.st_uid != os.getuid() or before.st_nlink != 1 or before.st_size > 4096:
+                raise ValueError('source alias requires bounded owned link')
+            literal = os.readlink(leaf, dir_fd=parent_fd)
+            raw = os.fsencode(literal)
+            target = os.path.normpath(os.path.join(str(Path(name).parent), literal))
+            if (not raw or len(raw) != before.st_size or os.path.isabs(literal)
+                    or os.path.normpath(literal) != literal
+                    or target == '..' or target.startswith('../')
+                    or modes.get(target) not in (b'100644', b'100755')):
+                raise ValueError('source alias must name tracked regular target within project')
+            # Pure lexical normalization above never resolves a symlink. The two
+            # parent handles and O_NOFOLLOW prevent parent/leaf traversal to others.
+            with io.parent(Path(root) / target) as (target_fd, target_leaf):
+                expected = os.stat(target_leaf, dir_fd=target_fd, follow_symlinks=False)
+                _source_regular(expected)  # Reject special files before even opening them.
+                fd = os.open(target_leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=target_fd)
+                try:
+                    opened = os.fstat(fd)
+                    _source_regular(opened)
+                    if _source_identity(opened) != _source_identity(expected):
+                        raise ValueError('source alias target changed before read')
+                    with os.fdopen(os.dup(fd), 'rb') as handle:
+                        data = handle.read(MAX_FILE + 1)
+                    final_literal = os.readlink(leaf, dir_fd=parent_fd)
+                    final_link = os.stat(leaf, dir_fd=parent_fd, follow_symlinks=False)
+                    final_target = os.fstat(fd)
+                    named_target = os.stat(target_leaf, dir_fd=target_fd, follow_symlinks=False)
+                    if (final_literal != literal or _source_identity(final_link) != _source_identity(before)
+                            or _source_identity(final_target) != _source_identity(opened)
+                            or _source_identity(named_target) != _source_identity(opened)
+                            or len(data) != opened.st_size or len(data) > MAX_FILE):
+                        raise ValueError('source alias or target changed during read')
+                    _source_anchor(Path(root) / target, target_fd, opened)
+                    _source_anchor(path, parent_fd, before)
+                    return {'kind': 'tracked_source_alias', 'sha256': io.sha(raw),
+                            'mode': stat.S_IMODE(before.st_mode), 'size': len(raw),
+                            'target_path': target, 'target': {'sha256': io.sha(data),
+                                'mode': stat.S_IMODE(opened.st_mode), 'size': len(data)}}
+                finally:
+                    os.close(fd)
+    except FileNotFoundError:
+        # Missing old source remains unknown, including absent parent directories.
+        if not observed and not os.path.lexists(path):
+            return fingerprint(path)
+        raise
+
+
 def source_inventory(root, arguments):
     result = gitio.raw_group(arguments, timeout=10, binary=True)
     if result.returncode:
         raise ValueError('source inventory unavailable')
     names = sorted(set(os.fsdecode(name) for name in result.stdout.split(b'\0') if name))
     source, total = {}, 0
+    modes = _tracked_source_modes(arguments)
     for name in names:
         if 'node_modules' in Path(name).parts or '__pycache__' in Path(name).parts or name.endswith('.pyc'):
             continue  # generated dependencies are not original source/provenance
@@ -228,9 +325,9 @@ def source_inventory(root, arguments):
             if name.startswith('.ai/runtime/'):
                 continue
             raise ValueError('unsafe source path')
-        value = fingerprint(Path(root) / name)
+        value = _source_alias(root, name, modes) if modes.get(name) == b'120000' else fingerprint(Path(root) / name)
         source[name] = value
-        total += value['size'] if value else 0
+        total += value['size'] + value.get('target', {}).get('size', 0) if value else 0
         if len(source) > MAX_FILES or total > MAX_TOTAL:
             raise ValueError('source inventory exceeds bounded budget')
     return source

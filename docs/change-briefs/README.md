@@ -20,6 +20,8 @@
 
 ## Что здесь есть
 
+- [Учёт штатной ссылки исходников при захвате утраты — #1434](1434-loss-tracked-source-alias.md).
+
 - [Почему работа вошла в ближайший выпуск — #1446](1446-release-selection.md).
 
 - [Native finalize: Spec-First и человеческий red-team fallback — #1434](1434-native-finalize.md).
