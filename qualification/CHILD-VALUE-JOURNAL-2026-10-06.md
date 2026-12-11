@@ -49,11 +49,11 @@
 | cv-2026-12-11-dashboard-kit-onboarding | Kit sync / 2026-12-11T09:18:00Z | onboarding | dashboard-kit 4.19.0 @ `c18f5a7` | — | unmatched | **completed** |
 | cv-2026-12-11-dashboard-kit-1 | #34 / 2026-12-11T10:05:00Z | fix / small / Kit 4.19.0 @ `bcf5471` | иконки без финансовых Tabler | feature-window | unmatched | **accepted** (owner-delegated 11.12) |
 
-| cv-2026-12-11-ii-sreda-work4 | #1335 п.1 / 2026-12-11T10:35:00Z | fix / small / Kit 4.18.3 | GroundingLine countUsedSources | fix-window | unmatched | **in_progress** |
+| cv-2026-12-11-ii-sreda-work4 | #1335 п.1 / 2026-12-11T10:35:00Z | fix / small / Kit 4.18.3 @ `6a5f9cd5` | GroundingLine countUsedSources | fix-window | unmatched | **accepted** (owner-delegated 11.12) |
 
-| cv-2026-12-11-dashboard-kit-2 | #24 / 2026-12-11T10:40:00Z | feature / small / Kit 4.19.0 | рецепты строк и loading | feature-window | unmatched | **in_progress** |
+| cv-2026-12-11-dashboard-kit-2 | #24 / 2026-12-11T10:40:00Z | feature / small / Kit 4.19.0 @ `cbe9f2b` | рецепты строк и loading | feature-window | unmatched | **accepted** (owner-delegated 11.12) |
 
-Всего зарегистрированных наблюдений: **7**; завершённых по приёмке: **4**.
+Всего зарегистрированных наблюдений: **7**; завершённых по приёмке: **5**.
 Автономный контур 11.12: приёмка не блокирует следующую работу.
 Набор когорты открыт до +28 дней от T0 (10.12.2026).
 
