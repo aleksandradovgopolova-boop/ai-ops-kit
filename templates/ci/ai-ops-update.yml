@@ -100,12 +100,12 @@ jobs:
               exit 1
             fi
           fi
-          # Список отзыва копируем с доверенного пина ДО checkout цели (цель могла бы его стереть).
-          REVOKED_FILE="$RUNNER_TEMP/revoked-releases.yaml"
-          if [ -f "$DEST/registry/revoked-releases.yaml" ]; then
-            cp "$DEST/registry/revoked-releases.yaml" "$REVOKED_FILE"
+          # Список отзыва — из release-claims.yaml доверенного пина (не отдельный файл поставки).
+          REVOKED_FILE="$RUNNER_TEMP/release-claims-trusted.yaml"
+          if [ -f "$DEST/registry/release-claims.yaml" ]; then
+            cp "$DEST/registry/release-claims.yaml" "$REVOKED_FILE"
           else
-            printf 'schema_version: 1\nrevoked: []\n' > "$REVOKED_FILE"
+            printf 'schema_version: 1\nrevoked_releases: []\n' > "$REVOKED_FILE"
           fi
           if REF=$(python3 "$DEST/installer/ai_ops.py" resolve-ref \
                      --channel "$CHANNEL" --repo "$DEST"); then
@@ -136,7 +136,7 @@ jobs:
           if not path.is_file():
               raise SystemExit(0)
           data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
-          for item in data.get('revoked') or []:
+          for item in data.get('revoked_releases') or []:
               if str(item.get('version', '')).lstrip('v') == ver:
                   raise SystemExit(f'выпуск v{ver} отозван — update отказан')
           " "$AVAILABLE" "$REVOKED_FILE"

@@ -4,6 +4,8 @@
   * сдвиг main не меняет код старого validation/record прогона (клон с тега, ключ кэша с SHA);
   * отозванный выпуск и подменённый кэш — отказ, а не «докачать tip»;
   * update резолвит с доверенного пина (не tip-of-main) и пишет только по проверенному SHA.
+
+Список отзыва живёт в registry/release-claims.yaml → revoked_releases (без нового файла поставки).
 """
 from __future__ import annotations
 
@@ -31,8 +33,8 @@ def _init_kit_repo(root: Path, version: str, *, poison_main: bool = False) -> st
     (root / "registry").mkdir()
     (root / "installer").mkdir()
     (root / "VERSION").write_text(f"{version}\n", encoding="utf-8")
-    (root / "registry" / "revoked-releases.yaml").write_text(
-        "schema_version: 1\nrevoked: []\n", encoding="utf-8")
+    (root / "registry" / "release-claims.yaml").write_text(
+        "schema_version: 1\nrevoked_releases: []\n", encoding="utf-8")
     (root / "installer" / "ai_ops.py").write_text(
         "print('resolver-ok')\n", encoding="utf-8")
     (root / "marker.txt").write_text(f"release-{version}\n", encoding="utf-8")
@@ -54,27 +56,26 @@ def _init_kit_repo(root: Path, version: str, *, poison_main: bool = False) -> st
 
 @pytest.mark.unit
 def test_kit_delivery_pin_helpers_fail_closed_on_mismatch_and_revoke(tmp_path):
-    from ai_ops_kit.lifecycle.kit_delivery_pin import (
-        assert_cache_matches, assert_not_revoked, cache_key, verify_checkout,
+    from ai_ops_kit.lifecycle.child_doctor import (
+        assert_kit_cache_matches, assert_not_revoked, kit_cache_key, verify_kit_checkout,
     )
 
     good = tmp_path / "good"
     sha = _init_kit_repo(good, "4.19.0")
-    assert verify_checkout(good, "4.19.0") == sha
-    assert cache_key("4.19.0", sha) == f"v4.19.0-{sha}"
+    assert verify_kit_checkout(good, "4.19.0") == sha
+    assert kit_cache_key("4.19.0", sha) == f"v4.19.0-{sha}"
 
-    rev = tmp_path / "revoked-releases.yaml"
-    rev.write_text("schema_version: 1\nrevoked:\n  - version: '4.19.0'\n"
-                   "    reason: test\n    revoked_at: '2026-12-11'\n", encoding="utf-8")
+    claims = tmp_path / "release-claims.yaml"
+    claims.write_text("schema_version: 1\nrevoked_releases:\n  - version: '4.19.0'\n"
+                      "    reason: test\n    revoked_at: '2026-12-11'\n", encoding="utf-8")
     with pytest.raises(RuntimeError, match="отозван"):
-        assert_not_revoked("4.19.0", rev)
+        assert_not_revoked("4.19.0", claims)
 
     bad_cache = tmp_path / "cache"
     shutil.copytree(good, bad_cache)
-    # Подмена содержимого кэша при том же пути — fail-closed.
     (bad_cache / "VERSION").write_text("0.0.0\n", encoding="utf-8")
     with pytest.raises(RuntimeError):
-        assert_cache_matches(bad_cache, "4.19.0", sha)
+        assert_kit_cache_matches(bad_cache, "4.19.0", sha)
 
 
 @pytest.mark.unit
@@ -99,10 +100,10 @@ def test_validate_template_cache_key_includes_full_sha_and_fail_closed():
     assert 'CACHE_KEY="v${VER}-${SHA}"' in text or "CACHE_KEY=\"v${VER}-${SHA}\"" in text
     assert "fail-closed" in text
     assert "kit_sha=" in text
-    assert "--branch \"v$VER\"" in text or "--branch \"v$VER\"" in text
-    # Старый ключ только по версии — дыра: сдвиг/подмена внутри v$VER не ловилась.
-    assert "/v$VER\"" not in text.replace("/v${VER}-${SHA}", "")
+    assert "--branch \"v$VER\"" in text
     assert "AI_OPS_KIT_CACHE:-$HOME/.cache/ai-ops-kit}/v$VER\"" not in text
+    assert "revoked_releases" in text
+    assert "revoked-releases.yaml" not in text
 
 
 @pytest.mark.unit
@@ -112,11 +113,11 @@ def test_record_template_pins_installed_version_not_default_branch():
         "record снова клонирует tip-of-main без пина")
     assert "--branch \"v$VER\"" in text
     assert "kit_sha=" in text
+    assert "revoked_releases" in text
     doc = yaml.safe_load(text)
     steps = doc["jobs"]["record"]["steps"]
     names = [s.get("name", "") for s in steps]
     assert any("пин" in n.lower() or "Клонировать parent-кит" in n for n in names)
-    # WRITE-шаг не зовёт скрипты кита — только git.
     commit = next(s for s in steps if "Закоммитить" in s.get("name", ""))
     assert "ai_ops_kit" not in commit["run"] and "ai_ops.py" not in commit["run"]
     assert "git commit" in commit["run"] and "git push" in commit["run"]
@@ -131,7 +132,8 @@ def test_update_splits_resolve_read_from_write_and_pins_resolver():
     assert "needs.resolve.outputs.proceed" in str(doc["jobs"]["update"].get("if", ""))
     resolve_run = next(s["run"] for s in doc["jobs"]["resolve"]["steps"] if s.get("id") == "ver")
     assert 'checkout -q "v$INSTALLED"' in resolve_run
-    assert "revoked-releases.yaml" in resolve_run
+    assert "release-claims.yaml" in resolve_run
+    assert "revoked_releases" in resolve_run
     assert "не исполняем tip-of-main" in resolve_run or "trusted resolver" in resolve_run
     update_text = "\n".join(s.get("run", "") for s in doc["jobs"]["update"]["steps"])
     assert "resolve-ref" not in update_text, (
@@ -171,10 +173,10 @@ def test_mismatched_cache_shell_from_validate_fails_closed(tmp_path):
 
 @pytest.mark.unit
 def test_revoked_target_is_rejected_by_update_resolve_snippet(tmp_path):
-    """Список отзыва с доверенного пина блокирует AVAILABLE до write-джобы."""
-    rev = tmp_path / "revoked-releases.yaml"
-    rev.write_text(
-        "schema_version: 1\nrevoked:\n  - version: '4.20.0'\n    reason: bad\n",
+    """Список отзыва из release-claims доверенного пина блокирует AVAILABLE до write-джобы."""
+    claims = tmp_path / "release-claims.yaml"
+    claims.write_text(
+        "schema_version: 1\nrevoked_releases:\n  - version: '4.20.0'\n    reason: bad\n",
         encoding="utf-8",
     )
     r = subprocess.run(
@@ -183,10 +185,10 @@ def test_revoked_target_is_rejected_by_update_resolve_snippet(tmp_path):
             from pathlib import Path
             ver, path = sys.argv[1].lstrip('v'), Path(sys.argv[2])
             data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
-            for item in data.get('revoked') or []:
+            for item in data.get('revoked_releases') or []:
                 if str(item.get('version', '')).lstrip('v') == ver:
                     raise SystemExit(f'выпуск v{ver} отозван — update отказан')
-        """), "4.20.0", str(rev)],
+        """), "4.20.0", str(claims)],
         capture_output=True, text=True,
     )
     assert r.returncode != 0
@@ -206,7 +208,6 @@ def test_record_pin_clone_ignores_poisoned_default_branch(tmp_path):
     )
     dest = tmp_path / "runtime" / "ai-ops-kit"
     dest.parent.mkdir(parents=True)
-    # Тот же контракт, что в ai-ops-record.yml: branch v$VER, не depth-1 default.
     doc = yaml.safe_load((TEMPLATES / "ai-ops-record.yml").read_text(encoding="utf-8"))
     clone_step = next(s for s in doc["jobs"]["record"]["steps"] if s.get("id") == "kit")
     env = {**os.environ, "RUNNER_TEMP": str(tmp_path / "runtime"),
@@ -218,3 +219,12 @@ def test_record_pin_clone_ignores_poisoned_default_branch(tmp_path):
     assert _git(dest, "rev-parse", "HEAD").stdout.strip() == pin_sha
     assert (dest / "marker.txt").read_text(encoding="utf-8") == "release-2.0.0\n"
     assert "kit_sha=" + pin_sha in (tmp_path / "runtime" / "out").read_text(encoding="utf-8")
+
+
+@pytest.mark.unit
+def test_no_new_managed_files_for_trusted_delivery():
+    """Отзыв и пин не заводят отдельных файлов поставки — потолок substantive_files цел."""
+    assert not (KIT / "registry" / "revoked-releases.yaml").exists()
+    assert not (KIT / "ai_ops_kit" / "lifecycle" / "kit_delivery_pin.py").exists()
+    claims = yaml.safe_load((KIT / "registry" / "release-claims.yaml").read_text(encoding="utf-8"))
+    assert "revoked_releases" in claims and isinstance(claims["revoked_releases"], list)

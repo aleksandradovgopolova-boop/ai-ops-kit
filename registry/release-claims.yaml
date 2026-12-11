@@ -361,3 +361,13 @@ stale_marker_files:
   - docs/adoption-guide.md
   - VISION.md
   - AGENTS.md
+
+# Отозванные выпуски (#1647 / trusted delivery). Список живёт ЗДЕСЬ, а не в отдельном файле
+# поставки: child-CI `ai-ops-update` читает его с доверенного пина installed_version и отказывает
+# в постановке отозванного тега. Пустой список — норма. Отдельный registry/revoked-releases.yaml
+# не заводим — он увеличивал бы потолок substantive_files без нужды.
+revoked_releases: []
+# Пример записи (не активен):
+# - version: "4.15.0"
+#   reason: "скомпрометирован тег / критический дефект поставки"
+#   revoked_at: "2026-12-11"

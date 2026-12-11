@@ -89,10 +89,10 @@ jobs:
           sha = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
           if not re.fullmatch(r'[0-9a-f]{40}', sha):
               sys.exit(f'нужен полный SHA, получено {sha!r}')
-          rev_path = root / 'registry' / 'revoked-releases.yaml'
+          rev_path = root / 'registry' / 'release-claims.yaml'
           if rev_path.is_file():
               data = yaml.safe_load(rev_path.read_text(encoding='utf-8')) or {}
-              for item in data.get('revoked') or []:
+              for item in data.get('revoked_releases') or []:
                   if str(item.get('version', '')).lstrip('v') == ver:
                       sys.exit(f'выпуск v{ver} отозван — валидация отказана')
           print(sha)
