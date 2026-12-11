@@ -57,4 +57,4 @@ def test_smoke_validators_check_the_child_with_its_own_managed(tmp_path, monkeyp
     monkeypatch.setattr(ai_ops, "CI", validators)
     monkeypatch.setattr(ai_ops, "MANAGED", child)
     monkeypatch.setenv("PYTHONPATH", str(stale))
-    assert ai_ops._core().run_validators([["check_mark.py"]]) == [{"check": "check_mark.py", "status": "pass"}]
+    assert ai_ops._core().run_validators([["check_mark.py"]]) == [{"check": "check_mark.py", "status": "pass", "returncode": 0}]
