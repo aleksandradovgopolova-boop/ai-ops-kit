@@ -26,3 +26,4 @@
 | ISO | Событие |
 |---|---|
 | 2026-12-11T09:15:00Z | T0; старт work 3 |
+| 2026-12-11T~09:25Z | PR https://github.com/Proektnyy-ofis/ii-sreda/pull/1434 ([ii-sreda work 3 thumbnails](bc-3d1bde1f-74f0-5ef1-9711-ed6a32149a18)); lazy-load fix MaterialThumbnail |
