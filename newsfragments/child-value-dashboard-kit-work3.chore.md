@@ -1,1 +1,1 @@
-Child-value: dashboard-kit work 3 (#23) main `77307ea4`, owner-delegated.
+Child-value: dashboard-kit work 3 `77307ea4`; ii-sreda work 6 `191beaa0`; work5 #1437 ещё open.
