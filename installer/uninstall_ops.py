@@ -170,7 +170,8 @@ class _SafeTree:
                 os.close(fresh)
         if value is None:
             try:
-                os.unlink(name, dir_fd=parent)
+                info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+                (os.rmdir if stat.S_ISDIR(info.st_mode) else os.unlink)(name, dir_fd=parent)
                 os.fsync(parent)
             except FileNotFoundError:
                 pass
@@ -181,6 +182,13 @@ class _SafeTree:
                 os.fsync(parent)
             except FileExistsError:
                 pass
+            fd = self.directory(relative)
+            if not rollback:
+                actual, pinned = os.stat(name, dir_fd=parent, follow_symlinks=False), os.fstat(fd)
+                if (actual.st_dev, actual.st_ino) != (pinned.st_dev, pinned.st_ino):
+                    raise ValueError('каталог изменился перед восстановлением прав')
+            os.fchmod(fd, value['mode'])
+            os.fsync(fd)
             return
         data = base64.b64decode(value['data'], validate=True)
         temporary = '.ai-ops-uninstall-' + uuid.uuid4().hex
@@ -322,6 +330,8 @@ def _validate_record(record, root, roots):
         if (not isinstance(value, dict) or value.get('kind') not in ('file', 'directory')
                 or type(value.get('mode')) is not int or not 0 <= value['mode'] <= 0o777):
             raise ValueError('повреждён тип/режим записи установки')
+        if value['kind'] == 'directory' and set(value) != {'kind', 'mode'}:
+            raise ValueError('повреждена запись каталога установки')
         if value['kind'] == 'file':
             digest = value.get('sha256')
             if not isinstance(digest, str) or len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
@@ -341,6 +351,8 @@ def _validate_record(record, root, roots):
             raise ValueError('повреждена запись установки')
         state(entry['before'], content=True)
         state(entry['after'], content=False)
+        if entry['before'] and entry['after'] and entry['before']['kind'] != entry['after']['kind']:
+            raise ValueError(f'{relative}: смена типа файл/каталог пока не поддержана')
     if 'initial' in record:
         if not isinstance(record['initial'], dict):
             raise ValueError('повреждён исходный снимок установки')
@@ -532,6 +544,24 @@ def plan(root, core):
     return result, record
 
 
+def _rollback(tree, undo, written, directories):
+    old, done, errors = dict(undo), set(written), []
+    # Restore writable installed modes before files; new original directories are private
+    # scratch until their restored children have been removed in reverse order.
+    modes = [(rel, old[rel] or {'kind': 'directory', 'mode': 0o700})
+             for rel in directories if rel in done]
+    files = [(rel, value) for rel, value in reversed(undo)
+             if value is None or value['kind'] != 'directory']
+    for relative, value in [*modes, *files]:
+        if relative not in done:
+            continue
+        try:
+            tree.put(relative, value, rollback=True)
+        except BaseException as exc:  # noqa: BLE001 — finish rollback even after cancellation; never report partial recovery as PASS
+            errors.append({'path': relative, 'error': type(exc).__name__})
+    return errors
+
+
 def apply(root, core, expected):
     current, record = plan(root, core)
     if current['sha256'] != expected:
@@ -543,8 +573,9 @@ def apply(root, core, expected):
             value = tree.read(relative, content=True)
             if _signature(value) != record['entries'][relative]['after']:
                 raise ValueError('входы изменились перед подготовкой удаления')
-            if value is None or value['kind'] != 'directory':
-                undo.append((relative, value))
+            undo.append((relative, value))
+            if value and value['kind'] == 'directory':
+                tree.directory(relative)  # Pin original directories for mode rollback, including empty ones.
         transaction = dict(record, state='applying', plan_sha256=expected,
                            recovery=[{'path': rel, 'before': value} for rel, value in undo])
         _save(_store(root), transaction)  # Durable rollback bytes BEFORE the first product write.
@@ -556,21 +587,22 @@ def apply(root, core, expected):
                 now = tree.read(relative, content=True)
                 if _signature(now) != entry['after']:
                     raise ValueError(f'{relative}: состояние изменилось перед записью')
-                if now and now['kind'] == 'directory':
+                if (now and now['kind'] == 'directory') or (entry['before'] and entry['before']['kind'] == 'directory'):
                     directories.append(relative)
+                    if now is None:
+                        written.append(relative)
+                        tree.put(relative, dict(entry['before'], mode=0o700))
                     continue
                 written.append(relative)
                 tree.put(relative, entry['before'])
+            for relative in reversed(directories):
+                if record['entries'][relative]['before']:
+                    if relative not in written:
+                        written.append(relative)
+                    tree.put(relative, record['entries'][relative]['before'])
             _save(_store(root), dict(record, state='uninstalled'))
         except BaseException as cause:
-            errors = []
-            for relative, value in reversed(undo):
-                if relative not in written:
-                    continue
-                try:
-                    tree.put(relative, value, rollback=True)
-                except BaseException as exc:  # noqa: BLE001 — finish every rollback path; persist errors, never PASS
-                    errors.append({'path': relative, 'error': type(exc).__name__})
+            errors = _rollback(tree, undo, written, directories)
             if errors:
                 transaction.update(state='recovery_required', recovery_errors=errors)
                 try:

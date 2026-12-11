@@ -557,3 +557,80 @@ def test_nested_malformed_record_disables_bookkeeping_and_refuses_uninstall(inst
     with pytest.raises(ValueError):
         u.plan(root, core())
     assert _tree_digest(root) == before
+
+
+@pytest.mark.parametrize('fail_final', [False, True])
+def test_existing_skill_directory_permissions_are_restored_or_rolled_back(tmp_path, monkeypatch, fail_final):
+    from installer import uninstall_ops as u
+    if not u._supported():
+        pytest.skip('descriptor-safe apply unavailable')
+    root = _make_child_repo(tmp_path / 'owner-skill')
+    skill = root / '.claude/skills/repo-onboarding'
+    skill.mkdir(parents=True)
+    owner_text = b'Owner skill before installation\n'
+    (skill / 'SKILL.md').write_bytes(owner_text)
+    (skill / 'SKILL.md').chmod(0o600)
+    removed = skill / 'original-empty-directory'
+    removed.mkdir(mode=0o500)
+    src = KIT / 'skills/repo-onboarding'
+    original_mode = 0o700 if src.stat().st_mode & 0o777 != 0o700 else 0o750
+    skill.chmod(original_mode)
+    result = command(root, 'init', '.')
+    assert result.returncode == 0, result.stdout + result.stderr
+    installed_mode = skill.stat().st_mode & 0o777
+    installed_file_mode = (skill / 'SKILL.md').stat().st_mode & 0o777
+    assert installed_mode != original_mode, 'real stock init must change the original directory mode'
+    assert not removed.exists(), 'stock init must actually remove the original extra directory'
+    digest, _ = u.plan(root, core())
+    before, saved = _tree_digest(root), u._store(root).read_bytes()
+    if fail_final:
+        save = u._save
+        observed_modes = []
+        def failed_receipt(path, record):
+            if record['state'] == 'uninstalled':
+                observed_modes.append(skill.stat().st_mode & 0o777)
+                raise OSError('receipt failure after directory restoration')
+            return save(path, record)
+        monkeypatch.setattr(u, '_save', failed_receipt)
+        with pytest.raises(u.UninstallFailed):
+            u.apply(root, core(), digest['sha256'])
+        assert observed_modes == [original_mode], 'directory restoration must precede the injected failure'
+        assert _tree_digest(root) == before and u._store(root).read_bytes() == saved
+        assert skill.stat().st_mode & 0o777 == installed_mode
+        assert (skill / 'SKILL.md').stat().st_mode & 0o777 == installed_file_mode
+        assert not removed.exists()
+    else:
+        u.apply(root, core(), digest['sha256'])
+        assert (skill / 'SKILL.md').read_bytes() == owner_text
+        assert skill.stat().st_mode & 0o777 == original_mode
+        assert (skill / 'SKILL.md').stat().st_mode & 0o777 == 0o600
+        assert removed.is_dir() and removed.stat().st_mode & 0o777 == 0o500
+
+
+def test_corrupted_original_file_kind_is_refused_before_apply(installed):
+    from installer import uninstall_ops as u
+    root, _ = installed
+    record = u._read_record(root)
+    record['entries']['CLAUDE.md']['before']['kind'] = 'directory'
+    u._save(u._store(root), record)
+    before = _tree_digest(root)
+    with pytest.raises(ValueError):
+        u.plan(root, core())
+    assert _tree_digest(root) == before and (root / 'CLAUDE.md').is_file()
+
+
+def test_real_file_directory_transition_is_explicitly_unsupported(tmp_path):
+    from installer import uninstall_ops as u
+    if not u._supported():
+        pytest.skip('descriptor-safe apply unavailable')
+    root = _make_child_repo(tmp_path / 'type-transition')
+    old = root / '.claude/skills/repo-onboarding/SKILL.md'
+    old.mkdir(parents=True)
+    (old / 'owner.txt').write_bytes(b'original directory data')
+    result = command(root, 'init', '.')
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert old.is_file(), 'stock init must really change the original directory into a file'
+    before = _tree_digest(root)
+    refusal = command(root, 'uninstall')
+    assert refusal.returncode == 2 and 'смена типа' in refusal.stdout
+    assert _tree_digest(root) == before
