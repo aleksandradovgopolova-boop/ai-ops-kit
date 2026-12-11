@@ -46,7 +46,9 @@
 | cv-2026-12-11-ii-sreda-1335-form-scroll | #1335 п.5 / 2026-12-11T08:37:00Z | fix / small / Kit 4.18.3 @ `a2b31d67` | форма уточнений — прокрутка к верху карточки | fix-window 24h | unmatched | **accepted** (T_useful owner-delegated 11.12) |
 | cv-2026-12-11-ii-sreda-1335-thumbnails | #1335 п.4 / 2026-12-11T09:15:00Z | fix / small–extended / Kit 4.18.3 | миниатюры на карточках материалов | fix-window | unmatched | **in_progress** |
 
-Всего зарегистрированных наблюдений: **3**; завершённых по приёмке: **2**.
+| cv-2026-12-11-dashboard-kit-onboarding | Kit sync + work 1 / 2026-12-11T09:18:00Z | onboarding | dashboard-kit в когорту 12+12 | — | unmatched | **in_progress** |
+
+Всего зарегистрированных наблюдений: **4** (ii-sreda 3 + dashboard-kit onboarding); завершённых: **2**.
 Автономный контур 11.12: приёмка не блокирует следующую работу.
 Набор когорты открыт до +28 дней от T0 (10.12.2026).
 
