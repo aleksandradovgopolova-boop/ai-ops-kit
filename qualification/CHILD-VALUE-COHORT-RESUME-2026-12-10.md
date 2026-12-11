@@ -8,7 +8,8 @@
 ## Что не меняется
 
 - Протокол: [CHILD-VALUE-PROTOCOL-2026-10-05.md](CHILD-VALUE-PROTOCOL-2026-10-05.md), карточка [CHILD-VALUE-JOURNAL-TEMPLATE.md](CHILD-VALUE-JOURNAL-TEMPLATE.md), экономика [#1276](ACCEPTED-WORK-ECONOMICS-PROTOCOL-2026-10-09.md).
-- Когорта: до **24** новых работ (целевой баланс **12+12** в **ii-sreda** и **ai-ops-cockpit**); минимум **20**, не менее **10** в каждой дочке.
+- Когорта: до **24** новых работ (целевой баланс **12+12** в **ii-sreda** и второй дочке); минимум **20**, не менее **10** в каждой.
+- **11.12.2026:** вторая дочка для набора — **`aleksandradovgopolova-boop/dashboard-kit`** вместо ai-ops-cockpit (решение владельца; исторический пул baseline для cockpit остаётся справочным, не цель набора).
 - Период набора: **28 календарных дней** от первого зарегистрированного **T0** по когорте (не от этой даты).
 - Работы parent-репозитория кита **не входят** в основную когорту дочек (как и раньше в [журнале ии-среды](CHILD-VALUE-JOURNAL-2026-10-06.md)); допускаются только как **exploratory** с явным stratum.
 
@@ -17,7 +18,8 @@
 | Дочка | Когорта (зарегистрировано / завершено) | Примечание |
 |---|---|---|
 | ii-sreda | 2 / 2 | Work 1–2 приняты (work 2 — owner-delegated); work 3+ без паузы на окно |
-| ai-ops-cockpit | 0 / 0 | Обновление до общей версии Kit с v4.9.2 — предусловие общей когорты (протокол) |
+| dashboard-kit | 0 / 0 | Kit ~4.3.2 на снимке 10.2025; перед work 4xx — обновить до опоры как у ii-sreda (4.18.3+) |
+| ai-ops-cockpit | — | Вне текущего набора 12+12 (заменён dashboard-kit 11.12.2026) |
 | Exploratory | 1 (ii-sreda #1143/#1146) | Не в основной когорте; см. [interim JSON](child-value-interim-2026-10-16.json) |
 
 Машиночитаемый снимок interim: `qualification/child-value-interim-2026-10-16.json` (status `insufficient_observations` до обновления).
@@ -27,8 +29,8 @@
 ## Следующий шаг исполнения
 
 1. **Work 2:** [карточка](CHILD-VALUE-WORK-2026-12-11-ii-sreda-1335-form-scroll.md) — PR в ii-sreda, затем приёмка.
-2. **Work 3+:** баланс ii-sreda / cockpit (12+12).
-3. Параллельно: обновление **cockpit** до опорной версии Kit как у **ii-sreda** (4.18.3), если когорта остаётся общей.
+2. **Work 3+:** сначала дожать срезы **#1335** в ii-sreda; параллельно **dashboard-kit** — update Kit, затем первая включённая work.
+3. Баланс **12+12**: ii-sreda ↔ dashboard-kit (не cockpit).
 4. Parent dogfood — [KIT-GROK-DOGFOOD-2026-12-10.md](KIT-GROK-DOGFOOD-2026-12-10.md), exploratory, вне 12+12.
 
 Связь с планом: work `child-value-twenty-real-works` (#1243), milestone `m4-owner-use-and-child-value`.
