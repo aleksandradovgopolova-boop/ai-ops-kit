@@ -349,11 +349,27 @@ def process_alive(pid):
 
 
 @pytest.mark.parametrize('leader_exit',[False,True])
-def test_close_kills_own_sigterm_ignoring_descendant_even_after_leader_exits(tmp_path,leader_exit):
+@pytest.mark.parametrize('delayed_publication',[False,True])
+def test_close_kills_own_sigterm_ignoring_descendant_even_after_leader_exits(
+        tmp_path,leader_exit,delayed_publication):
     marker=tmp_path/'child-pid'
-    child_code=('import os,signal,time; from pathlib import Path; '
-                'signal.signal(signal.SIGTERM,signal.SIG_IGN); '
-                f'Path({str(marker)!r}).write_text(str(os.getpid())); time.sleep(30)')
+    pending=tmp_path/'child-pid.pending'
+    release=tmp_path/'publish-pid'
+    child_code=f'''
+import os, signal, time
+from pathlib import Path
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+pending = Path({str(pending)!r})
+if {delayed_publication!r}:
+    pending.write_text('', encoding='utf-8')
+    deadline = time.monotonic() + 3
+    while not Path({str(release)!r}).exists():
+        assert time.monotonic() < deadline, 'PID publication was not released'
+        time.sleep(0.01)
+pending.write_text(str(os.getpid()), encoding='utf-8')
+pending.replace(Path({str(marker)!r}))
+time.sleep(30)
+'''
     server_code=('import subprocess,sys,time; '
                  f'subprocess.Popen([sys.executable,"-c",{child_code!r}]); '
                  + ('sys.exit(0)' if leader_exit else 'time.sleep(30)'))
@@ -361,10 +377,20 @@ def test_close_kills_own_sigterm_ignoring_descendant_even_after_leader_exits(tmp
     child=None
     try:
         end=time.monotonic()+3
+        if delayed_publication:
+            while not pending.exists() and time.monotonic()<end:
+                time.sleep(0.01)
+            assert pending.exists()
+            assert pending.read_text(encoding='utf-8') == ''
+            assert not marker.exists()  # пустая запись ещё не опубликована читателю PID
+            release.touch()
         while not marker.exists() and time.monotonic()<end:
             time.sleep(0.01)
         assert marker.exists()
-        child=int(marker.read_text(encoding="utf-8"))
+        pid_text=marker.read_text(encoding='utf-8')
+        assert pid_text.isascii() and pid_text.isdecimal(), 'fixture published an invalid PID'
+        child=int(pid_text)
+        assert child>0
         assert process_alive(child)  # потомок реально существует и уже настроил SIGTERM-ignore
         if leader_exit:
             while process_alive(rpc.process.pid) and time.monotonic()<end:
