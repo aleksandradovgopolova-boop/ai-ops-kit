@@ -332,7 +332,9 @@ class TestHistoryAnchorFailsClosed:
             f'''#!/bin/sh
 if [ "$1" = "-C" ]; then REPO="$2"; shift 2; fi
 if [ "$1" = "merge-base" ] && [ "$2" = "--is-ancestor" ]; then
-  case "$3" in 0*) exit 1 ;; esac
+  if [ "$3" = "0000000000000000000000000000000000000000" ]; then
+    exit 1
+  fi
 fi
 exec "{real_git}" ${{REPO:+-C "$REPO"}} "$@"
 ''',
