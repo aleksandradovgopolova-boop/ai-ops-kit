@@ -88,6 +88,37 @@ def test_kit_delivery_pin_helpers_fail_closed_on_mismatch_and_revoke(tmp_path):
 
 
 @pytest.mark.unit
+def test_check_update_source_tolerates_old_kit_without_revoke_helper(tmp_path, monkeypatch):
+    """Кандидат без assert_not_revoked не ломает update; локальный REVOKED_RELEASES — источник доверия."""
+    from ai_ops_kit.lifecycle import child_doctor as d
+
+    old_kit = tmp_path / "old-kit"
+    old_kit.mkdir()
+    (old_kit / "VERSION").write_text("4.19.0\n", encoding="utf-8")
+    (old_kit / "installer").mkdir()
+    (old_kit / "installer" / "ai_ops.py").write_text("# old\n", encoding="utf-8")
+    # Старый child_doctor БЕЗ assert_not_revoked — как fixture v4.19.0 в интеграции.
+    life = old_kit / "ai_ops_kit" / "lifecycle"
+    life.mkdir(parents=True)
+    (life / "child_doctor.py").write_text(
+        "# legacy pin without revoke helper\nZONES = ()\n", encoding="utf-8")
+
+    child = tmp_path / "child"
+    child.mkdir()
+    (child / ".ai-ops.yaml").write_text(
+        "parent:\n  installed_version: '4.18.0'\n", encoding="utf-8")
+
+    code, msg = d.check_update_source(child, old_kit / "installer" / "ai_ops.py")
+    assert code == 0, msg
+    assert "4.19.0" in msg
+
+    monkeypatch.setattr(d, "REVOKED_RELEASES", frozenset({"4.19.0"}))
+    code2, msg2 = d.check_update_source(child, old_kit / "installer" / "ai_ops.py")
+    assert code2 == 2
+    assert "отозван" in msg2
+
+
+@pytest.mark.unit
 def test_shifting_main_does_not_change_pinned_validation_checkout(tmp_path):
     remote = tmp_path / "kit"
     pin_sha = _init_kit_repo(remote, "4.18.3", poison_main=True)

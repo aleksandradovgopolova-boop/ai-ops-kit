@@ -328,19 +328,9 @@ def check_update_source(root, installer) -> tuple[int, str]:
             revision = f"неизвестен ({exc})"
     source = f"Источник обновления: {package}, версия {target}, коммит {revision}"
     try:
-        # Отзыв — из КОДА доверенного пакета (не registry): parallel-safety + без нового файла.
-        pin_mod = Path(package) / "ai_ops_kit" / "lifecycle" / "child_doctor.py"
-        if pin_mod.is_file():
-            import importlib.util
-            spec = importlib.util.spec_from_file_location("_trusted_delivery_pin", pin_mod)
-            mod = importlib.util.module_from_spec(spec) if spec else None
-            if spec and spec.loader and mod is not None:
-                spec.loader.exec_module(mod)
-                mod.assert_not_revoked(target)
-            else:
-                assert_not_revoked(target)
-        else:
-            assert_not_revoked(target)
+        # Отзыв — всегда из ЭТОГО модуля (локальный REVOKED_RELEASES), не из кандидата:
+        # старый kit без assert_not_revoked иначе ронял update AttributeError (#1737).
+        assert_not_revoked(target)
     except RuntimeError as exc:
         return 2, f"{source}\n{exc}"
     available, current = (tuple(map(int, v.split("."))) for v in versions)
