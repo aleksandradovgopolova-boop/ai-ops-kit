@@ -12,6 +12,52 @@ from tests.unit._installer_helpers import KIT, _isolated_env, _make_child_repo, 
 pytestmark = pytest.mark.unit
 
 
+@pytest.mark.parametrize('stderr', ['', 'fatal: synthetic worktree refusal'])
+def test_failed_update_worktree_has_a_safe_next_step_without_product_effects(tmp_path, monkeypatch, capsys, stderr):
+    from installer import update_ops
+    from tests.unit._installer_helpers import _tree_digest
+
+    root = _make_child_repo(tmp_path / 'child')
+    (root / '.ai-ops.yaml').write_bytes(b'parent: {}\n')
+    managed = root / '.ai/managed'
+    managed.mkdir(parents=True)
+    (managed / 'fixture.txt').write_bytes(b'installed fixture')
+    subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+    subprocess.run(['git', 'commit', '-qm', 'install fixture'], cwd=root, check=True)
+    before = _tree_digest(root)
+    index = (root / '.git/index').read_bytes()
+    run = subprocess.run
+    head = run(['git', 'rev-parse', 'HEAD'], cwd=root, capture_output=True, check=True).stdout
+    temporary = tmp_path / 'owned-update-temp'
+    called = []
+
+    def fresh(**kwargs):
+        assert kwargs == {'prefix': 'ai-ops-update-'}
+        temporary.mkdir()
+        (temporary / 'own-sentinel').write_bytes(b'created by this operation')
+        return str(temporary)
+
+    def failed_add(argv, **kwargs):
+        if argv[:5] == ['git', '-C', str(root), 'worktree', 'add']:
+            called.append(argv)
+            return subprocess.CompletedProcess(argv, 128, stdout='', stderr=stderr)
+        assert argv[0] != sys.executable, 'nested update must never start after worktree refusal'
+        return run(argv, **kwargs)
+
+    monkeypatch.setattr(update_ops, '_ao', lambda: SimpleNamespace(REPO_ROOT=root))
+    monkeypatch.setattr(update_ops, '_core', lambda: SimpleNamespace(_is_git_worktree=lambda p: True))
+    monkeypatch.setattr(update_ops.tempfile, 'mkdtemp', fresh)
+    monkeypatch.setattr(update_ops.subprocess, 'run', failed_add)
+    assert update_ops._deferred_update('4.0.0', '4.0.1') == 1
+    text = capsys.readouterr().out
+    assert len(called) == 1 and not temporary.exists()
+    assert _tree_digest(root) == before and (root / '.git/index').read_bytes() == index
+    assert run(['git', 'rev-parse', 'HEAD'], cwd=root, capture_output=True, check=True).stdout == head
+    assert 'git status' in text and 'git worktree list' in text
+    assert './ai-ops update' in text and 'повторите' in text
+    assert 'git branch -D' not in text and 'git worktree remove' not in text
+
+
 @pytest.mark.parametrize("kind", ["preset", "bundle", "capability"])
 def test_unknown_choice_lists_real_names_without_writing(tmp_path, kind):
     root = tmp_path / "child"

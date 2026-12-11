@@ -264,6 +264,8 @@ def _deferred_update(inst, target, force=False, refresh_ci=False):
     if r.returncode != 0:
         shutil.rmtree(tmp, ignore_errors=True)
         print(f"ОШИБКА: не удалось создать worktree для обновления: {r.stderr.strip()[:300]}")
+        print("В каталоге проекта выполните `git status` и `git worktree list`, исправьте причину "
+              "отказа Git и повторите `./ai-ops update`. Сохраняйте незавершённую работу участников.")
         return 1
     try:
         cmd = [sys.executable, str(_ao().HERE), "update", "--in-place"]
