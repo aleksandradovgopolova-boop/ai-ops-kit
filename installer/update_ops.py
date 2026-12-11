@@ -502,6 +502,7 @@ def _update_locked(force, smoke_checks, refresh_ci, in_place):
         # состояние любого репозитория, где кит уже стоит: именно так исправленный шаблон CI и не
         # доехал ни до кого. Все шаги идемпотентны и читают исходник кита, а не managed-слой ребёнка,
         # поэтому их порядок относительно замены managed-файлов роли не играет.
+        uninstall_record = _ao()._uninstall_ops().begin(_ao().REPO_ROOT, _core())
         _assets = _core().deliver_assets(_ao().REPO_ROOT, refresh_ci=refresh_ci)
         report.update(_assets)
         _ci_line = _core()._assets_report_line(_assets)
@@ -518,7 +519,9 @@ def _update_locked(force, smoke_checks, refresh_ci, in_place):
                 return 1
             msg = "Обновление не требуется." + _ci_line
             report.update(report=msg); _core().write_report(report)
-            print(msg); return 0
+            print(msg)
+            _ao()._uninstall_ops().finish(uninstall_record)
+            return 0
 
         # миграции: реально исполнить цепочку из манифеста (после backup, до замены файлов).
         # Раньше цепочка лишь переписывалась в отчёт как "applied" — теперь помечаем applied
@@ -617,6 +620,8 @@ def _update_locked(force, smoke_checks, refresh_ci, in_place):
         if report["status"] == "ok":
             print(_PROPOSE_INVITE)
             _ao()._setup_ops().print_console_offer(_ao().REPO_ROOT)
+        if report["status"] == "ok":
+            _ao()._uninstall_ops().finish(uninstall_record)
         return 0 if report["status"] == "ok" else 1
     except Exception as exc:  # noqa: BLE001 — транзакционная граница, откат обязателен
         # Любая ошибка после снимка (включая частичную delivery) требует того же отката.

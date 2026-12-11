@@ -7,6 +7,7 @@
   check-update         — ГЕЙТ для CI: код 2 — копия отстала, 1 — проверить не удалось, 0 — актуальна
                          ([--quiet] молчит при успехе, [--json] — машиночитаемо)
   update [--force]     — обновить managed-слой из пакета (алгоритм ниже); --force игнорирует drift
+  uninstall           — показать план удаления подтверждённой установки; данные проекта сохраняются
   init <path> [--preset <имя>]          — установить систему в новый child (создать .ai/, конфиг-заготовку)
   capability add <имя> — подключить один поставляемый навык в проекте
   bundle add <имя>     — подключить именованный набор навыков
@@ -168,6 +169,13 @@ def _setup_ops():
     return setup_ops
 
 
+def _uninstall_ops():
+    if str(HERE.parent) not in sys.path:
+        sys.path.insert(0, str(HERE.parent))
+    import uninstall_ops
+    return uninstall_ops
+
+
 def _core():
     """Хаб общих функций доставки/сверки установщика (installer/core.py). Общий код, вынесенный из
     монолита ленивым sibling-импортом; читает живые глобалы ЭТОГО экземпляра через свой `_ao()`
@@ -321,6 +329,8 @@ def _dispatch(argv):
         return _update_ops().cmd_status()
     if cmd == "diff":
         return _update_ops().cmd_diff()
+    if cmd == "uninstall":
+        return _uninstall_ops().cli(argv[2:], REPO_ROOT, _core())
     if cmd in ("check-update", "check_update"):
         return cmd_check_update(argv[2:])
     if cmd == "update":
