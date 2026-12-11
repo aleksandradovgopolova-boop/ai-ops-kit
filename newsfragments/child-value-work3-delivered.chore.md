@@ -1,0 +1,1 @@
+Child-value: work 3 (#1335 п.4 миниатюры) доставлена в ii-sreda main `74740f1f`, приёмка owner-delegated.
