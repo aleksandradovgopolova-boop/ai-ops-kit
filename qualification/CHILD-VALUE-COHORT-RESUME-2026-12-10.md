@@ -17,8 +17,8 @@
 
 | Дочка | Когорта (зарегистрировано / завершено) | Примечание |
 |---|---|---|
-| ii-sreda | 2 / 2 | Work 1–2 приняты (work 2 — owner-delegated); work 3+ без паузы на окно |
-| dashboard-kit | 0 / 0 | Kit ~4.3.2 на снимке 10.2025; перед work 4xx — обновить до опоры как у ii-sreda (4.18.3+) |
+| ii-sreda | 3 / 3 | Works 1–3 accepted (2–3 owner-delegated) |
+| dashboard-kit | 1 / 1 | Kit 4.19.0 (#100); work 1 #34 (#101 `bcf5471`) |
 | ai-ops-cockpit | — | Вне текущего набора 12+12 (заменён dashboard-kit 11.12.2026) |
 | Exploratory | 1 (ii-sreda #1143/#1146) | Не в основной когорте; см. [interim JSON](child-value-interim-2026-10-16.json) |
 

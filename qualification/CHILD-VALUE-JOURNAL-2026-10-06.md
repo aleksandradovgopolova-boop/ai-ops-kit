@@ -46,9 +46,14 @@
 | cv-2026-12-11-ii-sreda-1335-form-scroll | #1335 п.5 / 2026-12-11T08:37:00Z | fix / small / Kit 4.18.3 @ `a2b31d67` | форма уточнений — прокрутка к верху карточки | fix-window 24h | unmatched | **accepted** (T_useful owner-delegated 11.12) |
 | cv-2026-12-11-ii-sreda-1335-thumbnails | #1335 п.4 / 2026-12-11T09:15:00Z | fix / small / Kit 4.18.3 @ `74740f1f` | миниатюры на карточках материалов | fix-window 24h | unmatched | **accepted** (T_useful owner-delegated 11.12) |
 
-| cv-2026-12-11-dashboard-kit-onboarding | Kit sync + work 1 / 2026-12-11T09:18:00Z | onboarding | dashboard-kit в когорту 12+12 | — | unmatched | **in_progress** |
+| cv-2026-12-11-dashboard-kit-onboarding | Kit sync / 2026-12-11T09:18:00Z | onboarding | dashboard-kit 4.19.0 @ `c18f5a7` | — | unmatched | **completed** |
+| cv-2026-12-11-dashboard-kit-1 | #34 / 2026-12-11T10:05:00Z | fix / small / Kit 4.19.0 @ `bcf5471` | иконки без финансовых Tabler | feature-window | unmatched | **accepted** (owner-delegated 11.12) |
 
-Всего зарегистрированных наблюдений: **4** (ii-sreda 3 + dashboard-kit onboarding); завершённых: **3**.
+| cv-2026-12-11-ii-sreda-work4 | #1335 п.1 / 2026-12-11T10:35:00Z | fix / small / Kit 4.18.3 | GroundingLine countUsedSources | fix-window | unmatched | **in_progress** |
+
+| cv-2026-12-11-dashboard-kit-2 | #24 / 2026-12-11T10:40:00Z | feature / small / Kit 4.19.0 | рецепты строк и loading | feature-window | unmatched | **in_progress** |
+
+Всего зарегистрированных наблюдений: **7**; завершённых по приёмке: **4**.
 Автономный контур 11.12: приёмка не блокирует следующую работу.
 Набор когорты открыт до +28 дней от T0 (10.12.2026).
 
