@@ -211,3 +211,4 @@
 - [Grok и Cursor как peer-runtime — dual path A+B](grok-cursor-runtime.md).
 
 - [#1434 — утрата состояния и новая квалификация](1434-lost-task-requalification.md).
+- [#1645 — безопасный план удаления подтверждённой установки](1645-safe-uninstall.md).

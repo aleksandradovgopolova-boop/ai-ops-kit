@@ -109,6 +109,8 @@ def cmd_init(target_dir, *, profile=None):
         print(f"{ai} уже существует — используйте update."); return INIT_ALREADY_INSTALLED
     if marker.is_file():
         print("предыдущая установка прервана — довожу её.")
+    uninstall_record = _ao()._uninstall_ops().begin(root, _core(), initial=True,
+                                                interrupted=marker.is_file())
     for zone in ("managed", "project", "custom", "generated", "runtime"):
         (ai / zone).mkdir(parents=True, exist_ok=True)
     marker.write_text("init начат; снимается в конце установки\n", encoding="utf-8", newline="\n")
@@ -218,6 +220,7 @@ def cmd_init(target_dir, *, profile=None):
     if ob_src.exists() and not ob_dst.exists():
         shutil.copy2(ob_src, ob_dst)
     marker.unlink(missing_ok=True)
+    _ao()._uninstall_ops().finish(uninstall_record)
     print(f"установлено в {root} (версия {_core().pkg_version()}, {n} файлов). Закоммитьте и настройте CI.")
     print(_onboarding_summary(ob_dst if ob_dst.exists() else None))
     print_console_offer(root)
