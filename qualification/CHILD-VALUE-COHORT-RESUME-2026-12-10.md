@@ -24,8 +24,8 @@
 
 ## Следующий шаг исполнения
 
-1. **Work 1 (#1265):** дождаться конца 24h fix-window → `T_useful` / решение владельца в [карточке](CHILD-VALUE-WORK-2026-12-10-ii-sreda-1265.md).
-2. **Work 2+:** следующая включённая работа в ii-sreda или cockpit (баланс 12+12); не дробить один запрос.
+1. **Work 2:** [карточка](CHILD-VALUE-WORK-2026-12-11-ii-sreda-1335-form-scroll.md) — PR в ii-sreda, затем приёмка.
+2. **Work 3+:** баланс ii-sreda / cockpit (12+12).
 3. Параллельно: обновление **cockpit** до опорной версии Kit как у **ii-sreda** (4.18.3), если когорта остаётся общей.
 4. Parent dogfood — [KIT-GROK-DOGFOOD-2026-12-10.md](KIT-GROK-DOGFOOD-2026-12-10.md), exploratory, вне 12+12.
 
