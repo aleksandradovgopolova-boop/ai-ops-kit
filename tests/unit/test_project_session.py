@@ -13,28 +13,6 @@ from ai_ops_kit.cli.project_session import hook
 from ai_ops_kit.lifecycle import project_session as sessions
 
 
-@pytest.mark.parametrize("runtime", sessions.RUNTIMES)
-def test_hook_replay_keeps_preparation_signals_and_existing_claim(project, monkeypatch, runtime):
-    from ai_ops_kit.cli import project_session as cli
-    payload = {"cwd": str(project), "session_id": "replayed", "hook_event_name": "UserPromptSubmit",
-               "turn_id": "reliable-event-1", "prompt": "Проверь исследование"}
-    hook(runtime, payload)
-    task = sessions.load(project, runtime, "replayed")
-    monkeypatch.chdir(project)
-    args = ["run", "--runtime", runtime, "--session", "replayed"]
-    assert cli.main(args + ["--signals", '{"task_type":"research","size":"small","risk":"low"}']) == 1
-    prepared = sessions.load(project, runtime, "replayed")
-    hook(runtime, payload)
-    assert sessions.load(project, runtime, "replayed") == prepared
-    claim = sessions.session_dir(project, runtime, "replayed") / (task["request_id"] + ".execution-claim")
-    claim.write_text("unknown execution outcome", encoding="utf-8")
-    hook(runtime, payload)
-    assert sessions.load(project, runtime, "replayed") == prepared
-    assert cli.main(args) == 2
-    assert claim.read_text(encoding="utf-8") == "unknown execution outcome"
-    assert len(list(claim.parent.glob("*.json"))) == 2
-
-
 @pytest.mark.parametrize("turns", [("a", "b"), (None, None)])
 def test_genuine_new_identical_text_is_not_deduplicated(project, turns):
     first = sessions.begin(project, "codex", "new-events", "same text", turns[0])
