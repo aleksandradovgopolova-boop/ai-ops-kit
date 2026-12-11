@@ -172,6 +172,9 @@ def old_identity(repository, old_root, runtime, session, request, *, check_dead=
     admin = matches[0]
     if (admin / 'locked').exists() or (admin / 'index.lock').exists():
         raise ValueError('orphan worktree locked/busy')
+    index = fingerprint(admin / 'index')
+    if index is None:
+        raise ValueError('retained old index is required for loss recovery')
     if (admin / io.raw(io.read(admin / 'commondir')).decode().strip()).resolve() != repo:
         raise ValueError('worktree common repository mismatch')
     branch_line = io.raw(io.read(admin / 'HEAD')).decode().strip()
@@ -209,7 +212,7 @@ def old_identity(repository, old_root, runtime, session, request, *, check_dead=
             'runtime_basis': 'operator-declared-from-owner-evidence',
             'branch': branch, 'candidate': candidate, 'old_row': row,
             'copy_path': path.relative_to(repo).as_posix(), 'copy': fingerprint(path),
-            'index': fingerprint(admin / 'index'), 'head': fingerprint(admin / 'HEAD')}
+            'index': index, 'head': fingerprint(admin / 'HEAD')}
 
 
 def source_inventory(root, arguments):

@@ -103,6 +103,23 @@ def test_missing_old_state_without_explicit_loss_never_becomes_new_task(case):
     assert protected(case) == case['before']
 
 
+def test_capture_refuses_missing_retained_index_without_writes(case):
+    index = case['admin'] / 'index'
+    assert index.is_file() and store.fingerprint(index) is not None
+    index.unlink()  # Demonstrate actual loss before testing eligibility.
+    common = store.common(case['root'])
+    before = store.inventory(common, ['ai-ops', 'worktrees'])
+    old_before = store.inventory(case['old'], ['.'])
+    protected_before = protected(case)
+    with pytest.raises(ValueError, match='retained old index'):
+        captured(case)
+    assert not index.exists()
+    assert store.inventory(common, ['ai-ops', 'worktrees']) == before
+    assert store.inventory(case['old'], ['.']) == old_before
+    assert protected(case) == protected_before
+    assert not (common / store.AREA).exists()
+
+
 @pytest.mark.parametrize('field,value', [('owner_session', 'foreign'), ('machine', 'foreign'),
                                         ('owner_pid', None), ('owner_pid', 'live-self'), ('worktree', '/foreign')])
 def test_capture_refuses_foreign_live_or_unknown_owner(case, field, value):

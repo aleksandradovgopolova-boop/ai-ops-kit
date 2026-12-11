@@ -66,3 +66,8 @@ model completion без замораживания будущих source/HEAD/re
 verify → seal → ordinary → source/HEAD/refs/index edits; no extra process calls;
 реальные SIGKILL до/после link всех трёх документов и same-ID reconcile;
 negative preservation. Fixture не является живой приёмкой двух аккаунтов.
+
+Eligibility P1 независимого review e141: отсутствующий retained old index
+недопустим уже при old identity, а не сохраняется как null. Missing-index
+регрессия проверяет refusal до journal и неизменность old/common bytes/modes;
+штатный positive capture/apply/intake сохраняется. Контракт не расширяется.
