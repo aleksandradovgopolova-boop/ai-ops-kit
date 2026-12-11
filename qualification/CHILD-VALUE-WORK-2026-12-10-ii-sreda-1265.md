@@ -53,5 +53,6 @@
 | 2026-12-10T~15:45Z | [ii-sreda 1265 with hook patch](bc-7710870e-558e-56f4-af64-52c8c97ed180): hook в main ii-sreda (`f8d07565`), PR https://github.com/Proektnyy-ofis/ii-sreda/pull/1430 (`Fixes #1265`) |
 | 2026-12-10T~17:40Z | #1430 в main ii-sreda — merge владельцем (`bd567e64`, squash, Fixes #1265) |
 | 2026-12-10T~14:40Z | **T_delivered** (UTC): доставка в main ii-sreda; старт 24h fix-window |
-| | T_useful: — (после окна приёмки) |
-| | Первое «готово» / PR: #1430 merged (владелец) |
+| 2026-12-11T08:30:20Z | #1431 в main ii-sreda — merge владельцем (`a2b31d67`): managed hook Kit 4.18.3 (cwd + beforeSubmitPrompt) для Cloud |
+| | T_useful: — (после окна приёмки #1265) |
+| | Продукт: #1430; инфра dogfood: #1431 |
