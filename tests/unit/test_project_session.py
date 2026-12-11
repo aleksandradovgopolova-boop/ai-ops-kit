@@ -13,28 +13,6 @@ from ai_ops_kit.cli.project_session import hook
 from ai_ops_kit.lifecycle import project_session as sessions
 
 
-@pytest.mark.parametrize("runtime", sessions.RUNTIMES)
-def test_hook_replay_keeps_preparation_signals_and_existing_claim(project, monkeypatch, runtime):
-    from ai_ops_kit.cli import project_session as cli
-    payload = {"cwd": str(project), "session_id": "replayed", "hook_event_name": "UserPromptSubmit",
-               "turn_id": "reliable-event-1", "prompt": "Проверь исследование"}
-    hook(runtime, payload)
-    task = sessions.load(project, runtime, "replayed")
-    monkeypatch.chdir(project)
-    args = ["run", "--runtime", runtime, "--session", "replayed"]
-    assert cli.main(args + ["--signals", '{"task_type":"research","size":"small","risk":"low"}']) == 1
-    prepared = sessions.load(project, runtime, "replayed")
-    hook(runtime, payload)
-    assert sessions.load(project, runtime, "replayed") == prepared
-    claim = sessions.session_dir(project, runtime, "replayed") / (task["request_id"] + ".execution-claim")
-    claim.write_text("unknown execution outcome", encoding="utf-8")
-    hook(runtime, payload)
-    assert sessions.load(project, runtime, "replayed") == prepared
-    assert cli.main(args) == 2
-    assert claim.read_text(encoding="utf-8") == "unknown execution outcome"
-    assert len(list(claim.parent.glob("*.json"))) == 2
-
-
 @pytest.mark.parametrize("turns", [("a", "b"), (None, None)])
 def test_genuine_new_identical_text_is_not_deduplicated(project, turns):
     first = sessions.begin(project, "codex", "new-events", "same text", turns[0])
@@ -76,6 +54,30 @@ def test_current_session_missing_intake_is_recoverable_on_same_event(project, mo
     assert sessions.begin(project, "claude-code", "intake", task["prompt"], "event")["request_id"] == task["request_id"]
     assert cli.main(args + ["--signals", '{"task_type":"quick","size":"small","risk":"low"}']) == 1
     assert sessions.load(project, "claude-code", "intake")["execution"]["prepared"]
+
+
+
+
+def test_prepared_run_rejects_new_signals_and_identical_resume_preserves_state(project, monkeypatch):
+    from ai_ops_kit.cli import project_session as cli
+    task = sessions.begin(project, "codex", "immutable-signals", "Проверь документ", "one-turn")
+    monkeypatch.chdir(project)
+    args = ["run", "--runtime", "codex", "--session", "immutable-signals"]
+    signals = {"task_type": "quick", "size": "small", "risk": "low"}
+    assert cli.main(args + ["--signals", json.dumps(signals)]) == 1
+    directory = sessions.session_dir(project, "codex", "immutable-signals")
+    before = {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    original_run = sessions.run_process
+    def read_only_worker(command, *args, **kwargs):
+        assert command[1:4] == ["-P", "-m", "ai_ops_kit.cli.project_session_resume"]
+        return original_run(command, *args, **kwargs)
+    monkeypatch.setattr(sessions, "run_process", read_only_worker)
+    assert cli.main(args + ["--signals", json.dumps(dict(signals, task_type="research"))]) == 2
+    assert before == {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    assert cli.main(args + ["--signals", json.dumps(signals)]) == 1
+    assert before == {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
+    assert len(list(directory.glob("*.execution-claim"))) == 1
+    assert sessions.load(project, "codex", "immutable-signals")["request_id"] == task["request_id"]
 
 
 def test_busy_session_lock_returns_without_waiting_or_changing_request(project, monkeypatch):

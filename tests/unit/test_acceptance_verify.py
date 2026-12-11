@@ -20,10 +20,192 @@
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
 from ai_ops_kit.engine import acceptance_verify as av
+
+
+def test_native_verdict_source_range_reads_only_selected_lines(tmp_path):
+    path = tmp_path / "verification.md"
+    path.write_text("заголовок\nпустая строка проверена\nрусский текст сохранён\nконец\n", encoding="utf-8")
+    before = path.read_bytes()
+    quote = "пустая строка проверена\nрусский текст сохранён"
+    assert av._ground_quote(quote, "", tmp_path, "verification.md:2-3") == ("file", None)
+    assert av._ground_quote("русский текст сохранён", "", tmp_path, "verification.md:3") == ("file", None)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("suffix", ["0", "-1", "3-2", "1-999", "1-x", "1-", "99999999999999999999"])
+def test_invalid_source_range_never_falls_back_to_diff(tmp_path, suffix):
+    (tmp_path / "README.md").write_text("public/media/ — каталог медиа\n", encoding="utf-8")
+    basis, reason = av._ground_quote("public/media", DIFF, tmp_path, "README.md:" + suffix)
+    assert basis is None and reason
+
+
+def test_quote_outside_source_range_is_not_saved_by_whole_file_or_diff(tmp_path):
+    (tmp_path / "README.md").write_text("public/media/ — каталог медиа\nдругая строка\n", encoding="utf-8")
+    basis, reason = av._ground_quote("public/media", DIFF, tmp_path, "README.md:2")
+    assert basis is None and reason
+
+
+def test_source_range_cannot_prove_whole_file_absence(tmp_path):
+    (tmp_path / "README.md").write_text("public/media\nдругая строка\n", encoding="utf-8")
+    basis, reason = av._ground_quote("public/media", DIFF, tmp_path, "README.md:2", evidence="absent")
+    assert basis is None and reason
+
+
+@pytest.mark.skipif(os.name == "nt", reason="colon — допустимый POSIX filename")
+def test_literal_colon_filename_precedes_source_range(tmp_path):
+    (tmp_path / "notes").write_text("другой текст\n", encoding="utf-8")
+    (tmp_path / "notes:1").write_text("буквальный источник\n", encoding="utf-8")
+    assert av._ground_quote("буквальный источник", "", tmp_path, "notes:1") == ("file", None)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="colon — допустимый POSIX filename")
+@pytest.mark.parametrize("damage", ["oversize", "outside-link", "broken-link", "directory"])
+def test_rejected_literal_colon_source_never_reads_another_file(tmp_path, damage):
+    (tmp_path / "notes").write_text("подставная цитата\n", encoding="utf-8")
+    literal = tmp_path / "notes:1"
+    if damage == "oversize":
+        literal.write_bytes(b"X" * (av._MAX_SOURCE_BYTES + 1))
+    elif damage == "directory":
+        literal.mkdir()
+    else:
+        outside = tmp_path.with_name(tmp_path.name + "-external.txt")
+        if damage == "outside-link":
+            outside.write_text("посторонняя информация\n", encoding="utf-8")
+        literal.symlink_to(outside)
+    assert literal.exists() or literal.is_symlink()
+    assert av._read_source(tmp_path, "notes:1")[0] is None
+    basis, reason = av._ground_quote("подставная цитата", "", tmp_path, "notes:1")
+    assert basis is None and reason
+
+
+@pytest.mark.parametrize("failure", ["permission", "unknown-lstat", "vanished-after-lstat"])
+def test_existing_range_base_failure_never_reads_git_alias(tmp_path, monkeypatch, failure):
+    from pathlib import Path
+    directory = tmp_path / "b"
+    directory.mkdir()
+    original = directory / "quote.md"
+    alias = tmp_path / "quote.md"
+    original.write_text("исходный текст\n", encoding="utf-8")
+    alias.write_text("подставная цитата\n", encoding="utf-8")
+    before = (original.read_bytes(), alias.read_bytes())
+    directory_inode = directory.stat().st_ino
+    real_open, real_lstat = os.open, Path.lstat
+    real_windows_read = av.lifecycle_store.windows_read_file
+    failures, alias_reads = [], []
+
+    def lstat(path, *args, **kwargs):
+        if path == original and failure == "unknown-lstat":
+            failures.append("lstat")
+            raise PermissionError("synthetic metadata refusal")
+        return real_lstat(path, *args, **kwargs)
+
+    def refuse():
+        failures.append("read")
+        if failure == "vanished-after-lstat":
+            raise FileNotFoundError("synthetic disappearance after successful lstat")
+        raise PermissionError("synthetic source refusal")
+
+    def opening(path, flags, *args, **kwargs):
+        if str(path) == "quote.md" and "dir_fd" in kwargs:
+            if os.fstat(kwargs["dir_fd"]).st_ino == directory_inode:
+                refuse()
+            alias_reads.append(str(path))
+        return real_open(path, flags, *args, **kwargs)
+
+    def windows_read(path, *args, **kwargs):
+        if path == original:
+            refuse()
+        if path == alias:
+            alias_reads.append(str(path))
+        return real_windows_read(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "lstat", lstat)
+    monkeypatch.setattr(av.os, "open", opening)
+    monkeypatch.setattr(av.lifecycle_store, "windows_read_file", windows_read)
+    basis, reason = av._ground_quote("подставная цитата", "", tmp_path, "b/quote.md:1")
+    assert failures, "отказ существующего источника действительно достигнут"
+    assert basis is None and reason
+    assert not alias_reads
+    assert (original.read_bytes(), alias.read_bytes()) == before
+
+
+def test_nonregular_range_base_never_reads_git_alias(tmp_path):
+    (tmp_path / "b").mkdir()
+    (tmp_path / "b/quote.md").mkdir()
+    alias = tmp_path / "quote.md"
+    alias.write_text("подставная цитата\n", encoding="utf-8")
+    basis, reason = av._ground_quote("подставная цитата", "", tmp_path, "b/quote.md:1")
+    assert basis is None and reason
+    assert alias.read_text(encoding="utf-8") == "подставная цитата\n"
+
+
+def test_known_missing_range_base_allows_git_prefix_alias(tmp_path):
+    (tmp_path / "quote.md").write_text("настоящая цитата\n", encoding="utf-8")
+    assert not (tmp_path / "b/quote.md").exists()
+    assert av._ground_quote("настоящая цитата", "", tmp_path, "b/quote.md:1") == ("file", None)
+
+
+@pytest.mark.parametrize("source", ["missing.md:1", "../outside.md:1", "C:/private/file.md:1", "C:relative.md:1"])
+def test_unsafe_or_missing_ranged_source_never_uses_other_diff(tmp_path, source):
+    basis, reason = av._ground_quote("public/media", DIFF, tmp_path, source)
+    assert basis is None and reason
+
+
+def test_ranged_source_rejects_real_symlink_even_inside_root(tmp_path):
+    target = tmp_path / "target.md"
+    target.write_text("public/media\n", encoding="utf-8")
+    link = tmp_path / "link.md"
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("symlink недоступен в этой среде")
+    assert link.is_symlink() and link.read_bytes() == target.read_bytes()
+    basis, reason = av._ground_quote("public/media", DIFF, tmp_path, "link.md:1")
+    assert basis is None and reason
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX dirfd race; Windows использует pinned handles")
+def test_range_read_pins_directory_and_rejects_parent_redirect_during_read(tmp_path, monkeypatch):
+    directory = tmp_path / "source"
+    directory.mkdir()
+    file = directory / "quote.md"
+    file.write_text("правильная цитата\n", encoding="utf-8")
+    inode = file.stat().st_ino
+    outside = tmp_path.with_name(tmp_path.name + "-external")
+    outside.mkdir()
+    (outside / "quote.md").write_text("посторонний секрет\n", encoding="utf-8")
+    held = tmp_path / "held"
+    real_open = os.open
+    opened_inodes = []
+    redirected = False
+
+    def opening(path, flags, *args, **kwargs):
+        nonlocal redirected
+        if str(path).endswith("quote.md") and not redirected:
+            directory.rename(held)
+            directory.symlink_to(outside, target_is_directory=True)
+            redirected = True
+        fd = real_open(path, flags, *args, **kwargs)
+        if str(path).endswith("quote.md"):
+            opened_inodes.append(os.fstat(fd).st_ino)
+        return fd
+
+    monkeypatch.setattr(av.os, "open", opening)
+    try:
+        basis, reason = av._ground_quote("правильная цитата", "", tmp_path, "source/quote.md:1")
+        assert redirected and directory.is_symlink()
+        assert opened_inodes == [inode]
+        assert basis is None and reason
+        assert (outside / "quote.md").read_text(encoding="utf-8") == "посторонний секрет\n"
+    finally:
+        if redirected:
+            directory.unlink()
+            held.rename(directory)
 
 CRITERIA = [{"id": "AC-1", "text": "в README нет строк с `public/media`"},
             {"id": "AC-2", "text": "описание структуры проекта соответствует репозиторию"}]

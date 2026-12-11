@@ -17,6 +17,7 @@
 Второй механизм на то же место был бы второй правдой.
 """
 import re
+import hashlib
 import shutil
 import os
 import subprocess
@@ -377,6 +378,31 @@ exec "{real_git}" ${{REPO:+-C "$REPO"}} "$@"
         result = self._run(tmp_path, repo, env, root)
         assert result.returncode == 0, result.stderr
         assert f"диапазон {root}..HEAD" in result.stdout
+
+    def test_actual_zero_prefixed_ancestor_is_not_a_missing_anchor(self, tmp_path):
+        repo, env, _ = self._repo(tmp_path)
+        tree = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD^{tree}"],
+                                       text=True, env=env).strip()
+        for nonce in range(4096):
+            raw = (f"tree {tree}\nauthor Fixture <fixture@example.invalid> 1 +0000\n"
+                   f"committer Fixture <fixture@example.invalid> 1 +0000\n\nchore: zero anchor {nonce}\n")
+            payload = raw.encode("utf-8")
+            digest = hashlib.sha1(b"commit " + str(len(payload)).encode() + b"\0" + payload).hexdigest()
+            if digest.startswith("0"):
+                break
+        else:
+            pytest.fail("deterministic fixture did not find a zero-prefixed commit")
+        anchor = subprocess.check_output(["git", "-C", str(repo), "hash-object", "-t", "commit",
+                                          "-w", "--stdin"], input=raw, text=True, env=env).strip()
+        assert anchor == digest and anchor.startswith("0")
+        child = subprocess.check_output(["git", "-C", str(repo), "commit-tree", tree, "-p", anchor],
+                                         input="chore: descendant\n", text=True, env=env).strip()
+        subprocess.run(["git", "-C", str(repo), "update-ref", "HEAD", child], check=True, env=env)
+        subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", anchor, "HEAD"],
+                       check=True, env=env)
+        result = self._run(tmp_path, repo, env, anchor)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert f"диапазон {anchor}..HEAD" in result.stdout
 
     def test_pr_keeps_its_own_base_range(self, tmp_path):
         repo, env, root = self._repo(tmp_path)

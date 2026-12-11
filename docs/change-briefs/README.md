@@ -216,3 +216,7 @@
 - [#1646 — следующий шаг после отказа подготовить обновление](1646-update-worktree-recovery.md).
 - [Безопасная причина отказа проверки установки — #1734](1734-safe-child-diagnostics.md).
 - [#1735 — готовый PID собственного потомка](1735-native-pid-fixture.md).
+- [Native review: подготовка и цитаты со строками — #1434](1434-native-review-context.md).
+- [1434: сохранить существующие lint hooks при prepared update](1434-preserve-native-lint-settings.md)
+
+- [1434: передавать внешнее ожидание native-хосту без повторных обычных reviews](1434-native-external-wait.md)

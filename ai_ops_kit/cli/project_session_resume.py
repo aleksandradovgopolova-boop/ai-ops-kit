@@ -37,6 +37,7 @@ def record_prepared(root, task):
             or report.get("kind") != "run-report" or report.get("execution") != "planned"
             or report.get("status") != "planned" or report.get("workitem_id") != fid
             or report.get("runtime") != task["runtime"] or report.get("gates") != plan["gates"]
+            or ("input_signals" in report and json.dumps(report["input_signals"], sort_keys=True) != json.dumps(dict(signals, task_text=task["prompt"]), sort_keys=True))
             or report.get("lifecycle_errors")):
         raise ValueError("артефакты controller не подтверждают подготовку текущей постановки")
     task["execution"].update(signals=signals, prepared=True, files={
@@ -329,11 +330,45 @@ def check(root, task, *, before_read=None):
     if any(current.get(key) != expected.get(key) for key in
            ("root", "branch", "version", "managed_sha256", "config_sha256")):
         raise ValueError("контекст проектной сессии изменился; проверь сохранённую работу")
-    for relative, checksum in task["execution"]["files"].items():
+    execution = task["execution"]
+    signals, command = execution.get("signals"), execution.get("command")
+    try:
+        saved = json.loads(command[command.index("--signals", 5) + 1])
+    except (AttributeError, ValueError, TypeError, IndexError) as exc:
+        raise ValueError("signals исходной controller command не подтверждены") from exc
+    if (not isinstance(signals, dict) or not isinstance(signals.get("task_type"), str)
+            or not signals["task_type"].strip() or saved != signals):
+        raise ValueError("signals не соответствуют исходной controller command")
+    fid = "session-" + task["request_id"]
+    plan, report = None, None
+    for relative, checksum in execution["files"].items():
         if before_read:
             before_read(root / relative)
-        if sessions.digest(sessions.within(root, relative).read_bytes()) != checksum:
+        raw = sessions.within(root, relative).read_bytes()
+        if sessions.digest(raw) != checksum:
             raise ValueError("подготовленный артефакт изменён: " + relative)
+        if relative == f"features/{fid}/run-plan.yaml":
+            plan = yaml.safe_load(raw)
+        if relative == f"features/{fid}/run-report.json":
+            report = json.loads(raw)
+    if not isinstance(report, dict):
+        raise ValueError("hashed controller report не подтверждён")
+    from ai_ops_kit.engine import run_plan
+    from ai_ops_kit.cli.project_session import current_task_type, current_task_types
+    names, _ = current_task_types()
+    kind = current_task_type(signals["task_type"], names)
+    if kind is None:
+        raise ValueError("signals содержат неизвестную классификацию")
+    canonical = dict(signals, task_type=kind)
+    if (isinstance(report, dict) and "input_signals" in report
+            and json.dumps(report["input_signals"], sort_keys=True) != json.dumps(dict(canonical, task_text=task["prompt"]), sort_keys=True)):
+        raise ValueError("signals не соответствуют исходному controller report")
+    expected_plan = run_plan.build_plan(dict(canonical, task_text=task["prompt"]), workitem_id=fid)
+    keys = ("workitem_id", "base_workflow", "gates", "task_hash")
+    if isinstance(plan, dict) and ("execution_budget" in plan or signals.get("execution_budget") is not None):
+        keys += ("execution_budget",)  # отсутствие необязательного поля legacy-плана сохраняет default
+    if not isinstance(plan, dict) or any(plan.get(k) != expected_plan.get(k) for k in keys):
+        raise ValueError("подготовленный план не соответствует signals исходной передачи")
 
 
 def worker(snapshot):

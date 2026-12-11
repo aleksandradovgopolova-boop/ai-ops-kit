@@ -294,7 +294,7 @@ def test_requested_pending_intake_answer_preserves_original_and_supplied_signals
     assert not list(sessions.session_dir(project, runtime, "complete").glob("*.execution-claim"))
     assert cli.main(["run", *args, "--signals", '{"size":"small","risk":"low"}']) == 1
     pending = sessions.load(project, runtime, "complete")
-    assert pending["preparation"]["signals"] == dict(task_type="research", size="small", risk="low")
+    assert pending["preparation"]["signals"] == dict(task_type="RESEARCH", size="small", risk="low")
     assert "intake" not in pending and pending["preparation"]["mode"] == "current-session"
     # Отдельный новый ход отвечает на уже фактически открытую подготовку spec.
     assert shell_hook(project, runtime, "Требования спецификации уточнены", "spec-answer").get("continue") is not False
@@ -302,7 +302,7 @@ def test_requested_pending_intake_answer_preserves_original_and_supplied_signals
     assert cli.main(["run", *args]) == 1
     final = sessions.load(project, runtime, "complete")
     assert final["request_id"] == original["request_id"] and final["execution"]["prepared"]
-    assert final["execution"]["signals"]["task_type"] == "research"
+    assert final["execution"]["signals"]["task_type"] == "RESEARCH"
     assert len(final["input_receipts"]) == 2
     assert len(list(sessions.session_dir(project, runtime, "complete").glob("*.execution-claim"))) == 1
     assert not sessions.verify(project, runtime, "complete")["accepted"]

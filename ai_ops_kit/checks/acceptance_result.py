@@ -5,6 +5,9 @@
 Инварианты формы: criteria — непустой список {id, status ∈ met|unmet|undetermined}; met требует
 quote+source; evidence ∈ present|absent, absent требует quote+source; unmet/undetermined требуют
 reason или quote; охват сверяется с criterion_ids (None = «охват не проверяется»). Только stdlib.
+Для present source может быть относительным файлом или file:N[-M]: заземление проверяет цитату
+только в этом диапазоне. Для absent требуется весь файл; срез не доказывает отсутствие во всём
+файле. Существующее буквальное имя с colon имеет приоритет перед разбором диапазона.
 """
 from __future__ import annotations
 

@@ -17,6 +17,9 @@ from ai_ops_kit.cli.project_session_completion import ResearchCheckpointRequired
 def current_session(root, runtime, session, task, signals):
     """Штатный controller готовит работу для уже открытого tool loop, без модели."""
     task = revalidated_pending(root, runtime, session, task)
+    signals = canonical_current_signals(signals)
+    if current_intake_missing(signals):
+        raise ValueError("current-session требует полную классификацию signals до claim")
     import subprocess
     from ai_ops_kit.gates import gate_executor
     from ai_ops_kit.lifecycle import work_claims
@@ -121,14 +124,14 @@ def continuation(root, runtime, session, task):
 
 def waiting_continuation(root, runtime, session, task):
     """Только зафиксированный запрос данных/spec текущего агента, не fresh pending."""
-    from ai_ops_kit.engine import pipeline_helpers, run_plan
+    from ai_ops_kit.engine import run_plan
     sessions.pending(root, runtime, session)
     if task.get("state_migration") and not task.get("preparation") and not task.get("intake"):
         from ai_ops_kit.lifecycle import session_migration
         return session_migration.continuation(root, task)
     intake, preparation = task.get("intake") or {}, task.get("preparation") or {}
     if intake:
-        missing = pipeline_helpers.missing_intake_signals(intake.get("signals"))
+        missing = current_intake_missing(intake.get("signals"))
         registry_error = intake.get("registry_error")
         waiting_for_registry = (isinstance(registry_error, str) and bool(registry_error)
                                 and task.get("blocker") == f"Общий реестр заявок недоступен для записи: {registry_error}")
@@ -149,14 +152,68 @@ def waiting_continuation(root, runtime, session, task):
         raise ValueError("ожидающая спецификация не принадлежит сохранённой задаче")
 
 
-def intake_signals(task, raw):
-    stored = ((task.get("intake") or {}).get("signals") or
+def intake_signals(task, raw, *, canonical=False):
+    stored = ((task.get("execution") or {}).get("signals") or
+              (task.get("intake") or {}).get("signals") or
               (task.get("preparation") or {}).get("signals") or
               (task.get("provider_preparation") or {}).get("signals", {}))
     provided = json.loads(raw) if raw is not None else {}
     if not isinstance(provided, dict) or not isinstance(stored, dict):
         raise ValueError("signals должен быть JSON object")
-    return dict(stored, **provided)
+    result = dict(stored, **provided)
+    return canonical_current_signals(result) if canonical else result
+
+
+def current_task_types():
+    """Те же IDs/aliases и порядок первого совпадения, что у штатного router."""
+    from ai_ops_kit.engine import run_plan
+    workflows = run_plan.load("registry/workflows.yaml")["workflows"]
+    names = {name: name for name in workflows}
+    allowed = list(workflows)
+    for name, workflow in workflows.items():
+        aliases = (workflow.get("selection_criteria") or {}).get("task_type")
+        if not isinstance(aliases, list):
+            continue
+        for alias in aliases:
+            if isinstance(alias, str):
+                names.setdefault(alias, name)
+                if alias not in allowed:
+                    allowed.append(alias)
+    return names, allowed
+
+
+def current_task_type(kind, names):
+    """Aliases точные; регистр нормализуется только для canonical workflow ID."""
+    if not isinstance(kind, str):
+        return None
+    kind = kind.strip()
+    if kind in names:
+        return names[kind]
+    upper = kind.upper()
+    return upper if names.get(upper) == upper else None
+
+
+def canonical_current_signals(signals):
+    """Каноническая классификация сохраняется до spec/controller, без NLP или смены risk."""
+    result = dict(signals)
+    kind = result.get("task_type")
+    names, _ = current_task_types()
+    canonical = current_task_type(kind, names)
+    if canonical is not None:
+        result["task_type"] = canonical
+    return result
+
+
+def current_intake_missing(signals):
+    """Тип выбирает текущий агент до подготовки; fallback QUICK не является его выбором."""
+    from ai_ops_kit.engine import pipeline_helpers
+    missing = pipeline_helpers.missing_intake_signals(signals)
+    names, allowed = current_task_types()
+    kind = (signals or {}).get("task_type")
+    if current_task_type(kind, names) is None:
+        missing.append({"flag": "classified_type", "signal": "task_type",
+                        "allowed": allowed, "example": "<workflow по смыслу исходного запроса>"})
+    return missing
 
 
 def native_provider_hook(directory):
@@ -225,15 +282,17 @@ def _child_context(root, runtime, payload):
     agent_id = payload["agent_id"]
     if not isinstance(agent_id, str) or not agent_id.strip():
         raise ValueError("некорректный agent_id в событии " + runtime)
-    with sessions.session_lock(sessions.session_dir(root, runtime, session) / "requests"):
-        task = sessions.load(root, runtime, session, missing_ok=True)
-        if task is None or task["status"] not in ("pending", "running", "blocked"):
-            raise ValueError("для дочернего агента не найдена активная задача в этой сессии; "
-                             "сверь поручение с основным агентом")
-        verdict = sessions._verify(root, runtime, session, task=task)
-        return (f"Дочерний агент работает по задаче {task['request_id']} основной сессии. "
-                f"Передай ей результат. Запуск и приёмку ведёт основной агент. "
-                f"Задача ожидает приёмки: {verdict['reason']}.")
+    # Только атомарное чтение: параллельным детям не нужен writer lock родителя.
+    # Общая проверка/её reason не являются поручением этому дочернему агенту.
+    task = sessions.load(root, runtime, session, missing_ok=True)
+    if task is None or task["status"] not in ("pending", "running", "blocked"):
+        raise ValueError("для дочернего агента не найдена активная задача в этой сессии; "
+                         "сверь поручение с основным агентом")
+    return (f"Дочерний агент работает по задаче {task['request_id']} основной сессии. "
+            "Выполняй только своё изолированное поручение и передай ей результат. "
+            "Запуск и приёмку основной задачи ведёт основной агент. "
+            "Если нет полного исходного поручения с единственным разрешённым результатом, "
+            "получи его от основного агента; не выбирай другие задания по общей задаче.")
 
 
 def _hook_payload_cwd(payload):
@@ -284,7 +343,7 @@ def hook(runtime, payload):
             root, notice = _hook_project(runtime, payload)
             if not sessions.required(root):
                 return {}
-            if runtime == "claude-code" and "agent_id" in payload:
+            if "agent_id" in payload:
                 return {"systemMessage": notice + _child_context(root, runtime, payload)}
             # #1642: в сессии нет сохранённой задачи (только старт, ответ без постановки) —
             # подтверждать нечего. Раньше ход останавливался сырой ошибкой «нет active.json».
@@ -311,8 +370,7 @@ def hook(runtime, payload):
     session = payload["session_id"]
     if not sessions.required(root):
         return {}
-    if "agent_id" in payload and (event == "UserPromptSubmit" or
-                                   (event == "SessionStart" and runtime == "claude-code")):
+    if "agent_id" in payload and event in ("UserPromptSubmit", "SessionStart"):
         context = _child_context(root, runtime, payload)
         return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": handoff + context}}
     if event == "UserPromptSubmit":
@@ -453,6 +511,10 @@ def main(argv=None):
                     if (not args.autonomous and existing.get("status") in ("running", "blocked")
                             and existing.get("execution", {}).get("mode") == "current-session"
                             and existing["execution"].get("prepared")):
+                        if (args.signals is not None and
+                                intake_signals(existing, args.signals, canonical=True) != canonical_current_signals(existing["execution"].get("signals"))):
+                            raise ValueError("prepared signals неизменяемы: новые signals требуют отдельного перепланирования; "
+                                             "план, claim и исходная задача сохранены")
                         from ai_ops_kit.cli import project_session_resume
                         result = project_session_resume.validate(root, existing)
                         print(json.dumps(result, ensure_ascii=False))
@@ -460,12 +522,15 @@ def main(argv=None):
                     task = sessions.pending(root, args.runtime, args.session)
                     signals = intake_signals(task, args.signals)
                     from ai_ops_kit.engine import pipeline_helpers
-                    missing = pipeline_helpers.missing_intake_signals(signals)
+                    missing = (pipeline_helpers.missing_intake_signals(signals) if args.autonomous
+                               else current_intake_missing(signals))
                     if missing:
                         sessions.save_intake(root, args.runtime, args.session, task["request_id"], signals, missing,
                                              autonomous=args.autonomous)
                         raise ValueError("; ".join(pipeline_helpers.intake_signals_hint(missing))
                                          + ". Запуск не начат; уточни signals той же сохранённой задачи.")
+                    if not args.autonomous:
+                        signals = canonical_current_signals(signals)
                     result = prepare(root, args.runtime, args.session, task, signals, autonomous=args.autonomous)
                     if result is None:
                         task = sessions.pending(root, args.runtime, args.session)

@@ -207,7 +207,9 @@ def test_claude_delegate_returns_result_under_verified_parent_without_changing_t
     for active in (False, True):
         stop = invoke(project, "Stop", configured=True, stop_hook_active=active, **child)
         assert stop["systemMessage"].startswith("Дочерний агент")
-        assert task["request_id"] in stop["systemMessage"] and "ожидает приёмки" in stop["systemMessage"]
+        assert task["request_id"] in stop["systemMessage"]
+        assert "изолированное поручение" in stop["systemMessage"]
+        assert "finalize" not in stop["systemMessage"] and ".request.json" not in stop["systemMessage"]
         assert "decision" not in stop
     assert before == {p: p.read_bytes() for p in directory.rglob("*") if p.is_file()}
     assert not sessions.verify(project, "claude-code", "windows-hook")["accepted"]
