@@ -176,6 +176,11 @@ def _uninstall_ops():
     return uninstall_ops
 
 
+def _print_validator_results(results):
+    """CLI печатает только структурированную диагностику, принятую publisher."""
+    print(_core()._load("validation_output").render(results))
+
+
 def _core():
     """Хаб общих функций доставки/сверки установщика (installer/core.py). Общий код, вынесенный из
     монолита ленивым sibling-импортом; читает живые глобалы ЭТОГО экземпляра через свой `_ao()`

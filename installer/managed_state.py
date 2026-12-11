@@ -594,14 +594,8 @@ def widen_allowed_range(version):
 
 
 def run_validators(names):
-    # Дочку проверяет её же managed: при update_policy: pr PYTHONPATH от ./ai-ops указывает на СТАРЫЙ.
-    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONPATH=os.pathsep.join([str(_ao().MANAGED), os.environ.get("PYTHONPATH", "")]))
-    results = []
-    for n in names:
-        cmd = [sys.executable, str(_ao().CI / n[0])] + n[1:]
-        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
-        results.append({"check": " ".join(n), "status": "pass" if r.returncode == 0 else "fail"})
-    return results
+    # Источник скрипта прежний, зависимости — из проверяемой managed-копии.
+    return _core()._load("validation_output").run_validators(names, _ao().CI, _ao().MANAGED)
 
 
 def write_report(report):

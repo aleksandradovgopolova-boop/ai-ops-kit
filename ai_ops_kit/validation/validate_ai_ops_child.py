@@ -18,7 +18,9 @@
 """
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -42,6 +44,7 @@ MANAGED = AI_DIR / "managed"
 CRED_RE = re.compile(r"^(env:|secret:)")
 
 errors = []
+diagnostics = []
 
 
 def fail(where, msg):
@@ -136,6 +139,7 @@ def main():
             # `.checksums.json`, который лежит в проверяемом слое и пересчитывается вместе с подменой.
             drift = amc.release_drift(MANAGED, PKG)
             if drift:
+                diagnostics.append({"code": "managed_release_mismatch", "count": len(drift)})
                 more = f" и ещё {len(drift) - 5}" if len(drift) > 5 else ""
                 fail(".ai/managed", f"не совпадает с выпуском кита {inst}: {'; '.join(drift[:5])}{more}")
         # Причина подавления (2026-08-12): отказ ПРЕВРАЩАЕТСЯ В НАХОДКУ с текстом
@@ -181,5 +185,26 @@ def main():
     return 0
 
 
+def entry():
+    if os.environ.get("AI_OPS_CHILD_DIAGNOSTICS") != "1":
+        return main()
+    # Этот скрипт внешний, зависимости managed могут быть старее протокола.
+    # Поэтому entry использует только stdlib и исполняет прежний main один раз.
+    errors.clear()
+    diagnostics.clear()
+    with open(os.devnull, "w", encoding="utf-8") as sink:
+        with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+            try:
+                rc = main()
+            except Exception:  # noqa: BLE001 — прежний отказ exit1 без произвольного текста
+                rc = 1
+    safe = list(diagnostics)
+    if rc and not safe:
+        safe = [{"code": "child_validation_failed"}]
+    print(json.dumps({"kind": "ai-ops-child-diagnostics", "schema_version": 1,
+                      "findings": safe}, ensure_ascii=True))
+    return rc
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(entry())
