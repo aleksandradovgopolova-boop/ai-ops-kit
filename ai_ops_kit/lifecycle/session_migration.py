@@ -151,6 +151,40 @@ def _stock_claude_hook_refresh(root, snapshot, after):
             and after.get(path) == [store.sha(updated), entry["mode"]])
 
 
+def _stock_skill_refresh(root, snapshot, after):
+    """Штатный sync_skills: файлы `.claude/skills/<id>/…` совпадают с текущим источником кита.
+
+    Иначе смена текста shipped-навыка (как e2e download-check) выглядела бы «правкой продукта»
+    и блокировала миграцию pending-сессий при обычном update.
+    """
+    kit_root = Path(__file__).resolve().parents[2]
+    if kit_root.resolve().is_relative_to(root):
+        return False
+    before = snapshot["context"]["product"]
+    changed = sorted(
+        name for name in set(before) | set(after)
+        if name.startswith(".claude/skills/") and before.get(name) != after.get(name)
+    )
+    if not changed:
+        return True
+    for name in changed:
+        rel = name[len(".claude/skills/"):]
+        if "/" not in rel or ".." in rel.split("/"):
+            return False
+        source = kit_root / "skills" / rel
+        try:
+            expected = store.raw(store.read(source))
+            installed_entry = store.read(root / name)
+            installed = store.raw(installed_entry)
+        except FileNotFoundError:
+            return False
+        if installed != expected:
+            return False
+        if after.get(name) != [store.sha(expected), installed_entry["mode"]]:
+            return False
+    return True
+
+
 def _unchanged_install(root, snapshot, after):
     before = snapshot["context"]
     for key in ("root", "branch", "head"):
@@ -175,6 +209,16 @@ def _unchanged_install(root, snapshot, after):
     if before["product"].get(settings) != product_after.get(settings):
         if _stock_claude_hook_refresh(root, snapshot, product_after):
             product_after[settings] = before["product"][settings]
+    skill_changed = [
+        name for name in set(before["product"]) | set(product_after)
+        if name.startswith(".claude/skills/") and before["product"].get(name) != product_after.get(name)
+    ]
+    if skill_changed and _stock_skill_refresh(root, snapshot, product_after):
+        for name in skill_changed:
+            if name in before["product"]:
+                product_after[name] = before["product"][name]
+            else:
+                product_after.pop(name, None)
     if configs[0] != configs[1] or before["product"] != product_after:
         raise ValueError("independent product/config change; migration refused")
 
