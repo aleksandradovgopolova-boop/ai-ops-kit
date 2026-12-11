@@ -1,0 +1,1 @@
+Журнал child-value: dashboard-kit work5 (#107 → `6537ee8a`, #36) принята owner-delegated; волна 2 закрыта 12/13.
