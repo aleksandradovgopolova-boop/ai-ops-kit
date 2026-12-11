@@ -19,3 +19,4 @@ items:
   - {id: keyboard-a11y-path, check: "На ключевом пути проверены клавиатурный фокус и роль/имя элементов", severity_default: minor}
   - {id: no-secrets-in-tests, check: "В тестах нет захардкоженных секретов/токенов (governance/information-boundaries)", severity_default: critical}
   - {id: no-green-noop, check: "Нет 'зелёного' теста без ассертов на результат/состояние", severity_default: critical}
+  - {id: download-content-verified, check: "Для экспорта: скачивание ожидается до клика, файл сохранён; имя/формат/заголовки/строки/значения сверены с независимым источником; одного сообщения об успехе недостаточно", severity_default: critical, applies_when: "сценарий обещает выгрузку файла"}
