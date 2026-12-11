@@ -132,7 +132,7 @@ class TestTheGateJudgesThisPrAndItsMergeMessage:
         return next(str(s["run"]) for s in _lint_steps()
                     if "commit_format_check" in str(s.get("run", "")))
 
-    def _measured_range(self, tmp_path, base_sha):
+    def _measured_range(self, tmp_path, base_sha, *, workdir=None):
         """ИСПОЛНИТЬ скрипт шага и вернуть диапазон, который он реально передал `cz`.
 
         ПЕРВАЯ ВЕРСИЯ ЭТИХ ТЕСТОВ БЫЛА ТЕКСТОВОЙ («в шаге упомянут base.sha») и НЕ ПОКРАСНЕЛА на
@@ -143,10 +143,12 @@ class TestTheGateJudgesThisPrAndItsMergeMessage:
         bin_dir = tmp_path / "bin"
         bin_dir.mkdir(exist_ok=True)
         cz = bin_dir / "cz"
-        cz.write_text('#!/bin/sh\necho "CZ_ARGS: $*"\nexit 0\n', encoding="utf-8")
+        cz.write_text('#!/bin/sh\necho "$*" > "$CZ_PROBE_LOG"\necho "CZ_ARGS: $*"\nexit 0\n', encoding="utf-8")
         cz.chmod(0o755)
         # Здесь измеряется выбор диапазона, в том числе в mutation-copy БЕЗ .git.
         # Отказ missing/unrelated anchors проверен отдельно реальным Git ниже.
+        # Непустой список коммитов — данные этой фикстуры: он проводит диапазон
+        # через commit_format_check до cz, не требует истории у mutation-copy.
         git = bin_dir / "git"
         real_git = shutil.which("git") or "git"
         git.write_text(
@@ -154,6 +156,10 @@ class TestTheGateJudgesThisPrAndItsMergeMessage:
 if [ "$1" = "-C" ]; then REPO="$2"; shift 2; fi
 if [ "$1" = "merge-base" ] && [ "$2" = "--is-ancestor" ]; then exit 0; fi
 if [ "$1" = "cat-file" ]; then exit 0; fi
+if [ "$1" = "log" ] && [ "$2" = "--no-merges" ] && [ "$3" = "--format=%H" ]; then
+  echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  exit 0
+fi
 exec "{real_git}" ${{REPO:+-C "$REPO"}} "$@"
 ''',
             encoding="utf-8",
@@ -175,8 +181,9 @@ exec "{real_git}" ${{REPO:+-C "$REPO"}} "$@"
         head, _, tail = script.partition("\n")
         assert marker in head, f"вычисление точки включения не в первой строке шага: {head}"
         script = 'FROM="%s"\n%s' % (GATES["commit_format_enforced_after"], tail)
-        env = dict(os.environ, PATH=f"{bin_dir}:{os.environ.get('PATH', '')}")
-        r = subprocess.run(["bash", "-c", script], cwd=str(KIT), capture_output=True,
+        env = dict(os.environ, PATH=f"{bin_dir}:{os.environ.get('PATH', '')}", PYTHONPATH=str(KIT),
+                   CZ_PROBE_LOG=str(tmp_path / "cz-invocations.log"))
+        r = subprocess.run(["bash", "-c", script], cwd=str(workdir or KIT), capture_output=True,
                            text=True, env=env)
         assert r.returncode in (0, 3), f"скрипт шага не исполнился: {r.stderr}"
         joined = r.stdout + r.stderr
@@ -203,6 +210,14 @@ exec "{real_git}" ${{REPO:+-C "$REPO"}} "$@"
         out = self._measured_range(tmp_path, "")
         assert f"{GATES['commit_format_enforced_after']}..HEAD" in out, (
             f"вне PR диапазон от точки включения потерян — гейт ослаблен: {out}")
+
+    def test_range_control_executes_cz_without_git_history(self, tmp_path):
+        work = tmp_path / "without-history"
+        work.mkdir()
+        out = self._measured_range(tmp_path, "", workdir=work)
+        assert f"{GATES['commit_format_enforced_after']}..HEAD" in out
+        expected = "check --rev-range " + "a" * 40 + "^.." + "a" * 40 + "\n"
+        assert (tmp_path / "cz-invocations.log").read_text() == expected
 
 class TestHistoryQualificationFragmentBase:
     """Реальный Git/Bash: новый корень не отключает fragment gate и не меняет PR baseline."""
