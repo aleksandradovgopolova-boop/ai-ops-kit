@@ -39,3 +39,4 @@
 | ISO | Событие |
 |---|---|
 | 2026-12-11T08:37:00Z | T0 work 2; T_useful work 1: владелец «всё окей» по #1265 (чат) |
+| 2026-12-11T~08:45Z | PR https://github.com/Proektnyy-ofis/ii-sreda/pull/1433 ([ii-sreda work 2 scroll](bc-7583aa4b-3ac6-5cf1-a961-944e069d1d08)); локально тесты/typecheck/build OK |
