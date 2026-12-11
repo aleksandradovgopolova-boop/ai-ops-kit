@@ -18,7 +18,7 @@
 | Дочка | Когорта (зарегистрировано / завершено) | Примечание |
 |---|---|---|
 | ii-sreda | 6 / 6 | Works 1–6 accepted (посл. `b4c539ec` work5 #1335 п.2) |
-| dashboard-kit | 3 / 3 | #34, #24, #23 (`77307ea4`) |
+| dashboard-kit | 4 / 4 | #34, #24, #23, #43 (посл. `b06a8516`) |
 | ai-ops-cockpit | — | Вне текущего набора 12+12 (заменён dashboard-kit 11.12.2026) |
 | Exploratory | 1 (ii-sreda #1143/#1146) | Не в основной когорте; см. [interim JSON](child-value-interim-2026-10-16.json) |
 
