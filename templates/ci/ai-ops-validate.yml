@@ -75,9 +75,8 @@ jobs:
             || { echo "не удалось клонировать kit v$VER из $SRC — нет тега v$VER, нет доступа или каталог занят"; exit 1; }
           # Проверки INLINE (не import из пина): шаблон может доехать раньше модуля в старом теге.
           SHA=$(python3 -c "
-          import re, subprocess, sys
+          import re, subprocess, sys, importlib.util
           from pathlib import Path
-          import yaml
           root, ver = Path(sys.argv[1]), sys.argv[2].lstrip('v')
           actual = ''.join((root / 'VERSION').read_text(encoding='utf-8').split())
           if actual != ver:
@@ -89,12 +88,13 @@ jobs:
           sha = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
           if not re.fullmatch(r'[0-9a-f]{40}', sha):
               sys.exit(f'нужен полный SHA, получено {sha!r}')
-          rev_path = root / 'registry' / 'release-claims.yaml'
-          if rev_path.is_file():
-              data = yaml.safe_load(rev_path.read_text(encoding='utf-8')) or {}
-              for item in data.get('revoked_releases') or []:
-                  if str(item.get('version', '')).lstrip('v') == ver:
-                      sys.exit(f'выпуск v{ver} отозван — валидация отказана')
+          # Отзыв — константа в коде пина (child_doctor.REVOKED_RELEASES), не registry-файл.
+          pin = root / 'ai_ops_kit' / 'lifecycle' / 'child_doctor.py'
+          if pin.is_file():
+              spec = importlib.util.spec_from_file_location('_pin_revoke', pin)
+              mod = importlib.util.module_from_spec(spec)
+              spec.loader.exec_module(mod)
+              mod.assert_not_revoked(ver)
           print(sha)
           " "$PIN" "$VER")
           echo "kit_sha=$SHA" >> "$GITHUB_OUTPUT"

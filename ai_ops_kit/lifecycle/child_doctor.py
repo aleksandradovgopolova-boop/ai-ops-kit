@@ -42,35 +42,28 @@ PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is
 
 ZONES = ("managed", "project", "custom", "generated", "runtime")
 _VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[.-][0-9A-Za-z.-]+)?$")
-RELEASE_CLAIMS = "registry/release-claims.yaml"
+
+# Отозванные выпуски (#1647 / trusted delivery). Список — константа в коде, НЕ registry-файл:
+# правка release-claims.yaml в одном PR с кодом ломает parallel-safety, а отдельный yaml
+# поднимал бы потолок поставки. Пустой frozenset — норма; добавлять версию в том же релизе,
+# который несёт отзыв. Child-CI зовёт assert_not_revoked с PYTHONPATH=доверенный пин.
+REVOKED_RELEASES: frozenset[str] = frozenset()
+# Пример: frozenset({"4.15.0"})
 
 
 # ─── Пин доставки кита (#1647): SHA/VERSION/отзыв — в ЭТОМ модуле, без нового файла поставки ─
 
-def load_revoked(claims_file: Path | None = None) -> set[str]:
-    """Версии из release-claims.yaml → revoked_releases. Нет файла/ключа — пусто."""
-    path = Path(claims_file) if claims_file else PKG / RELEASE_CLAIMS
-    if not path.is_file():
-        return set()
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    if not isinstance(data, dict):
-        raise ValueError(f"повреждён {path}")
-    out: set[str] = set()
-    for item in data.get("revoked_releases") or []:
-        if not isinstance(item, dict):
-            raise ValueError(f"повреждена запись отзыва в {path}")
-        ver = item.get("version")
-        if not isinstance(ver, str) or not ver.strip():
-            raise ValueError(f"в отзыве нет version: {item!r}")
-        out.add(ver.strip().lstrip("v"))
-    return out
+def load_revoked(revoked: frozenset[str] | set[str] | None = None) -> set[str]:
+    """Множество отозванных версий (по умолчанию — REVOKED_RELEASES этого модуля)."""
+    return set(REVOKED_RELEASES if revoked is None else revoked)
 
 
-def assert_not_revoked(version: str, claims_file: Path | None = None) -> None:
+def assert_not_revoked(version: str, revoked: frozenset[str] | set[str] | None = None) -> None:
     ver = version.strip().lstrip("v")
-    if ver in load_revoked(claims_file):
+    if ver in load_revoked(revoked):
         raise RuntimeError(
-            f"выпуск v{ver} отозван ({RELEASE_CLAIMS} → revoked_releases) — поставка отказана"
+            f"выпуск v{ver} отозван (ai_ops_kit.lifecycle.child_doctor.REVOKED_RELEASES) — "
+            "поставка отказана"
         )
 
 
@@ -335,7 +328,19 @@ def check_update_source(root, installer) -> tuple[int, str]:
             revision = f"неизвестен ({exc})"
     source = f"Источник обновления: {package}, версия {target}, коммит {revision}"
     try:
-        assert_not_revoked(target, Path(package) / RELEASE_CLAIMS)
+        # Отзыв — из КОДА доверенного пакета (не registry): parallel-safety + без нового файла.
+        pin_mod = Path(package) / "ai_ops_kit" / "lifecycle" / "child_doctor.py"
+        if pin_mod.is_file():
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("_trusted_delivery_pin", pin_mod)
+            mod = importlib.util.module_from_spec(spec) if spec else None
+            if spec and spec.loader and mod is not None:
+                spec.loader.exec_module(mod)
+                mod.assert_not_revoked(target)
+            else:
+                assert_not_revoked(target)
+        else:
+            assert_not_revoked(target)
     except RuntimeError as exc:
         return 2, f"{source}\n{exc}"
     available, current = (tuple(map(int, v.split("."))) for v in versions)

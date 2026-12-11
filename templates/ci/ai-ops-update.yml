@@ -100,13 +100,10 @@ jobs:
               exit 1
             fi
           fi
-          # Список отзыва — из release-claims.yaml доверенного пина (не отдельный файл поставки).
-          REVOKED_FILE="$RUNNER_TEMP/release-claims-trusted.yaml"
-          if [ -f "$DEST/registry/release-claims.yaml" ]; then
-            cp "$DEST/registry/release-claims.yaml" "$REVOKED_FILE"
-          else
-            printf 'schema_version: 1\nrevoked_releases: []\n' > "$REVOKED_FILE"
-          fi
+          # Копия доверенного резолвера: отзыв читаем из ЕГО кода после checkout цели.
+          TRUSTED_CODE="$RUNNER_TEMP/ai-ops-kit-trusted-resolver"
+          rm -rf "$TRUSTED_CODE"
+          cp -R "$DEST" "$TRUSTED_CODE"
           if REF=$(python3 "$DEST/installer/ai_ops.py" resolve-ref \
                      --channel "$CHANNEL" --repo "$DEST"); then
             if [ -n "$REF" ]; then
@@ -129,17 +126,18 @@ jobs:
             exit 0
           fi
           AVAILABLE=$(tr -d '[:space:]' < "$DEST/VERSION")
+          # Отзыв — константа REVOKED_RELEASES в коде доверенного пина (не registry).
           python3 -c "
-          import sys, yaml
+          import importlib.util, sys
           from pathlib import Path
-          ver, path = sys.argv[1].lstrip('v'), Path(sys.argv[2])
-          if not path.is_file():
+          ver, pin = sys.argv[1], Path(sys.argv[2]) / 'ai_ops_kit' / 'lifecycle' / 'child_doctor.py'
+          if not pin.is_file():
               raise SystemExit(0)
-          data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
-          for item in data.get('revoked_releases') or []:
-              if str(item.get('version', '')).lstrip('v') == ver:
-                  raise SystemExit(f'выпуск v{ver} отозван — update отказан')
-          " "$AVAILABLE" "$REVOKED_FILE"
+          spec = importlib.util.spec_from_file_location('_trusted_revoke', pin)
+          mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(mod)
+          mod.assert_not_revoked(ver)
+          " "$AVAILABLE" "$TRUSTED_CODE"
           SHA=$(git -C "$DEST" rev-parse HEAD)
           echo "$SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "нужен полный SHA, получено $SHA"; exit 1; }
           KIT_REF="${REF:-}"
