@@ -178,8 +178,7 @@ def _uninstall_ops():
 
 def _print_validator_results(results):
     """CLI печатает только структурированную диагностику, принятую publisher."""
-    from ai_ops_kit.shared.validation_output import render
-    print(render(results))
+    print(_core()._load("validation_output").render(results))
 
 
 def _core():

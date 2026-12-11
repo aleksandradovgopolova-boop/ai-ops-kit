@@ -595,8 +595,7 @@ def widen_allowed_range(version):
 
 def run_validators(names):
     # Источник скрипта прежний, зависимости — из проверяемой managed-копии.
-    from ai_ops_kit.shared.validation_output import run_validators as run
-    return run(names, _ao().CI, _ao().MANAGED)
+    return _core()._load("validation_output").run_validators(names, _ao().CI, _ao().MANAGED)
 
 
 def write_report(report):

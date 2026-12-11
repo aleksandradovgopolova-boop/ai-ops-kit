@@ -18,7 +18,7 @@ def document(findings):
 
 
 def run_fixture(tmp_path, monkeypatch, payload, stderr='', rc=7):
-    from installer import managed_state
+    from installer import managed_state, core
     validators = tmp_path / 'validators'
     validators.mkdir()
     managed = tmp_path / 'managed'
@@ -31,6 +31,7 @@ def run_fixture(tmp_path, monkeypatch, payload, stderr='', rc=7):
                       f'Path({str(tmp_path / "env")!r}).write_text(os.getenv("AI_OPS_CHILD_DIAGNOSTICS", "absent"))\n'
                       f'sys.stdout.write({payload!r}); sys.stderr.write({stderr!r}); sys.exit({rc})\n')
     monkeypatch.setattr(managed_state, '_ao', lambda: SimpleNamespace(CI=validators, MANAGED=managed))
+    monkeypatch.setattr(managed_state, '_core', lambda: core)
     result = managed_state.run_validators([['validate_ai_ops_child.py']])
     assert (tmp_path / 'calls').read_text() == '1'
     assert (tmp_path / 'env').read_text() == '1'
@@ -42,7 +43,7 @@ def test_actual_subprocess_reason_is_preserved_without_changing_exit(tmp_path, m
     result = run_fixture(tmp_path, monkeypatch, json.dumps(document([{'code': 'managed_release_mismatch', 'count': 9}])))
     assert result[0]['status'] == 'fail' and result[0]['returncode'] == 7
     assert result[0]['diagnostics'] == [{'code': 'managed_release_mismatch', 'count': 9}]
-    from ai_ops_kit.shared.validation_output import render
+    from installer.validation_output import render
     text = render(result)
     assert '9' in text and 'Среди причин' in text and './ai-ops validate' in text
     assert 'код выхода: 7' in text
@@ -88,7 +89,8 @@ def test_stderr_and_unknown_fields_cannot_leak_to_console_or_report(tmp_path, mo
 
 
 def test_other_validator_does_not_inherit_protocol_flag(tmp_path, monkeypatch):
-    from installer import managed_state
+    from installer import managed_state, core
+    monkeypatch.setattr(managed_state, '_core', lambda: core)
     script = tmp_path / 'other.py'
     script.write_text('import os; assert "AI_OPS_CHILD_DIAGNOSTICS" not in os.environ\n')
     monkeypatch.setenv('AI_OPS_CHILD_DIAGNOSTICS', '1')
