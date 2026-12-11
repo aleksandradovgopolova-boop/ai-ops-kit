@@ -1,1 +1,1 @@
-Child-value: dashboard-kit work 2 (#24 каталог loading) доставлена main `cbe9f2b`, owner-delegated.
+Child-value: dashboard-kit work 2 `cbe9f2b` и ii-sreda work 4 `6a5f9cd5` — owner-delegated в журнале.
