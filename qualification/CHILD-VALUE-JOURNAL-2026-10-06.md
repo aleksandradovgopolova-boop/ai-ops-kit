@@ -59,10 +59,10 @@
 | cv-2026-12-11-dashboard-kit-4 | #43 / 2026-12-11T11:15:00Z | fix / small / Kit 4.19.0 @ `b06a8516` | mobile sticky search (regions) | fix-window | unmatched | **accepted** (owner-delegated 11.12) |
 | cv-2026-12-11-ii-sreda-work7 | #1335 п.1 / 2026-12-11T12:55:00Z | fix / small / Kit 4.18.3 @ `495c8889` | регион в форме уточнений (#1440) | fix-window | unmatched | **accepted** (owner-delegated 11.12) |
 | cv-2026-12-11-dashboard-kit-5 | #36 / 2026-12-11T12:55:00Z | feature / medium / Kit 4.19.0 @ `6537ee8a` | CSV экспорт обзора (#107) | feature-window | unmatched | **accepted** (owner-delegated 11.12) |
-| cv-2026-12-11-ii-sreda-work8 | #1413 / 2026-12-11T13:35:00Z | fix / small | main CI снова зелёный | fix-window | unmatched | **in_progress** |
-| cv-2026-12-11-dashboard-kit-6 | PR #80 / 2026-12-11T13:35:00Z | chore / small | actions/checkout v7 | fix-window | unmatched | **in_progress** |
+| cv-2026-12-11-ii-sreda-work8 | #1413 / 2026-12-11T13:35:00Z | fix / small / Kit 4.18.3 @ `4b905a93` | CI pool runner (#1442) | fix-window | unmatched | **accepted** (owner-delegated 11.12) |
+| cv-2026-12-11-dashboard-kit-6 | PR #80 / 2026-12-11T13:35:00Z | chore / small / Kit 4.19.0 @ `4e63dcc7` | actions/checkout v7 (#80) | fix-window | unmatched | **accepted** (owner-delegated 11.12) |
 
-Всего зарегистрированных наблюдений: **15**; завершённых по приёмке: **12** (ii-sreda 7 + dashboard-kit 5; work8 + dk-work6 in flight).
+Всего зарегистрированных наблюдений: **15**; завершённых по приёмке: **14** (ii-sreda 8 + dashboard-kit 6).
 Автономный контур 11.12: приёмка не блокирует следующую работу.
 Набор когорты открыт до +28 дней от T0 (10.12.2026).
 
