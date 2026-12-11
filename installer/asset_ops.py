@@ -643,8 +643,7 @@ def cmd_validate(argv=()):
               ["validate_ai_first_workflows.py"], ["validate_ai_first_providers.py"],
               ["validate_openspec_change.py"]]
     results = _core().run_validators(checks)
-    from ai_ops_kit.shared.validation_output import render
-    print(render(results))
+    _ao()._print_validator_results(results)
     pre_pr = _validate_pre_pr(argv)
     return 0 if all(r["status"] == "pass" for r in results) and pre_pr == 0 else 1
 

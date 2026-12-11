@@ -21,7 +21,7 @@ threshold: 700
 # Пусто: последний файл сверх порога (contours.py) разрезан на фасад + сателлит — оба ниже 700.
 ceilings:
   ai_ops_kit/cli/ai_ops_cli.py: 709
-  installer/asset_ops.py: 701
+  installer/asset_ops.py: 700
   installer/delivery_ops.py: 709
 
 raises:

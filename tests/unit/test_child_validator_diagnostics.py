@@ -1,6 +1,7 @@
 """Диагностика не меняет решение проверки и не переносит произвольный вывод."""
 import json
 import os
+import secrets
 import subprocess
 import sys
 from pathlib import Path
@@ -68,7 +69,7 @@ def test_legacy_or_invalid_output_is_withheld_not_accepted(tmp_path, monkeypatch
 
 def test_stderr_and_unknown_fields_cannot_leak_to_console_or_report(tmp_path, monkeypatch, capsys):
     from installer import asset_ops, managed_state
-    secret = 'arbitrary-short-secret-XYZ'
+    secret = secrets.token_urlsafe(24)
     raw = secret + '\nhttps://user:password@private.invalid\nAuthorization: abc\n::warning::oops\x1b[31m/private/secret'
     result = run_fixture(tmp_path, monkeypatch, json.dumps(document([{'code': 'child_validation_failed'}])), stderr=raw)
     monkeypatch.setattr(asset_ops, '_core', lambda: SimpleNamespace(run_validators=lambda _: result))
