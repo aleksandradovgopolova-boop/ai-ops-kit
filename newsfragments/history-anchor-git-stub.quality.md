@@ -1,0 +1,1 @@
+Тестовый git-стаб в `test_release_gates` больше не трактует реальные SHA, начинающиеся с `0`, как «чужой» anchor — это ломало `test_ancestor_anchor_checks_the_full_range` в fast-4.
