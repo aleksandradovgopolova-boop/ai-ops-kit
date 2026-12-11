@@ -24,3 +24,27 @@ Failure modes: неверный смысл planned-report; подмена его
 Широкий pr-current-python на bbd7fdcb завершился:12724 PASS,13 FAIL,85 SKIP; это не зелёный полный профиль. Сбои относятся к импорту editable-копии из другого checkout и предусловию clean-import при заданном PYTHONPATH; причины перепроверяются отдельно в чистом окружении без изменения bootstrap/гейтов/глобальных настроек.
 
 Итог узкого исправления:156 targeted (range/context/specialized handoff),1070 critical-path,87 contracts/layering/size/public-surface и63 environment rechecks PASS на CPython3.12.16/darwin в отдельном окружении из frozen lock без editable install. Все13 ошибок широкого прогона входят в успешный повтор63; широкий прогон остаётся историческим FAIL, а не переписывается в зелёный. Изменён только fail-closed шов; необходимые полный CI нового head и независимое entire-delta review выполняются отдельно.
+
+## Актуализация базы
+
+Во время CI main продвинулся с86fc43a8 до9317583c (#1701). Штатный premerge отказал до merge. Изменения нового runtime/installer/registry сохранены; разрешён только append-only конфликт индекса Change Brief с обеими строками. Новый интегрированный head требует affected install/runtime tests, core, независимого entire-delta review относительно9317583c и нового exact-head CI; прежние PASS не заменяют этот допуск. Новые Grok/Cursor модели и настройки в этой работе не активируются.
+
+После интеграции9317583c:167 affected range/context/native-red-team/Cursor/team-delivery tests и121 короткий core/contracts PASS, ruff/diff/towncrier PASS. Детерминированные проверки не заявляются живой приёмкой.
+
+Вторая штатная интеграция: main1566262f (#1697) меняет проверку формата merge-коммитов, presenter текста классификации и validator allowlist; production native context/range bytes прежние. Premerge fabd6bb1 отказал до merge, операция подтверждена как невыполненная. Переиспользуется доказательство неизменных167 native/runtime/install cases; новый CI-контракт, release-gate проверки, range и короткий core проверяются отдельно. Никаких исключений для target-base или skipped CI не добавляется.
+
+На интеграции1566262f:167 affected/core/gate tests PASS,2 явно пропущенных случая названы pytest; это целевой профиль, не полный PR suite. Ruff/diff PASS. Новая обязательная CI-проверка не обходится.
+
+Третья смена main:f8654e4f (#1703) добавляет отдельный xAI dev-harness и его квалификационные данные/тесты; native production и весь текущий managed projection не меняются. Собственные native/alias источники прежние. Проверяются детерминированные xAI mocks/trace contract и discovery/critical contracts без XAI credentials, без запуска live harness. Для уменьшения ожидания независимая живая Codex-квалификация изолированного candidate идёт параллельно его CI после independent review; merge допускается только после обоих успешных исходов и штатного premerge. Product runtime/security gates не меняются.
+
+После f8654e4f:112 affected/discovery/core/range checks PASS без XAI credentials; ruff/diff PASS. Ни xAI live harness, ни новая API-модель этой сессией не запускались.
+
+## Найденный обычным запросом intake blocker
+
+Свежая natural-language canary409сек завершилась accepted=false: risk/size без task_type подготовилиQUICK; intake_completeness затем потребовалclassified_type. Prepared run с новым task_type молча вернул старый план. Агент неподдержанно изменил execution.signals через storage primitive, создав расхождение command/signals/RunPlan; это не валидная приёмка и не путь восстановления. Старый trace/state/verdict не исправляются. Stop отказал корректно; расширять continuation/security contract не нужно.
+
+Результат следующего инкремента: текущий агент обязан классифицировать исходный запрос до spec/controller/claim; pending ответ перечисляет допустимые workflows без догадки и без выбора за пользователя. Один набор signals идёт в spec,command,RunPlan и receipt. Подготовленные signals не меняются черезrun; отличающиеся данные явно отклоняются до записи/процесса. Resume/finalize сверяют сохранённые signals с controller argv и семантическими keys подготовленногоRunPlan до checks/review.
+
+Пути: cli.project_session intake/prepare/prepared-resume; cli.project_session_resume bounded read-only check; pipeline_helpers только пример classified field в подсказке; общий team-session protocol. Не меняются workflow/gates/trust/provider/Stop grants. Проверки: missing/invalidtype→pending и0claim/process; исправление через тотже stockrun→RESEARCH и1claim/native evidence job; identical resume неизменен; signals-only/command-only/both tamper→отказ до judge/state writes; прежние timeout/cancel/lock guards остаются. Новых production-модулей/зависимостей не добавляем.
+
+Итог intake до коммита:474 targeted PASS, затем371 affected/core/contracts PASS. Отдельные23 проверки нормализации/подмены PASS. Это целевые наборы с пересечением, не суммарное число уникальных тестов и не полный suite. Нормализация сохраняет canonical workflow IDs, точные registry aliases и порядок первого совпадения; регистр alias не расширяется, чтобы разные объявленные aliases не сливались. Проверка prepared resume сохраняет legacy optional budget и не принимает старый QUICK, созданный из ошибочно неканонического ENGINEERING. Новая живая попытка должна быть на штатно обновлённом отдельном тестовом проекте, старый неуспешный trace не переписывается.

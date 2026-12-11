@@ -261,3 +261,44 @@ def test_finished_host_response_second_binding_read_is_inside_same_deadline(proj
     assert ".ai/managed/blocked.data" in str(error.value)
     assert state(project, "complete") == before
     assert_unlocked(project, "complete")
+
+
+@pytest.mark.parametrize("damage", ["signals", "command", "both", "both-lowercase"])
+def test_prepared_signal_tamper_fails_before_resume_or_finalize(project, monkeypatch, prepared, damage):
+    task = json.loads(json.dumps(prepared))
+    signals = dict(task["execution"]["signals"], task_type="engineering" if damage == "both-lowercase" else "research")
+    if damage in ("signals", "both", "both-lowercase"):
+        task["execution"]["signals"] = signals
+    if damage in ("command", "both", "both-lowercase"):
+        command = task["execution"]["command"]
+        command[command.index("--signals", 5) + 1] = json.dumps(signals)
+    directory = sessions.session_dir(project, "codex", "bounded-resume")
+    sessions.write(directory / (task["request_id"] + ".json"), task)
+    assert sessions.load(project, "codex", "bounded-resume")["execution"] != prepared["execution"]
+    before = state(project)
+    with pytest.raises(ValueError, match="signals|план"):
+        resume.check(project, task)
+    original_run = sessions.run_process
+    def read_only_worker(command, *args, **kwargs):
+        assert command[1:4] == ["-P", "-m", "ai_ops_kit.cli.project_session_resume"]
+        return original_run(command, *args, **kwargs)
+    monkeypatch.setattr(sessions, "run_process", read_only_worker)
+    for action in ("run", "finalize"):
+        assert cli.main([action, "--runtime", "codex", "--session", "bounded-resume"]) == 2
+        assert state(project) == before
+    assert len(list(directory.glob("*.execution-claim"))) == 1
+    assert not task.get("verification")
+
+
+def test_legacy_lowercase_equivalent_resume_preserves_original_representation(project, monkeypatch, prepared):
+    task = json.loads(json.dumps(prepared))
+    task["execution"]["signals"]["task_type"] = "quick"
+    command = task["execution"]["command"]
+    command[command.index("--signals", 5) + 1] = json.dumps(task["execution"]["signals"])
+    directory = sessions.session_dir(project, "codex", "bounded-resume")
+    sessions.write(directory / (task["request_id"] + ".json"), task)
+    before = state(project)
+    assert cli.main(["run", "--runtime", "codex", "--session", "bounded-resume",
+                     "--signals", json.dumps(task["execution"]["signals"])]) == 1
+    assert state(project) == before
+    assert sessions.load(project, "codex", "bounded-resume")["execution"]["signals"]["task_type"] == "quick"

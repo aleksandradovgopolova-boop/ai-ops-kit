@@ -146,7 +146,7 @@ def intake_signals_command(missing):
     """
     if not missing:
         return None
-    example = ", ".join(f'"{m["signal"]}":"{(m["allowed"] or ["<значение>"])[0]}"' for m in missing)
+    example = ", ".join(f'"{m["signal"]}":"{m.get("example", (m["allowed"] or ["<значение>"])[0])}"' for m in missing)
     return f"--signals '{{{example}}}'"
 
 
