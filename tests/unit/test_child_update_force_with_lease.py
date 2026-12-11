@@ -38,9 +38,12 @@ def test_permissions_declared() -> None:
     """Permissions задекларированы явно: весь workflow читает, запись — у джобы обновления."""
     doc = yaml.safe_load(TEMPLATE_PATH.read_text(encoding="utf-8"))
     assert doc.get("permissions") == {"contents": "read"}, "на уровне workflow — только чтение"
+    assert doc["jobs"]["resolve"].get("permissions") == {"contents": "read"}, (
+        "resolve обязан быть read-only: verify ≠ write (#1647)")
     perms = doc["jobs"]["update"].get("permissions")
     assert isinstance(perms, dict), "permissions джобы update должны быть словарём"
 
     # Проверяем, что contents и pull-requests явно указаны
     assert "contents" in perms, "contents не указан в permissions"
     assert "pull-requests" in perms, "pull-requests не указан в permissions"
+    assert perms.get("contents") == "write"

@@ -35,7 +35,7 @@ from pathlib import Path
 
 import yaml
 
-from ai_ops_kit.lifecycle import project_session
+from ai_ops_kit.lifecycle import kit_delivery_pin, project_session
 
 PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is_file()),
            Path(__file__).resolve().parents[2])
@@ -260,6 +260,11 @@ def check_update_source(root, installer) -> tuple[int, str]:
         except (OSError, subprocess.TimeoutExpired) as exc:
             revision = f"неизвестен ({exc})"
     source = f"Источник обновления: {package}, версия {target}, коммит {revision}"
+    try:
+        kit_delivery_pin.assert_not_revoked(
+            target, Path(package) / "registry" / "revoked-releases.yaml")
+    except RuntimeError as exc:
+        return 2, f"{source}\n{exc}"
     available, current = (tuple(map(int, v.split("."))) for v in versions)
     if available < current:
         return 2, (f"{source}\nУстановлен Кит {installed}. Обновление до {target} привело бы к откату. "

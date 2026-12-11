@@ -98,11 +98,45 @@ jobs:
         run: |
           python3 -c 'import sys, yaml; print("python", sys.version.split()[0], "· pyyaml", yaml.__version__)' \
             || { echo "на раннере '${{ vars.CI_RUNNER_LINUX }}' нет python3 с pyyaml — поставьте их на машину раннера (кит ставить их в системный python не будет: PEP 668)"; exit 1; }
-      - name: Клонировать parent-кит (инструменты)
+      # ПИН = installed_version + полный SHA (#1647). НЕ clone tip-of-main: сдвиг default branch
+      # не должен менять код записи срезов. Инструменты — только из этого пина.
+      - name: Клонировать parent-кит на пин installed_version
         if: steps.changed.outputs.applicable == 'true'
+        id: kit
         run: |
+          set -euo pipefail
           PARENT=$(python3 -c "import yaml; s=yaml.safe_load(open('.ai-ops.yaml'))['parent']['source']; print(s[4:] if s.startswith('git+') else s)")
-          git clone --depth 1 "$PARENT" "$RUNNER_TEMP/ai-ops-kit"
+          VER=$(python3 -c "import yaml; print(yaml.safe_load(open('.ai-ops.yaml'))['parent']['installed_version'])")
+          DEST="$RUNNER_TEMP/ai-ops-kit"
+          rm -rf "$DEST"
+          git clone --depth 1 --branch "v$VER" "$PARENT" "$DEST" \
+            || { echo "не удалось клонировать kit v$VER из $PARENT — нет тега или доступа"; exit 1; }
+          SHA=$(python3 -c "
+          import re, subprocess, sys
+          from pathlib import Path
+          import yaml
+          root, ver = Path(sys.argv[1]), sys.argv[2].lstrip('v')
+          actual = ''.join((root / 'VERSION').read_text(encoding='utf-8').split())
+          if actual != ver:
+              sys.exit(f'VERSION кита {actual!r} != объявленной {ver!r}')
+          tag = subprocess.run(['git', '-C', str(root), 'describe', '--tags', '--exact-match'],
+                               capture_output=True, text=True)
+          if tag.returncode == 0 and tag.stdout.strip() != f'v{ver}':
+              sys.exit(f'тег {tag.stdout.strip()!r} != v{ver}')
+          sha = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
+          if not re.fullmatch(r'[0-9a-f]{40}', sha):
+              sys.exit(f'нужен полный SHA, получено {sha!r}')
+          rev_path = root / 'registry' / 'revoked-releases.yaml'
+          if rev_path.is_file():
+              data = yaml.safe_load(rev_path.read_text(encoding='utf-8')) or {}
+              for item in data.get('revoked') or []:
+                  if str(item.get('version', '')).lstrip('v') == ver:
+                      sys.exit(f'выпуск v{ver} отозван — запись срезов отказана')
+          print(sha)
+          " "$DEST" "$VER")
+          echo "kit_sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "kit pin ok: v$VER @ $SHA"
+      # READ-ONLY относительно поставки кита: только run_report из пина, без записи в git.
       - name: Записать срезы по затронутым фичам
         if: steps.changed.outputs.applicable == 'true'
         run: |
@@ -110,6 +144,8 @@ jobs:
             echo "срез: features/$fid"
             PYTHONPATH="$RUNNER_TEMP/ai-ops-kit" python3 -m ai_ops_kit.lifecycle.run_report "features/$fid" --record || echo "features/$fid: run_report не смог — пропуск"
           done < "$RUNNER_TEMP/ai-ops-record-features.txt"
+      # WRITE отдельно: коммит истории эффекта. Сюда НЕ входят скрипты свежескачанного parent
+      # за пределами уже проверенного пина — только git add/commit/push локальных снимков.
       - name: Закоммитить снимки
         if: steps.changed.outputs.applicable == 'true'
         run: |

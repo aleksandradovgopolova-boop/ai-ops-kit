@@ -62,7 +62,8 @@ def test_update_decision_executes_in_bash(
 ) -> None:
     """Исполнить реальную строку workflow: YAML/string assertions не ловили лишние кавычки."""
     workflow = yaml.safe_load(TEMPLATE_PATH.read_text(encoding="utf-8"))
-    ver_step = next(s for s in workflow["jobs"]["update"]["steps"] if s.get("id") == "ver")
+    # #1647: resolve (read-only) выбирает версию; update только пишет по уже проверенному SHA.
+    ver_step = next(s for s in workflow["jobs"]["resolve"]["steps"] if s.get("id") == "ver")
     decision = [line for line in ver_step["run"].splitlines() if 'echo "proceed=$(' in line]
     assert len(decision) == 1
     script = decision[0].replace("${{ github.event_name }}", event)
