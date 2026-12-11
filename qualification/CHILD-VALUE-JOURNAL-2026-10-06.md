@@ -57,8 +57,10 @@
 | cv-2026-12-11-ii-sreda-work6 | #1335 п.3 / 2026-12-11T11:45:00Z | fix / extended / Kit 4.18.3 @ `191beaa0` | производительность срез | fix-window | unmatched | **accepted** (owner-delegated 11.12) |
 | cv-2026-12-11-dashboard-kit-3 | #23 / 2026-12-11T11:25:00Z | feature / small / Kit 4.19.0 @ `77307ea4` | slider + file upload | feature-window | unmatched | **accepted** (owner-delegated 11.12) |
 | cv-2026-12-11-dashboard-kit-4 | #43 / 2026-12-11T11:15:00Z | fix / small / Kit 4.19.0 @ `b06a8516` | mobile sticky search (regions) | fix-window | unmatched | **accepted** (owner-delegated 11.12) |
+| cv-2026-12-11-ii-sreda-work7 | #1335 п.1 / 2026-12-11T12:55:00Z | fix / small | регион в форме уточнений | fix-window | unmatched | **in_progress** |
+| cv-2026-12-11-dashboard-kit-5 | #36 / 2026-12-11T12:55:00Z | feature / medium | экспорт обзорного экрана | feature-window | unmatched | **in_progress** |
 
-Всего зарегистрированных наблюдений: **11**; завершённых по приёмке: **10** (ii-sreda 6 + dashboard-kit 4).
+Всего зарегистрированных наблюдений: **13**; завершённых по приёмке: **10** (ii-sreda 6 + dashboard-kit 4; work7 + dk-work5 in flight).
 Автономный контур 11.12: приёмка не блокирует следующую работу.
 Набор когорты открыт до +28 дней от T0 (10.12.2026).
 
