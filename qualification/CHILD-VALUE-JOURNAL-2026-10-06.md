@@ -43,10 +43,13 @@
 | work_id | request / T0 | Тип / сложность / Kit-SHA | Полезное поведение / приёмка | Outcome baseline / окно | Historical match | Состояние |
 |---|---|---|---|---|---|---|
 | cv-2026-12-10-ii-sreda-1265 | #1265 RR-SE / 2026-12-10T13:53:45Z | feature / small / Kit 4.18.3 @ `8e8e7f2` | content-search error + retry, подписанный fallback | fix-window 24h | unmatched | **accepted** (T_useful 11.12.2026) |
-| cv-2026-12-11-ii-sreda-1335-form-scroll | #1335 п.5 / 2026-12-11T08:37:00Z | fix / small / Kit 4.18.3 @ `a2b31d67` | форма уточнений — прокрутка к верху карточки | fix-window 24h | unmatched | **delivered** (#1433 `4ffbb7fe`) |
+| cv-2026-12-11-ii-sreda-1335-form-scroll | #1335 п.5 / 2026-12-11T08:37:00Z | fix / small / Kit 4.18.3 @ `a2b31d67` | форма уточнений — прокрутка к верху карточки | fix-window 24h | unmatched | **accepted** (T_useful owner-delegated 11.12) |
+| cv-2026-12-11-ii-sreda-1335-thumbnails | #1335 п.4 / 2026-12-11T09:15:00Z | fix / small–extended / Kit 4.18.3 | миниатюры на карточках материалов | fix-window | unmatched | **in_progress** |
 
-Всего зарегистрированных наблюдений: **2**; завершённых по приёмке: **1**.
-Work 1 **принята**; work 2 **доставлена** (#1433), окно приёмки.
+| cv-2026-12-11-dashboard-kit-onboarding | Kit sync + work 1 / 2026-12-11T09:18:00Z | onboarding | dashboard-kit в когорту 12+12 | — | unmatched | **in_progress** |
+
+Всего зарегистрированных наблюдений: **4** (ii-sreda 3 + dashboard-kit onboarding); завершённых: **2**.
+Автономный контур 11.12: приёмка не блокирует следующую работу.
 Набор когорты открыт до +28 дней от T0 (10.12.2026).
 
 ## Порядок учёта следующего запроса
