@@ -17,8 +17,8 @@
 
 | Дочка | Когорта (зарегистрировано / завершено) | Примечание |
 |---|---|---|
-| ii-sreda | 8 / 8 | Works 1–8 accepted (посл. `4b905a93` work8 #1413 CI) |
-| dashboard-kit | 6 / 6 | incl. #80 checkout v7 (посл. `4e63dcc7`) |
+| ii-sreda | 9 / 9 | Works 1–9 accepted (посл. `47955c36` work9 #1444 titles) |
+| dashboard-kit | 7 / 7 | incl. #109 `--row-fill` (посл. `921e7b0`) |
 | ai-ops-cockpit | — | Вне текущего набора 12+12 (заменён dashboard-kit 11.12.2026) |
 | Exploratory | 1 (ii-sreda #1143/#1146) | Не в основной когорте; см. [interim JSON](child-value-interim-2026-10-16.json) |
 
