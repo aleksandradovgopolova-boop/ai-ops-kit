@@ -12,7 +12,15 @@
 | Доверенная поставка | validate/record/update: pin version+SHA, verify≠write, отзыв в коде (#1647) | **готово**: [#1737](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/pull/1737) → `6e5f8028` (19:16 МСК) |
 | Восстановление ревью | rebase #1702; одна assignment → один результат; empty turn / resume | **влито**: [#1702](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/pull/1702) → `6fc59366` (19:11 МСК). Живая приёмка empty-turn (900s) — отдельный follow-up |
 
-Итерация 2 в работе: throttle пульта (PR); спорные T0 помечены в журнале. Ещё: пакетный журнал событий, minimal bootstrap, A/B/C инструкций.
+## Итерация 2
+
+| Тема | Статус |
+|---|---|
+| Прореживание status-dashboard | **готово**: [#1739](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/pull/1739) → `0e498e13` |
+| Метки спорных T0 в журнале | **готово**: [#1740](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/pull/1740) → `51d308e7` |
+| bootstrap `--minimal` | **готово**: [#1741](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/pull/1741) → `6ece5cbe` |
+| Пакетный журнал событий | PR [#1742](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/pull/1742): `ai_ops_kit/devtools/child_value_events.py` |
+| A/B/C инструкций | отложено (лабораторный протокол #1403/#1244) |
 
 ## Измеримость когорты (§2)
 

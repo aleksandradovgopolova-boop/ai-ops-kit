@@ -26,6 +26,21 @@
 
 **Окно набора открыто:** `recruitment_started_at` = **2026-12-10T13:53:45Z** (T0 первой включённой работы [ii-sreda #1265](CHILD-VALUE-WORK-2026-12-10-ii-sreda-1265.md)); дедлайн когорты +28 дней от этой метки, если набор не закрыт раньше.
 
+## События волны (пакетный журнал)
+
+С 14.12.2026 факты старта/доставки/приёмки пишутся сразу в
+`qualification/child-value-events.jsonl`, а markdown-сводку журнала публикуют
+**одним PR за волну** (ревью 11.12 §3). Повтор `work_start` не меняет T0; повтор
+факта PR без расхождений — no-op; конфликт помечает метрику «требует сверки».
+
+```bash
+python3 -m ai_ops_kit.devtools.child_value_events --path qualification/child-value-events.jsonl \
+  record-start --work-id … --request-id … --project … --kit-sha … --at …
+python3 -m ai_ops_kit.devtools.child_value_events --path qualification/child-value-events.jsonl \
+  record-delivery --work-id … --repo … --pr-number … --kind pr_merged --at … --sha …
+python3 -m ai_ops_kit.devtools.child_value_events --path qualification/child-value-events.jsonl render
+```
+
 ## Следующий шаг исполнения
 
 1. **Work 2:** [карточка](CHILD-VALUE-WORK-2026-12-11-ii-sreda-1335-form-scroll.md) — PR в ii-sreda, затем приёмка.
