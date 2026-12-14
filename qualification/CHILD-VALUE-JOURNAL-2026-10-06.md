@@ -47,15 +47,15 @@
 | cv-2026-12-11-ii-sreda-1335-thumbnails | #1335 п.4 / 2026-12-11T09:15:00Z | fix / small / Kit 4.18.3 @ `74740f1f` | миниатюры на карточках материалов | fix-window 24h | unmatched | **accepted** (T_useful owner-delegated 11.12) |
 
 | cv-2026-12-11-dashboard-kit-onboarding | Kit sync / 2026-12-11T09:18:00Z | onboarding | dashboard-kit 4.19.0 @ `c18f5a7` | — | unmatched | **completed** |
-| cv-2026-12-11-dashboard-kit-1 | #34 / 2026-12-11T10:05:00Z | fix / small / Kit 4.19.0 @ `bcf5471` | иконки без финансовых Tabler | feature-window | unmatched | **accepted** (owner-delegated 11.12) |
+| cv-2026-12-11-dashboard-kit-1 | #34 / 2026-12-11T10:05:00Z ⚠️ T0 позже PR (открыт 09:21:22Z, merge 10:27:04Z) — **требует сверки** | fix / small / Kit 4.19.0 @ `bcf5471` | иконки без финансовых Tabler | feature-window | unmatched | **accepted** (owner-delegated 11.12); длительность до merge **не для ускорения** |
 
 | cv-2026-12-11-ii-sreda-work4 | #1335 п.1 / 2026-12-11T10:35:00Z | fix / small / Kit 4.18.3 @ `6a5f9cd5` | GroundingLine countUsedSources | fix-window | unmatched | **accepted** (owner-delegated 11.12) |
 
-| cv-2026-12-11-dashboard-kit-2 | #24 / 2026-12-11T10:40:00Z | feature / small / Kit 4.19.0 @ `cbe9f2b` | рецепты строк и loading | feature-window | unmatched | **accepted** (owner-delegated 11.12) |
+| cv-2026-12-11-dashboard-kit-2 | #24 / 2026-12-11T10:40:00Z ⚠️ T0 позже PR (открыт 10:33:00Z, merge 10:53:47Z) — **требует сверки** | feature / small / Kit 4.19.0 @ `cbe9f2b` | рецепты строк и loading | feature-window | unmatched | **accepted** (owner-delegated 11.12); длительность до merge **не для ускорения** |
 
 | cv-2026-12-11-ii-sreda-work5 | #1335 п.2 / 2026-12-11T11:25:00Z | fix / small / Kit 4.18.3 @ `b4c539ec` | одна строка в Сессиях (#1437) | fix-window | unmatched | **accepted** (owner-delegated 11.12) |
 | cv-2026-12-11-ii-sreda-work6 | #1335 п.3 / 2026-12-11T11:45:00Z | fix / extended / Kit 4.18.3 @ `191beaa0` | производительность срез | fix-window | unmatched | **accepted** (owner-delegated 11.12) |
-| cv-2026-12-11-dashboard-kit-3 | #23 / 2026-12-11T11:25:00Z | feature / small / Kit 4.19.0 @ `77307ea4` | slider + file upload | feature-window | unmatched | **accepted** (owner-delegated 11.12) |
+| cv-2026-12-11-dashboard-kit-3 | #23 / 2026-12-11T11:25:00Z ⚠️ T0 позже PR (открыт 11:10:16Z, merge 11:33:54Z) — **требует сверки** | feature / small / Kit 4.19.0 @ `77307ea4` | slider + file upload | feature-window | unmatched | **accepted** (owner-delegated 11.12); длительность до merge **не для ускорения** |
 | cv-2026-12-11-dashboard-kit-4 | #43 / 2026-12-11T11:15:00Z | fix / small / Kit 4.19.0 @ `b06a8516` | mobile sticky search (regions) | fix-window | unmatched | **accepted** (owner-delegated 11.12) |
 | cv-2026-12-11-ii-sreda-work7 | #1335 п.1 / 2026-12-11T12:55:00Z | fix / small / Kit 4.18.3 @ `495c8889` | регион в форме уточнений (#1440) | fix-window | unmatched | **accepted** (owner-delegated 11.12) |
 | cv-2026-12-11-dashboard-kit-5 | #36 / 2026-12-11T12:55:00Z | feature / medium / Kit 4.19.0 @ `6537ee8a` | CSV экспорт обзора (#107) | feature-window | unmatched | **accepted** (owner-delegated 11.12) |
@@ -65,6 +65,13 @@
 Всего зарегистрированных наблюдений: **15**; завершённых по приёмке: **14** (ii-sreda 8 + dashboard-kit 6).
 Автономный контур 11.12: приёмка не блокирует следующую работу.
 Набор когорты открыт до +28 дней от T0 (10.12.2026).
+
+## Метки измерения (ревью 11.12.2026)
+
+Три работы dashboard-kit (#101/#103/#104 → journal work1–3) имеют **T0 позже открытия PR**
+по GitHub (`createdAt` < записанный T0). До сверки их elapsed **не использовать** в расчётах
+ускорения. T0 задним числом не переписываем. Delivery-метка = merge SHA + `mergedAt` GitHub.
+
 
 ## Порядок учёта следующего запроса
 
