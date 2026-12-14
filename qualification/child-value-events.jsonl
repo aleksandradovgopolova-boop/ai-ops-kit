@@ -3,3 +3,7 @@
 {"at": "2026-12-14T13:36:33Z", "kind": "pr_merged", "pr_number": 109, "repo": "aleksandradovgopolova-boop/dashboard-kit", "sha": "921e7b0e4479ebccd5d1295ba4cf00506de809ad", "work_id": "cv-2026-12-14-dashboard-kit-7"}
 {"at": "2026-12-14T13:36:43Z", "decision": "accepted", "kind": "acceptance", "mode": "owner_delegated", "work_id": "cv-2026-12-14-dashboard-kit-7"}
 {"at": "2026-12-14T13:40:00Z", "field": "t0", "kind": "dispute", "reason": "T0 в journal был 12:10:23Z (agent createdAt); воркер зафиксировал coding-start 12:23:14Z в docs/2026-12-14/table-row-fill/README.md", "work_id": "cv-2026-12-14-dashboard-kit-7"}
+{"at": "2026-12-14T12:29:12Z", "kind": "work_start", "kit_sha": "5e48539", "project": "ii-sreda", "request_id": "ii-sreda#1335-titles", "work_id": "cv-2026-12-14-ii-sreda-work9"}
+{"at": "2026-12-14T13:19:45Z", "kind": "pr_opened", "pr_number": 1444, "repo": "Proektnyy-ofis/ii-sreda", "sha": "82075d27976466329c01ac35f686162296744aab", "work_id": "cv-2026-12-14-ii-sreda-work9"}
+{"at": "2026-12-14T13:40:35Z", "kind": "pr_merged", "pr_number": 1444, "repo": "Proektnyy-ofis/ii-sreda", "sha": "47955c368c0264eb9efefee19f360ec58cb95109", "work_id": "cv-2026-12-14-ii-sreda-work9"}
+{"at": "2026-12-14T13:40:35Z", "decision": "accepted", "kind": "acceptance", "mode": "owner_delegated", "work_id": "cv-2026-12-14-ii-sreda-work9"}
