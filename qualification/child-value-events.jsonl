@@ -13,3 +13,4 @@
 {"at": "2026-12-14T14:11:24Z", "decision": "accepted", "kind": "acceptance", "mode": "owner_delegated", "work_id": "cv-2026-12-14-dashboard-kit-8"}
 {"at": "2026-12-14T13:55:41Z", "kind": "work_start", "kit_sha": "d98d65d", "project": "ii-sreda", "request_id": "ii-sreda#1335-chip-clip", "runtime": "cursor-grok", "work_id": "cv-2026-12-14-ii-sreda-work10"}
 {"at": "2026-12-14T14:25:00Z", "kind": "pr_opened", "pr_number": 1446, "repo": "Proektnyy-ofis/ii-sreda", "sha": "c6ea37a522efa9a5b17507ced7cb8ecd6a41d408", "work_id": "cv-2026-12-14-ii-sreda-work10"}
+{"at": "2026-12-14T14:02:19Z", "delivery_kind": "pr_opened", "field": "at", "kind": "dispute", "observed": {"at": "2026-12-14T14:02:19Z"}, "pr_number": 1446, "reason": "требует сверки", "recorded": {"at": "2026-12-14T14:25:00Z"}, "repo": "Proektnyy-ofis/ii-sreda", "work_id": "cv-2026-12-14-ii-sreda-work10"}

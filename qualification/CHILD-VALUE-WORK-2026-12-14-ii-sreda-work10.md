@@ -11,4 +11,6 @@
 | ISO | Событие |
 |---|---|
 | 2026-12-14T13:55:41Z | T0 (immutable): coding-start |
-| 2026-12-14T14:25:00Z | PR #1446 открыт (время provisional — сверка с GitHub `createdAt` после ответа воркера) |
+| 2026-12-14T14:25:00Z | PR #1446 открыт (проvisional в journal) |
+| 2026-12-14T14:02:19Z | GitHub `createdAt` от watcher — **dispute `at`** (не переписываем immutable open; метрика elapsed до сверки) |
+| ~14:28Z | rebase на main после #1445; head `67fa3763` — ждём product CI → squash-merge |
