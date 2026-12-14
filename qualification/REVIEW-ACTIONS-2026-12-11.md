@@ -12,8 +12,8 @@
 | Доверенная поставка | validate/record/update: pin version+SHA, verify≠write, отзыв в коде (#1647) | **готово**: [#1737](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/pull/1737) → `6e5f8028` (19:16 МСК) |
 | Восстановление ревью | rebase #1702; одна assignment → один результат; empty turn / resume | **влито**: [#1702](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/pull/1702) → `6fc59366` (19:11 МСК). Живая приёмка empty-turn (900s) — отдельный follow-up |
 
-Отложено на итерацию 2: пакетный журнал, прореживание status-dashboard, minimal bootstrap, A/B/C инструкций.
+Итерация 2 в работе: throttle пульта (PR); спорные T0 помечены в журнале. Ещё: пакетный журнал событий, minimal bootstrap, A/B/C инструкций.
 
 ## Измеримость когорты (§2)
 
-До новых расчётов ускорения: три спорные длительности dashboard-kit (#101/#103/#104) помечать «требует сверки»; T0 не переписывать. Delivery-метка = merge SHA+время из GitHub.
+До новых расчётов ускорения: три спорные длительности dashboard-kit (#101/#103/#104) **помечены** «требует сверки» в журнале; T0 не переписан. Delivery-метка = merge SHA+время из GitHub.
