@@ -329,13 +329,16 @@ def _hook_project(runtime, payload):
     return root, f"Агент сейчас в другом worktree. Проверяю сессию в {root}. "
 
 
-# Cursor / Grok Build шлёт пред-хуки без постановки задачи; не блокируем Cloud-агента.
+# Cursor / Grok Build шлёт пред-хуки без постановки задачи. Хост часто вызывает
+# тот же team_hook с --runtime claude-code|codex (выбор CLI — только эти два),
+# поэтому noop не ограничен ярлыками cursor/grok: иначе required team_session
+# останавливает Cloud-агента «неподдерживаемое событие».
 _CURSOR_ADVISORY_EVENTS = frozenset({"beforeSubmitPrompt"})
 
 
 def hook(runtime, payload):
     event = payload.get("hook_event_name")
-    if event in _CURSOR_ADVISORY_EVENTS and runtime in ("cursor", "grok"):
+    if event in _CURSOR_ADVISORY_EVENTS:
         return {}
     if event == "Stop":
         notice = ""
