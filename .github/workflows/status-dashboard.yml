@@ -13,9 +13,12 @@ on:
   schedule:
     - cron: "17 * * * *"       # полный reconcile каждый час; events ускоряют обновление
   workflow_dispatch: {}         # ручной запуск из вкладки Actions
+  # Только completed: requested/in_progress плодили сотни отменённых сборок
+  # (замер 11.12.2026 14–16 МСК: 215 запусков пульта, расчётная группировка → ~56).
+  # Свежесть перед публикацией сохраняется; live-статусы — при открытии страницы.
   workflow_run:
     workflows: [package-quality, docs, pr-smoke, nightly-quality, nightly-coverage, release]
-    types: [requested, in_progress, completed]
+    types: [completed]
   issues:
     types: [opened, edited, closed, reopened, deleted, transferred, milestoned, demilestoned]
   push:

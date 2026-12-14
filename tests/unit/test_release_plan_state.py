@@ -188,6 +188,9 @@ def test_publisher_runs_trusted_checkout_serially_without_new_token_permissions(
     workflow = yaml.safe_load(source)
     assert workflow["permissions"] == {"contents": "read", "issues": "read", "actions": "read", "pages": "write", "id-token": "write"}
     assert workflow["concurrency"]["cancel-in-progress"] is False
+    # requested/in_progress раздували Actions; обновление — по завершению нужных проверок.
+    # PyYAML читает ключ `on` как True.
+    assert workflow[True]["workflow_run"]["types"] == ["completed"]
     assert workflow["jobs"]["build-and-deploy"]["if"] == "${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
     assert "pull_request_target" not in source
     steps = workflow["jobs"]["build-and-deploy"]["steps"]
