@@ -117,6 +117,11 @@ def main(argv=None):
     parser.add_argument("--demo", action="store_true", help="Try the existing isolated offline sample / Попробовать на временном sample")
     parser.add_argument("--language", choices=("ru", "en"), default="ru", help="Bootstrap messages only / Язык сообщений подготовки")
     parser.add_argument("--wheelhouse", type=Path, help="Optional trusted local wheel cache; no package index / Доверенный локальный кеш wheel, без индекса")
+    parser.add_argument(
+        "--minimal",
+        action="store_true",
+        help="Pass setup --minimal (rules/hooks footprint; CI workflows opt-in) / Передать setup --minimal",
+    )
     args = parser.parse_args(argv)
     if args.demo == (args.project is not None):
         parser.error("Choose project OR --demo / Укажите проект ИЛИ --demo")
@@ -124,6 +129,8 @@ def main(argv=None):
         if sys.version_info < (3, 12) or sys.platform not in ("darwin", "linux"):
             raise RuntimeError("Requires Python 3.12+ on macOS/Linux / Нужен Python 3.12+ на macOS/Linux")
         command(["git", "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if args.demo and args.minimal:
+            parser.error("--minimal applies only to project setup / --minimal только для setup проекта")
         if args.demo:
             entry = SOURCE / "examples/first-session/demo.py"
             if not entry.is_file():
@@ -139,6 +146,8 @@ def main(argv=None):
                 raise RuntimeError("Target is not a Git worktree / Проект не является рабочей копией Git")
             command(["git", "-C", str(project), "rev-parse", "--verify", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace")
             entry, extra = SOURCE / "installer/ai_ops.py", ["setup", str(project)]
+            if args.minimal:
+                extra.append("--minimal")
         if args.wheelhouse is not None and not args.wheelhouse.is_dir():
             raise RuntimeError("Wheel cache directory missing / Нет каталога кеша wheel")
         for part in (SOURCE / ".ai", SOURCE / ".ai/runtime", SOURCE / ".ai/runtime/bootstrap"):

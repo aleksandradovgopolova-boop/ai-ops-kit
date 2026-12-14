@@ -70,6 +70,33 @@ def test_delegates_to_existing_setup_without_shell(bootstrap, project, monkeypat
     assert (project / "product.txt").read_text(encoding="utf-8") == "keep this\n"
 
 
+def test_minimal_flag_is_forwarded_to_setup(bootstrap, project, monkeypatch):
+    calls = []
+    monkeypatch.setattr(bootstrap, "prepare_environment", lambda *a, **k: Path(sys.executable))
+    real = bootstrap.command
+
+    def record(argv, **kwargs):
+        if argv[0] == "git":
+            return real(argv, **kwargs)
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(bootstrap, "command", record)
+    assert bootstrap.main([str(project), "--minimal"]) == 0
+    assert calls[0] == [
+        sys.executable,
+        str(bootstrap.SOURCE / "installer/ai_ops.py"),
+        "setup",
+        str(project),
+        "--minimal",
+    ]
+
+
+def test_minimal_is_refused_with_demo(bootstrap):
+    with pytest.raises(SystemExit):
+        bootstrap.main(["--demo", "--minimal"])
+
+
 def test_dependency_failure_never_runs_setup_or_writes_target(bootstrap, project, monkeypatch):
     before = (project / "product.txt").read_bytes()
 
