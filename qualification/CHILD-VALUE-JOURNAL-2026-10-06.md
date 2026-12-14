@@ -61,7 +61,7 @@
 | cv-2026-12-11-dashboard-kit-5 | #36 / 2026-12-11T12:55:00Z | feature / medium / Kit 4.19.0 @ `6537ee8a` | CSV экспорт обзора (#107) | feature-window | unmatched | **accepted** (owner-delegated 11.12) |
 | cv-2026-12-11-ii-sreda-work8 | #1413 / 2026-12-11T13:35:00Z | fix / small / Kit 4.18.3 @ `4b905a93` | CI pool runner (#1442) | fix-window | unmatched | **accepted** (owner-delegated 11.12) |
 | cv-2026-12-11-dashboard-kit-6 | PR #80 / 2026-12-11T13:35:00Z | chore / small / Kit 4.19.0 @ `4e63dcc7` | actions/checkout v7 (#80) | fix-window | unmatched | **accepted** (owner-delegated 11.12) |
-| cv-2026-12-14-dashboard-kit-7 | row-fill / 2026-12-14T12:10:23Z | fix / small / Kit 4.19.0 @ `921e7b0` | zebra+sticky через `--row-fill` (#109) | fix-window | unmatched | **accepted** (owner-delegated 14.12); PR closed после direct squash push |
+| cv-2026-12-14-dashboard-kit-7 | row-fill / 2026-12-14T12:10:23Z ⚠️ воркер coding-start 12:23:14Z — **требует сверки** | fix / small / Kit 4.19.0 @ `921e7b0` | zebra+sticky через `--row-fill` (#109) | fix-window | unmatched | **accepted** (owner-delegated 14.12); PR closed после direct squash push; elapsed до merge **не для ускорения** до сверки T0 |
 
 Всего зарегистрированных наблюдений: **16**; завершённых по приёмке: **15** (ii-sreda 8 + dashboard-kit 7).
 Автономный контур 11.12: приёмка не блокирует следующую работу.

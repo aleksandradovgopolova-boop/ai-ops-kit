@@ -2,3 +2,4 @@
 {"at": "2026-12-14T12:55:22Z", "kind": "pr_opened", "pr_number": 109, "repo": "aleksandradovgopolova-boop/dashboard-kit", "sha": "18fdfd6ec99cf3c51afd969025273a115223b961", "work_id": "cv-2026-12-14-dashboard-kit-7"}
 {"at": "2026-12-14T13:36:33Z", "kind": "pr_merged", "pr_number": 109, "repo": "aleksandradovgopolova-boop/dashboard-kit", "sha": "921e7b0e4479ebccd5d1295ba4cf00506de809ad", "work_id": "cv-2026-12-14-dashboard-kit-7"}
 {"at": "2026-12-14T13:36:43Z", "decision": "accepted", "kind": "acceptance", "mode": "owner_delegated", "work_id": "cv-2026-12-14-dashboard-kit-7"}
+{"at": "2026-12-14T13:40:00Z", "field": "t0", "kind": "dispute", "reason": "T0 в journal был 12:10:23Z (agent createdAt); воркер зафиксировал coding-start 12:23:14Z в docs/2026-12-14/table-row-fill/README.md", "work_id": "cv-2026-12-14-dashboard-kit-7"}
