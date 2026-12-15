@@ -3,8 +3,9 @@
 
 Отметка `[x]` в плане задачи (`openspec/changes/<id>/tasks.md`) или в критериях приёмки
 (`features/<wid>/spec.yaml -> sections.acceptance_criteria`, явные `--file`) обязана называть
-существующий файл реализации или теста. Логика и честная граница доказательства — в
-`ai_ops_kit/checks/phantom_completion.py`; здесь только разбор аргументов и вывод.
+существующий файл реализации или теста. Документация доказательством не является. Логика и
+честная граница доказательства — в `ai_ops_kit/checks/phantom_completion.py`; здесь только
+разбор аргументов и вывод.
 
 Использование:
   validate_phantom_completion.py [<корень>] [--file <markdown>]... [--json]

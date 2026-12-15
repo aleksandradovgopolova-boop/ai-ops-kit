@@ -6,12 +6,17 @@
 объявлено выполненным.
 
 ЧТО СЧИТАЕТСЯ ДОКАЗАТЕЛЬСТВОМ (решено по коду кита, а не придумано). Ссылка в тексте отмеченного
-пункта (с его строками-продолжениями) на СУЩЕСТВУЮЩИЙ файл репозитория: `путь` в обратных кавычках
-или голый путь с «/» и расширением, `путь:12`/`путь:12-20`, цель markdown-ссылки `[т](путь)`,
-каталог `src/`; для теста — `путь::имя`. `путь::имя` — СЛАБАЯ привязка: проверяется лишь, что имя
-встречается в файле, а не что там определён такой тест. Блоки кода (```/~~~) пунктами не считаются. Опора — два прецедента: `evidence`/`finding` в плане обязаны резолвиться от корня
-(`planning.delivery_plan`), а цитата судьи заземляется в названном файле (`engine.acceptance_verify`).
-Ссылка на несуществующий файл хуже её отсутствия — она краснеет так же, как отсутствие ссылки.
+пункта (с его строками-продолжениями) на СУЩЕСТВУЮЩИЙ файл реализации или теста: `путь` в обратных
+кавычках или голый путь с «/» и расширением, `путь:12`/`путь:12-20`, цель markdown-ссылки `[т](путь)`,
+каталог кода/тестов `src/`; для теста — `путь::имя`. `путь::имя` — СЛАБАЯ привязка: проверяется лишь,
+что имя встречается в файле, а не что там определён такой тест. Документация (`.md`/`.rst`/…,
+`docs/`, LICENSE) доказательством НЕ является — иначе «готово» закрывалось бы ссылкой на уже
+существующий README (ложный clean). Классификация путей — та же, что у `regression_evidence`
+(`is_doc_path` / `is_test_path`: тест важнее документа, конфиги считаются кодом). Блоки кода
+(```/~~~) пунктами не считаются. Опора — два прецедента: `evidence`/`finding` в плане обязаны
+резолвиться от корня (`planning.delivery_plan`), а цитата судьи заземляется в названном файле
+(`engine.acceptance_verify`). Ссылка на несуществующий файл хуже её отсутствия — она краснеет так
+же, как отсутствие ссылки.
 
 ЧЕСТНАЯ ГРАНИЦА. Эвристики по глаголам («удалить `src/old.py`») нет: ссылка на удалённый файл
 краснеет, а причина подсказывает пометить намеренное удаление «без кода: удалён». Ссылка доказывает, что отметка ПРИВЯЗАНА к реальному коду или тесту, а не что
@@ -59,6 +64,12 @@ _TRIM = ",.;:!?()[]{}«»\"'"
 _SLASHLESS_EXT = {"py", "md", "yaml", "yml", "json", "toml", "js", "mjs", "ts", "tsx", "jsx", "sh",
                   "txt", "cfg", "ini", "go", "rs", "java", "kt", "swift", "rb", "css", "html", "sql"}
 _SPEC_TEXT_KEYS = ("content", "text", "value")
+# Документация ≠ реализация: зеркало gates/regression_evidence (checks не импортирует gates вверх).
+_DOC_SUFFIXES = (".md", ".markdown", ".rst", ".txt", ".adoc")
+_DOC_NAMES = ("LICENSE", "NOTICE", "CODEOWNERS")
+_DOC_DIR_SEGMENTS = ("docs", "doc", "documentation")
+_TEST_MARKERS = ("test_", "_test.", ".test.", ".spec.", "_spec.")
+_TEST_DIRS = ("tests/", "test/", "__tests__/", "spec/")
 
 
 class SourceError(Exception):
@@ -70,6 +81,36 @@ def _rel(path: Path, root: Path) -> str:
         return path.resolve().relative_to(root.resolve()).as_posix()
     except ValueError:
         return path.as_posix()
+
+
+def _norm(path: str) -> str:
+    return path.replace("\\", "/").lstrip("./")
+
+
+def is_test_path(path: str) -> bool:
+    """Тест по соглашению имён/каталогов — как regression_evidence.is_test_path."""
+    p = _norm(path)
+    name = p.rstrip("/").rsplit("/", 1)[-1]
+    if any(seg in p for seg in _TEST_DIRS):
+        return True
+    return name.startswith("test_") or any(m in name for m in _TEST_MARKERS)
+
+
+def is_doc_path(path: str) -> bool:
+    """Документация по суффиксу/имени/каталогу — как regression_evidence.is_doc_path + docs/."""
+    p = _norm(path)
+    name = p.rstrip("/").rsplit("/", 1)[-1]
+    if name in _DOC_NAMES or any(name.endswith(x) for x in _DOC_SUFFIXES):
+        return True
+    segments = [s for s in p.rstrip("/").split("/") if s]
+    return any(seg in _DOC_DIR_SEGMENTS for seg in segments)
+
+
+def is_implementation_evidence(path: str) -> bool:
+    """Доказательство выполнения — код или тест; документация не считается (тест важнее документа)."""
+    if is_test_path(path):
+        return True
+    return not is_doc_path(path)
 
 
 def _candidate(token: str, backticked: bool):
@@ -100,14 +141,22 @@ def references(text: str) -> list:
 
 
 def _resolve_problem(root: Path, path: str, name) -> str | None:
-    """None — ссылка резолвится; иначе причина продуктовым языком."""
+    """None — ссылка резолвится как реализация/тест; иначе причина продуктовым языком."""
     target = (root / path).resolve()
     if not target.is_relative_to(root.resolve()):
         return f"`{path}` указывает за пределы репозитория"
     if path.endswith("/"):
-        return None if target.is_dir() else f"названный каталог `{path}` не существует"
+        if not target.is_dir():
+            return f"названный каталог `{path}` не существует"
+        if not is_implementation_evidence(path):
+            return (f"названный каталог `{path}` — документация, а не реализация или тест "
+                    f"(для пункта без кода — «без кода: <причина>»)")
+        return None
     if not target.is_file():
         return f"названный файл `{path}` не существует"
+    if not is_implementation_evidence(path):
+        return (f"названный файл `{path}` — документация, а не реализация или тест "
+                f"(для пункта без кода — «без кода: <причина>»)")
     if name:
         leaf = name.split("::")[-1].split("[")[0].split(".")[-1]
         try:
@@ -151,15 +200,31 @@ def checked_items(text: str) -> list:
 
 
 def judge_item(root: Path, item: dict) -> dict:
-    """Один отмеченный пункт -> {'status': proven|exempt|phantom, 'kind', 'reason'}."""
+    """Один отмеченный пункт -> {'status': proven|exempt|phantom, 'kind', 'reason'}.
+
+    Доказательство — ссылки на существующий код/тест без битых путей. Битая ссылка портит пункт
+    даже рядом с валидной (как в исходном стороже). Документация сама по себе не доказывает;
+    если рядом есть код/тест и нет битых путей — документационный шум не портит.
+    """
     refs = references(item["text"])
-    problems = [p for p in (_resolve_problem(root, path, name) for path, name in refs) if p]
+    ok, problems, non_impl = [], [], []
+    for path, name in refs:
+        problem = _resolve_problem(root, path, name)
+        if problem is None:
+            ok.append(path)
+        elif "документация, а не реализация или тест" in problem:
+            non_impl.append(problem)
+        else:
+            problems.append(problem)
     if problems:
         return {"status": "phantom", "kind": "dangling_reference",
                 "reason": "отмечено выполненным, но " + "; ".join(problems)
                 + " (если файл удалён намеренно — пометь пункт «без кода: удалён»)"}
-    if refs:
+    if ok:
         return {"status": "proven", "kind": None, "reason": None}
+    if non_impl:
+        return {"status": "phantom", "kind": "non_implementation_reference",
+                "reason": "отмечено выполненным, но " + "; ".join(non_impl)}
     ex = _EXEMPT.search(item["text"])
     if ex:
         reason = ex["reason"].strip()

@@ -4429,12 +4429,13 @@ raises:
     what: substantive_files
     from_count: 714
     to_count: 716
-    measured_before: null
-    measured_after: null
+    measured_before: 711
+    measured_after: 713
     work: "spec-converges-and-traces-to-code-and-tests (#1404, срез 1): сторож фантомных отметок"
     files: [ai_ops_kit/checks/phantom_completion.py, ai_ops_kit/validation/validate_phantom_completion.py]
     why_it_works_in_the_child: >-
       Отметки о выполнении живут в плане задачи и критериях приёмки дочернего проекта
       (openspec/changes/*/tasks.md, features/*/spec.yaml); у кита их проверять почти нечего.
       Валидатор зовётся в проекте процессом, ядро проверки — рядом в checks. Потолок
-      поднят на два поставляемых файла относительно базы main (714).
+      поднят на два поставляемых файла относительно базы main (714→716); managed_set на
+      этой ветке — 713 с обоими модулями (на 2 больше базы без них).

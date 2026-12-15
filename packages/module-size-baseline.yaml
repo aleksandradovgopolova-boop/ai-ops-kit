@@ -22,9 +22,17 @@ threshold: 700
 ceilings:
   ai_ops_kit/cli/ai_ops_cli.py: 709
   installer/asset_ops.py: 700
-  installer/delivery_ops.py: 709
+  installer/delivery_ops.py: 711
 
 raises:
+  - at: '2026-12-15'
+    what: raise_ceiling
+    from: 'installer/delivery_ops.py = 709'
+    to: 'installer/delivery_ops.py = 711'
+    work: 'feat(gates): сторож фантомных отметок (#1404) — поставка validate_phantom_completion'
+    why: >-
+      В RUNTIME_VALIDATORS добавлена одна строка имени валидатора и однострочный комментарий
+      (#1404); без новых функций. Потолок поднят ровно на измеренный прирост.
   - at: '2026-12-10'
     what: raise_ceiling
     from: >-

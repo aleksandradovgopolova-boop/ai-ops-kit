@@ -7,12 +7,12 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+import ambient
 from ai_ops_kit.checks import phantom_completion as pc
 
 REPO = Path(__file__).resolve().parents[2]
@@ -202,8 +202,8 @@ def test_source_really_read_and_nothing_written(repo):
 # ─── вход процессом ──────────────────────────────────────────────────────────────────────────────
 
 def _run(*args):
-    return subprocess.run([sys.executable, str(VALIDATOR), *map(str, args)],
-                          capture_output=True, text=True, timeout=60)
+    # Без ambient editable-пояс машины указывает на чужой клон без нового модуля.
+    return ambient.run([VALIDATOR, *args], cwd=REPO, base=REPO, timeout=60)
 
 
 def test_validator_exit_codes_and_json(repo):
@@ -278,3 +278,30 @@ def test_dangling_reason_suggests_marking_intentional_removal(repo):
     rep = pc.scan(repo)
     assert rep["verdict"] == "phantom"
     assert "без кода: удалён" in rep["findings"][0]["reason"]
+
+
+# ─── false-clean: документация не доказывает выполнение ─────────────────────────────────────────
+
+@pytest.mark.parametrize("ref,setup", [
+    ("`docs/overview.md`", lambda r: _write(r, "docs/overview.md", "# overview\n")),
+    ("docs/overview.md", lambda r: _write(r, "docs/overview.md", "# overview\n")),
+    ("`README.md`", lambda r: _write(r, "README.md", "# hi\n")),
+    ("`docs/`", lambda r: (r / "docs").mkdir(parents=True, exist_ok=True)),
+    ("docs/", lambda r: (r / "docs").mkdir(parents=True, exist_ok=True)),
+])
+def test_docs_only_reference_is_not_clean(repo, ref, setup):
+    """Контракт требует код/тест: существующий docs-путь НЕ даёт clean (ложный зелёный)."""
+    setup(repo)
+    _tasks(repo, f"- [x] 1.1 готово — {ref}\n")
+    rep = pc.scan(repo)
+    assert rep["verdict"] == "phantom", rep
+    (f,) = rep["findings"]
+    assert f["kind"] == "non_implementation_reference"
+    assert "документация" in f["reason"]
+
+
+def test_docs_plus_code_reference_is_clean(repo):
+    """Документационный шум не портит пункт, если рядом назван существующий код."""
+    _write(repo, "docs/overview.md", "# overview\n")
+    _tasks(repo, "- [x] 1.1 `docs/overview.md` и `src/pricing.py`\n")
+    assert pc.scan(repo)["verdict"] == "clean"
