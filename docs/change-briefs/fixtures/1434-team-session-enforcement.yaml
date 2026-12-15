@@ -1,0 +1,50 @@
+# Детерминированные сценарии enforcement #1434 без live Claude/Codex аккаунтов.
+# Не является живой приёмкой и не закрывает критерии двух независимых участников.
+schema_version: 1
+status: fixture-only-not-live-acceptance
+evidence_kind: synthetic-hook-cli-and-doctor
+issue: 1434
+loaded_by_runtime: false
+execution_permitted_by_this_file: false
+invariants:
+- UserPromptSubmit refusal uses decision:block, never Stop continue:false
+- Stop refusal keeps continue:false to avoid paid model loops
+- SessionStart refusal is visible additionalContext, not Stop wire shape
+- doctor required mode blocks when hooks/instructions are broken
+- fixture success does not mark live two-account acceptance done
+cases:
+- id: healthy-user-prompt-records-pending
+  runtime: [claude-code, codex]
+  setup: team_session=required; hooks intact
+  events: [UserPromptSubmit]
+  expected:
+    decision: absent
+    continue: not-false
+    task_status: pending
+    accepted: false
+- id: second-prompt-after-config-block
+  runtime: [claude-code, codex]
+  setup: team_session=required; target runtime hooks emptied
+  events: [UserPromptSubmit, UserPromptSubmit]
+  expected:
+    first_decision: block
+    second_decision: block
+    second_continue_key: absent
+    stop_continue: false
+    accepted: false
+- id: session-start-and-doctor-on-broken-hooks
+  runtime: [claude-code, codex]
+  setup: team_session=required; target runtime hooks emptied
+  events: [SessionStart, doctor.assess]
+  expected:
+    session_start_shape: hookSpecificOutput
+    context_mentions: [повреждено, doctor]
+    doctor_ok: false
+    doctor_blocking: true
+    doctor_exit: 1
+    no_session_task: true
+live_still_required:
+- two independent human accounts
+- Claude Code and Codex on the same project commit
+- clean clone without author global settings
+- intentional disable/skip negative under real trust UI

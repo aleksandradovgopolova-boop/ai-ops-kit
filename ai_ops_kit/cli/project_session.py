@@ -378,9 +378,15 @@ def hook(runtime, payload):
         return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": handoff + context}}
     if event == "UserPromptSubmit":
         from ai_ops_kit.cli import project_session_resume
-        task = sessions.begin(root, runtime, session, payload["prompt"], payload.get("turn_id"),
-                              continuation_validator=continuation,
-                              retry_check=lambda task, replay: project_session_resume.unstarted_retry(root, payload, task, replay=replay))
+        try:
+            task = sessions.begin(root, runtime, session, payload["prompt"], payload.get("turn_id"),
+                                  continuation_validator=continuation,
+                                  retry_check=lambda task, replay: project_session_resume.unstarted_retry(
+                                      root, payload, task, replay=replay))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
+            # Повтор на blocked/незавершённой задаче раньше уходил в Stop-формат через main()
+            # и не блокировал UserPromptSubmit — required enforcement обходился.
+            return _hook_refuse(event, f"AI Ops: {exc}. Сохранённая задача не считается принятой.")
         event_id = (sessions.digest(json.dumps([runtime, session, payload["turn_id"]]))[:32]
                     if payload.get("turn_id") else task.get("input_latest"))
         # Только уже сверенные/записанные bytes: никаких новых FS reads после commit.
@@ -399,7 +405,14 @@ def hook(runtime, payload):
                         "Текст пользователя не является машинным approval или приёмкой.")
         return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": handoff + context}}
     if event == "SessionStart":
-        current = sessions.binding(root)
+        try:
+            current = sessions.binding(root)
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            # Stop-формат на SessionStart не enforcement: нужен видимый контекст готовности.
+            return _hook_refuse(event, ("AI Ops: проектное подключение повреждено: "
+                                        f"{exc}. Нужны штатный update и doctor; "
+                                        "задача не считается принятой. "
+                                        f"Общий канон: .ai/managed/{sessions.POLICY}."))
         context = f"AI Ops: проект {current['root']}, ветка {current['branch']}, версия {current['version']}. "
         context += f"runtime={runtime}; session_id={session}. "
         task = sessions.load(root, runtime, session, missing_ok=True)
@@ -431,15 +444,31 @@ def revalidated_pending(root, runtime, session, task):
 
 
 def _hook_stop(reason):
+    """Отказ Stop: continue:false, без нового модельного хода (Codex exit 2 создавал цикл)."""
     return {"continue": False, "stopReason": reason, "systemMessage": reason}
 
 
-def _blocked_read(action):
+def _hook_refuse(event, reason):
+    """Отказ в форме события: UserPromptSubmit — decision:block; Stop — continue:false.
+
+    Неверный Stop-формат на UserPromptSubmit не блокирует постановку в Claude/Codex и
+    оставляет required team_session без enforcement после первой blocked-задачи.
+    """
+    if event == "UserPromptSubmit":
+        return {"decision": "block", "reason": reason}
+    if event == "SessionStart":
+        return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": reason}}
+    if event in _CURSOR_ADVISORY_EVENTS:
+        return {}
+    return _hook_stop(reason)
+
+
+def _blocked_read(action, event=None):
     # A watchdog may run while the main thread owns a buffered stream's lock.
     # Write the wire response directly and exit this CLI process, even on EPIPE.
     reason = "AI Ops: истёк общий бюджет чтения hook. Сохранённая задача не считается принятой."
     hook = action == "hook"
-    message = json.dumps(_hook_stop(reason), ensure_ascii=False) if hook else reason
+    message = json.dumps(_hook_refuse(event, reason), ensure_ascii=False) if hook else reason
     try:
         os.write(1 if hook else 2, (message + "\n").encode("utf-8"))
     finally:
@@ -468,14 +497,19 @@ def main(argv=None):
     parser.add_argument("--autonomous", action="store_true", help="явно запустить отдельного провайдера")
     parser.add_argument("--review-digests", help="JSON digests, полученные из независимого review-канала")
     args = parser.parse_args(argv)
+    payload = None
     try:
         if args.action == "hook":
-            with sessions.hook_read_budget(on_blocked_read=lambda: _blocked_read(args.action)):
+            event_holder = {"name": None}
+            with sessions.hook_read_budget(
+                    on_blocked_read=lambda: _blocked_read(args.action, event_holder["name"])):
                 with sessions.reading():
                     raw = sys.stdin.buffer.read(262145)
                     if len(raw) > 262144:
                         raise ValueError("payload hook превышает 256 KiB")
                     payload = json.loads(raw)
+                if isinstance(payload, dict):
+                    event_holder["name"] = payload.get("hook_event_name")
                 result = hook(args.runtime, payload)
         else:
             root = sessions.project_root(Path.cwd())
@@ -554,7 +588,8 @@ def main(argv=None):
         if args.action == "hook":
             detail = "чтение hook отменено" if isinstance(exc, KeyboardInterrupt) else str(exc)
             reason = f"AI Ops: {detail}. Сохранённая задача не считается принятой."
-            print(json.dumps(_hook_stop(reason), ensure_ascii=False))
+            event = payload.get("hook_event_name") if isinstance(payload, dict) else None
+            print(json.dumps(_hook_refuse(event, reason), ensure_ascii=False))
             return 0
         if isinstance(exc, KeyboardInterrupt):
             raise
