@@ -74,7 +74,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Существующий toolchain CI
-        run: pip install 'pyyaml==6.*' 'pytest==9.*' 'pytest-xdist==3.*' 'hypothesis==6.*' 'ruff==0.17.4'
+        run: pip install 'pyyaml==6.*' 'pytest==9.*' 'pytest-xdist==3.*' 'hypothesis==6.*' 'ruff==0.17.7'
       - name: База и кандидат на одной машине под одной lease
         working-directory: candidate
         env:
