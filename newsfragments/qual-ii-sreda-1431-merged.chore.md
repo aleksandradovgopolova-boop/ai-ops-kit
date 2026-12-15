@@ -1,1 +1,0 @@
-Журнал child-value: merge владельцем ii-sreda #1431 (managed hook Cloud на Kit 4.18.3).

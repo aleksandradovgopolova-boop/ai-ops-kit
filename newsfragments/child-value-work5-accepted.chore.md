@@ -1,1 +1,0 @@
-Журнал child-value: work5 ii-sreda (#1437 → `b4c539ec`) принята owner-delegated.
