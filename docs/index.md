@@ -62,6 +62,7 @@ AI сопровождает продукт на всём жизненном ци
 - [Учёт проектов](agent-guides/adoption-measurement.md) — добровольное согласие, просмотр выгрузки и отзыв без сети.
 - [platform-model.md](platform-model.md) — модель платформы на одном экране.
 - [release-channels.md](release-channels.md) — каналы релиза и как зарабатывается `stable`.
+- [owner-notes-4.19.1.md](release/owner-notes-4.19.1.md) — слой А описания выпуска 4.19.1 для владельца.
 - [parallel-work.md](parallel-work.md) — параллельная работа над одним репозиторием без «беговой дорожки».
 - [parallel-sessions.md](parallel-sessions.md) — несколько сессий в одном репозитории.
 - [qualification-runbook.md](qualification-runbook.md) — runbook живой квалификации на дочках.

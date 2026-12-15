@@ -252,15 +252,33 @@ def test_record_pin_clone_ignores_poisoned_default_branch(tmp_path):
 
 @pytest.mark.unit
 def test_no_new_managed_files_and_no_release_claims_edit():
-    """Ни нового registry-файла, ни правки координационного release-claims в этой ветке."""
+    """Ни нового registry-файла отзыва; orphan-правка release-claims без bump VERSION запрещена.
+
+    `release_bump` обязан синхронно поднимать `VERSION` и `registry/release-claims.yaml` —
+    согласованная правка в том же PR разрешена. Правка claims без VERSION (или с другой
+    версией) — orphan edit, краснеет.
+    """
     assert not (KIT / "registry" / "revoked-releases.yaml").exists()
     assert not (KIT / "ai_ops_kit" / "lifecycle" / "kit_delivery_pin.py").exists()
     from ai_ops_kit.lifecycle.child_doctor import REVOKED_RELEASES
     assert isinstance(REVOKED_RELEASES, frozenset)
-    # Координационный файл не менялся относительно main (parallel-safety).
-    r = subprocess.run(
+    claims_changed = subprocess.run(
         ["git", "-C", str(KIT), "diff", "--name-only", "origin/main", "--",
          "registry/release-claims.yaml"],
         capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    if not claims_changed:
+        return
+    version_changed = subprocess.run(
+        ["git", "-C", str(KIT), "diff", "--name-only", "origin/main", "--", "VERSION"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    assert version_changed, (
+        "registry/release-claims.yaml изменён без VERSION — orphan edit; "
+        "release_bump поднимает оба файла вместе"
     )
-    assert r.stdout.strip() == ""
+    claims = yaml.safe_load((KIT / "registry" / "release-claims.yaml").read_text(encoding="utf-8"))
+    version = (KIT / "VERSION").read_text(encoding="utf-8").strip()
+    assert str(claims.get("version", "")).strip() == version, (
+        f"version в release-claims ({claims.get('version')!r}) != VERSION ({version!r})"
+    )
