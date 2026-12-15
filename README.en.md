@@ -123,3 +123,7 @@ Commercial use (in a company, paid product or service) and resale require a comm
 license: contact the author through her [GitHub profile](https://github.com/aleksandradovgopolova-boop).
 
 Versions published before this change, up to and including 4.12.0, remain under MIT.
+
+Pre-license-change contributions and attribution after the history rewrite remain an
+open legal question ([#1643](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/issues/1643));
+no legal conclusion is claimed here. *New* contributions use DCO ([CONTRIBUTING.en.md](CONTRIBUTING.en.md)).
