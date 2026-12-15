@@ -250,12 +250,19 @@ def test_missing_active_pointer_preserves_saved_task(project, entry):
     pointer.unlink()
     before = state(project)
     assert (directory / (task["request_id"] + ".json")).is_file()
-    with pytest.raises(ValueError, match="active.json"):
-        if entry == "intake":
+    payload = {"hook_event_name": entry, "cwd": str(project),
+               "session_id": "native", "prompt": "new", "turn_id": "next"}
+    if entry == "intake":
+        with pytest.raises(ValueError, match="active.json"):
             cli.initial_intake(project, "codex", "native", "new")
-        else:
-            cli.hook("codex", {"hook_event_name": entry, "cwd": str(project),
-                               "session_id": "native", "prompt": "new", "turn_id": "next"})
+    elif entry == "UserPromptSubmit":
+        # Hook fail-closed: decision:block вместо сырого ValueError на wire.
+        refused = cli.hook("codex", payload)
+        assert refused.get("decision") == "block" and "continue" not in refused, refused
+        assert "active.json" in refused["reason"]
+    else:
+        with pytest.raises(ValueError, match="active.json"):
+            cli.hook("codex", payload)
     assert state(project) == before
 
 
