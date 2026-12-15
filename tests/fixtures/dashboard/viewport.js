@@ -28,6 +28,13 @@
   }
   const result = {
     viewport:[innerWidth,innerHeight], document:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],
+    metrics: {
+      row:rect(q(".metrics-row")).toJSON(), north:rect(q("#ns-metric")).toJSON(),
+      tiles:rect(q("#metric-tiles")).toJSON(),
+      cards:all("#metric-tiles .mtile").map(el=>rect(el).toJSON()),
+      text:q("#metric-tiles").textContent, summary:q("#metric-summary").textContent,
+      summaryVisible:visible(q("#metric-summary")), northHidden:q("#ns-metric").hidden
+    },
     publishedReleaseAvailable:!!q('[data-modal="published-release"]'),
     footer:visible(q("footer")), panels:panels.map(name), boxes, overlaps, clipped, dialogs:{}
   };

@@ -161,6 +161,71 @@ def test_overview_fits_one_viewport(page):
     assert_overview_fits(page)
 
 
+def assert_metric_columns(metrics, *, with_north_star):
+    row, north, tiles = (metrics[key] for key in ("row", "north", "tiles"))
+    assert row["width"] > 0
+    assert metrics["northHidden"] != with_north_star
+    assert len(metrics["cards"]) == 3
+    if with_north_star:
+        assert north["width"] > 0
+        assert abs(north["left"] - row["left"]) < 1
+        assert 1.9 < tiles["width"] / north["width"] < 2.05
+        assert north["right"] < tiles["left"]
+    else:
+        assert north["width"] == 0
+        assert abs(tiles["left"] - row["left"]) < 1
+        assert abs(tiles["width"] - row["width"]) < 1
+    assert abs(tiles["right"] - row["right"]) < 1
+    cards = metrics["cards"]
+    assert max(card["width"] for card in cards) - min(card["width"] for card in cards) < 1
+    assert abs(cards[0]["left"] - tiles["left"]) < 1
+    assert abs(cards[-1]["right"] - tiles["right"]) < 1
+    assert all(abs(card["top"] - cards[0]["top"]) < 1 for card in cards)
+
+
+def test_parent_metrics_keep_north_star_and_three_tiles(page):
+    if page["viewport"][0] > 1100:
+        assert_metric_columns(page["metrics"], with_north_star=True)
+    else:
+        assert page["metrics"]["summaryVisible"]
+
+
+@pytest.mark.parametrize("width,height", [(1101, 680), (1280, 720), (1536, 864), (1920, 1080), (768, 1024), (390, 844)])
+def test_child_metric_definitions_use_full_panel_width(tmp_path, dashboard_data, width, height):
+    names = ["Время сборки", "Доля без ручных исправлений", "Количество дашбордов"]
+    data = dict(dashboard_data, standalone=True, live_metrics=None,
+                product_metric_definitions=[{"id": str(i), "name": name, "state": "unmeasured", "value": None}
+                                            for i, name in enumerate(names)])
+    page = render_dashboard(tmp_path, data, width, height)
+    assert_overview_fits(page)
+    assert not page.get("error"), page.get("error")
+    metrics = page["metrics"]
+    assert metrics["northHidden"]
+    assert all(name in metrics["text"] for name in names)
+    assert metrics["text"].count("Не измерено") == 3
+    assert "Идея → проверенный результат" not in metrics["summary"]
+    if width > 1100:
+        assert_metric_columns(metrics, with_north_star=False)
+    else:
+        assert metrics["row"]["width"] == 0
+        assert metrics["summaryVisible"]
+        assert all(name in metrics["summary"] for name in names)
+
+
+@pytest.mark.parametrize("width,height", [(1280, 720), (390, 844)])
+def test_live_metrics_keep_north_star_layout(tmp_path, dashboard_data, width, height):
+    data = dict(dashboard_data, standalone=True, live_metrics={
+        "period": "Тестовый период", "north_star": {"label": "Основной показатель", "value": 12},
+        "tiles": [{"label": f"Показатель {i}", "value": i} for i in range(3)]})
+    page = render_dashboard(tmp_path, data, width, height)
+    assert_overview_fits(page)
+    if width > 1100:
+        assert_metric_columns(page["metrics"], with_north_star=True)
+    else:
+        assert page["metrics"]["summaryVisible"]
+        assert "Основной показатель" in page["metrics"]["summary"]
+
+
 def test_future_and_published_releases_have_separate_details(page):
     assert not page.get("error"), page.get("error")
     future = page["dialogs"]["panel:release"]
@@ -355,9 +420,14 @@ def public_console_page(request, tmp_path_factory):
     probe = r'''(async()=>{
       while(document.readyState!=='complete')await new Promise(r=>setTimeout(r,20));
       const q=s=>document.querySelector(s),health=()=>q('#health-preview').textContent;
+      const metricLayout=()=>({
+        row:q('.metrics-row').getBoundingClientRect().toJSON(),north:q('#ns-metric').getBoundingClientRect().toJSON(),
+        tiles:q('#metric-tiles').getBoundingClientRect().toJSON(),
+        cards:[...q('#metric-tiles').children].map(el=>el.getBoundingClientRect().toJSON()),
+        northHidden:q('#ns-metric').hidden});
       const until=async(test)=>{for(let i=0;i<150;i++){if(test())return;await new Promise(r=>setTimeout(r,20));}throw Error('Evidence did not update: '+health());};
       await until(()=>health().includes('2/2')&&health().includes('Публикация завершается')&&!q('#github-refresh').disabled);
-      const before=evidenceRequests.length;
+      const before=evidenceRequests.length,initialLayout=metricLayout();
       evidencePhase='complete';q('#github-refresh').click();
       await until(()=>health().includes('Опубликовано: aaaaaaa')&&!q('#github-refresh').disabled);
       const confirmed={text:health(),links:[...q('#health-evidence').querySelectorAll('a')].map(a=>a.href),metrics:q('#overview').textContent,overflow:document.documentElement.scrollWidth>innerWidth+1};
@@ -388,7 +458,7 @@ def public_console_page(request, tmp_path_factory):
       const partial={health:health(),tasks:q('#tasks-count').textContent,footer:q('#src-text').textContent};
       evidencePhase='offline';q('#github-refresh').click();
       await until(()=>q('#src-text').textContent.includes('не обновлён')&&!q('#github-refresh').disabled);
-      return {confirmed,partial,before,after,focusReturned,siblingFocus,fallback:health(),fallbackOverflow:document.documentElement.scrollWidth>innerWidth+1,footer:q('#src-text').textContent,requests:evidenceRequests};
+      return {confirmed,partial,before,after,initialLayout,refreshedLayout:metricLayout(),focusReturned,siblingFocus,fallback:health(),fallbackOverflow:document.documentElement.scrollWidth>innerWidth+1,footer:q('#src-text').textContent,requests:evidenceRequests};
     })()'''
     result = measure_in_chrome(chrome,page,width,1000,probe)
     result['file_unchanged'] = page.read_bytes() == original
@@ -424,6 +494,15 @@ def test_child_console_known_metric_names_are_not_invented_measurements(public_c
         assert name in text
     assert 'Не измерено' in text
     assert 'Идея → проверенный результат' not in text
+
+
+def test_child_console_refresh_preserves_full_width_metrics(public_console_page):
+    for key in ("initialLayout", "refreshedLayout"):
+        metrics = public_console_page[key]
+        if metrics["row"]["width"]:
+            assert_metric_columns(metrics, with_north_star=False)
+        else:
+            assert metrics["northHidden"]
 
 
 def test_child_console_stale_issue_list_is_not_labeled_fresh(public_console_page):
