@@ -34,6 +34,12 @@ def shell_hook(root, runtime, prompt="Продолжай ту же сохран�
     return json.loads(result.stdout)
 
 
+def ups_refused(result):
+    """UserPromptSubmit fail-closed: decision:block, не Stop continue:false."""
+    assert result.get("decision") == "block" and "continue" not in result, result
+    return result
+
+
 def prepared(root, monkeypatch, runtime, kind="quick"):
     bootstrap = root / ".ai/managed/templates/runtime/team_hook.py"
     bootstrap.parent.mkdir(parents=True, exist_ok=True)
@@ -82,13 +88,13 @@ def test_actual_new_user_turn_resumes_finalizes_and_next_request_is_distinct(pro
     assert sessions.verify(project, runtime, "complete")["accepted"]
     # Поздний continuation не превращается в новую задачу после accepted.
     if turn:
-        assert shell_hook(project, runtime, turn=turn)["continue"] is False
+        ups_refused(shell_hook(project, runtime, turn=turn))
     next_result = shell_hook(project, runtime, prompt="Следующая настоящая задача", turn="next-request")
-    assert next_result.get("continue") is not False
+    assert next_result.get("continue") is not False and next_result.get("decision") != "block"
     next_task = sessions.load(project, runtime, "complete")
     assert next_task["request_id"] != task["request_id"] and snapshot(project, task) == before
     if turn:
-        assert shell_hook(project, runtime, turn="turn-two")["continue"] is False
+        ups_refused(shell_hook(project, runtime, turn="turn-two"))
     assert sessions.load(project, runtime, "complete") == next_task
     assert sessions.git(project, "ls-files", ".ai/runtime") == ""  # private receipts не входят в Git
 
@@ -122,7 +128,7 @@ def test_invalid_handoff_never_records_input_or_replaces_task(project, monkeypat
         task["execution"]["files"] = {}
     sessions.write(directory / (task["request_id"] + ".json"), task)
     before = snapshot(project, task)
-    assert shell_hook(project, "codex")["continue"] is False
+    ups_refused(shell_hook(project, "codex"))
     assert sessions.load(project, "codex", "complete") == task
     assert snapshot(project, task) == before and not list(directory.glob("*.inputs"))
 
@@ -135,10 +141,10 @@ def test_conflicting_late_and_malformed_events_do_not_rewrite_receipts(project, 
     before = receipt.read_bytes(), receipt.stat().st_mtime_ns
     for turn, prompt in [("turn-two", "conflicting input"), ("", "malformed"), (5, "wrong type"),
                          ("turn-one", task["prompt"])]:
-        assert shell_hook(project, "codex", prompt, turn)["continue"] is False
+        ups_refused(shell_hook(project, "codex", prompt, turn))
     assert (receipt.read_bytes(), receipt.stat().st_mtime_ns) == before
     assert shell_hook(project, "codex", turn="turn-three").get("continue") is not False
-    assert shell_hook(project, "codex", turn="turn-two")["continue"] is False
+    ups_refused(shell_hook(project, "codex", turn="turn-two"))
     assert len(sessions.load(project, "codex", "complete")["input_receipts"]) == 2
 
 
@@ -154,7 +160,7 @@ def test_input_receipt_tamper_fails_closed(project, monkeypatch, damage):
         receipt.unlink()
     else:
         (receipt.parent / "foreign.json").write_text("{}", encoding="utf-8")
-    assert shell_hook(project, "codex", turn="turn-three")["continue"] is False
+    ups_refused(shell_hook(project, "codex", turn="turn-three"))
     assert cli.main(["finalize", *args]) == 2
     assert sessions.load(project, "codex", "complete")["status"] != "accepted"
 
@@ -216,7 +222,7 @@ def test_input_during_real_check_invalidates_worker_scope(project, monkeypatch):
 def test_runtime_payload_must_be_ignored_before_recording(project, monkeypatch):
     task, _ = prepared(project, monkeypatch, "codex")
     (project / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
-    assert shell_hook(project, "codex")["continue"] is False
+    ups_refused(shell_hook(project, "codex"))
     assert sessions.load(project, "codex", "complete") == task
     assert not list(sessions.session_dir(project, "codex", "complete").glob("*.inputs"))
 
@@ -250,13 +256,13 @@ def test_partial_receipt_write_is_preserved_and_never_admitted(project, monkeypa
     monkeypatch.setattr(sessions, "write", interrupted)
     payload = dict(cwd=str(project), session_id="complete", hook_event_name="UserPromptSubmit",
                    turn_id="turn-two", prompt="Продолжение")
-    with pytest.raises(OSError, match="store failure"):
-        cli.hook("codex", payload)
+    # UserPromptSubmit ловит store failure и отвечает decision:block (не Stop/raise).
+    ups_refused(cli.hook("codex", payload))
     assert sessions.load(project, "codex", "complete") == task
     receipts = list(directory.glob("*.inputs/*.json"))
     assert len(receipts) == 1
     before = receipts[0].read_bytes(), receipts[0].stat().st_mtime_ns
-    assert shell_hook(project, "codex", "Продолжение")["continue"] is False
+    ups_refused(shell_hook(project, "codex", "Продолжение"))
     assert (receipts[0].read_bytes(), receipts[0].stat().st_mtime_ns) == before
 
 
@@ -341,7 +347,7 @@ def test_unconfirmed_pending_intake_marker_cannot_accept_continuation(project, m
         task["intake"]["missing"] = []
     task["binding"] = sessions.binding(project, "session-" + task["request_id"])
     sessions.write(directory / (task["request_id"] + ".json"), task)
-    assert shell_hook(project, "codex")["continue"] is False
+    ups_refused(shell_hook(project, "codex"))
     assert sessions.load(project, "codex", "complete") == task
     assert not list(directory.glob("*.inputs"))
 

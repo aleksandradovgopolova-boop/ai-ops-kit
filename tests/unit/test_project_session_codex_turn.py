@@ -93,8 +93,8 @@ def test_even_confirmed_model_rejection_needs_pristine_kit_state(project, rollou
         report.write_text("{}", encoding="utf-8")
     else:
         (project / ".ai/managed/VERSION").write_text("other version", encoding="utf-8")
-    with pytest.raises(ValueError):
-        cli.hook("codex", payload)
+    refused = cli.hook("codex", payload)
+    assert refused.get("decision") == "block" and "continue" not in refused, refused
     assert sessions.load(project, "codex", "complete") == task
     assert not list(directory.glob("*.inputs"))
 
