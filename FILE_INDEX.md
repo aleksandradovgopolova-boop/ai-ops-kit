@@ -15,10 +15,13 @@
 - `ARCHITECTURE.md` — архитектура кита в одном файле (слои, компоненты, ограничения); читается `test_required_architecture.py`
 - `CHANGELOG.md` — релизы 3.38.0 и новее (собирается из `newsfragments/` на релизе); детальная история — `history/DEVELOPMENT-HISTORY.md`
 - `CLAUDE.md`
+- `CONTRIBUTING.md` / `CONTRIBUTING.en.md` — вклад и DCO для новых коммитов; внешние PR пока не принимаются
+- `CONTRIBUTORS.md` — каркас атрибуции; список до переписи истории — только после одобрения юриста (#1643)
+- `DCO.txt` — Developer Certificate of Origin 1.1 (текст сертификата)
 - `FILE_INDEX.md` — этот файл
 - `LICENSE`
 - `MIGRATION_GUIDE_4.0.md` — переход на 4.0: снятие плоского слоя `tools/` (warn-минор 3.40 предупреждает заранее)
-- `NOTICE.md`
+- `NOTICE.md` — внешние референсы; блок про авторов до переписи истории (открытый вопрос #1643)
 - `README.md` — обзор; актуальная витрина «что кит умеет сегодня» — `docs/capability-map.md` (built≠wired честно, генерируется из реестров)
 - `SECURITY.md` — модель угроз и границы безопасности кита
 - `ROADMAP.md` — направление продукта: четыре горизонта (Сейчас / Следующий результат / Дальше / Later), контракт проверяется `ai_ops_kit/planning/roadmap.py`. История пути — `docs/changelog/roadmap-history.md`

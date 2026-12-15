@@ -15,6 +15,35 @@ Commercial use of the current code requires a separate license;
 see [terms and author contact](README.en.md#license). Previously published
 versions up to and including 4.12.0 remain under MIT. This page does not alter LICENSE.
 
+Contributions made **before the license change**, and restoring attribution after
+the history rewrite, remain an **open legal question**
+([#1643](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/issues/1643)).
+The engineering scaffold below does not close it.
+
+## Developer Certificate of Origin (DCO) for new contributions
+
+Every **new** contribution to this repository (including maintainer work)
+is certified under the [Developer Certificate of Origin 1.1](DCO.txt).
+
+Each commit must include:
+
+```text
+Signed-off-by: Your Name <your.email@example.com>
+```
+
+Use the same name and email as the commit author. Add the trailer with:
+
+```bash
+git commit -s -m "chore: short outcome"
+```
+
+or add `Signed-off-by:` by hand. Pull request CI checks that non-merge commits
+in the PR range carry the trailer.
+
+DCO covers **new** contributions only. It does not replace a legal decision on
+pre-license-change contributions and does not fill [CONTRIBUTORS.md](CONTRIBUTORS.md)
+with guessed names.
+
 ## For maintainers: internal change process
 
 The instructions below are retained for maintainers and work already agreed upon.
@@ -44,5 +73,6 @@ VERSION and CHANGELOG change at release time, not for every edit.
 
 Format issues using the [template](.github/ISSUE_TEMPLATE/task.md): what, why,
 how to verify, scope/source. Describe the problem, final behavior, checks and
-limitations in a PR; exclude other contributors' changes. Merging requires
-independent review and applicable CI for the exact final revision.
+limitations in a PR; exclude other contributors' changes. Every commit needs
+`Signed-off-by` (DCO). Merging requires independent review and applicable CI
+for the exact final revision.

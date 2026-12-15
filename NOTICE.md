@@ -1,5 +1,17 @@
 # NOTICE — атрибуции и референсы
 
+## Авторы кита до переписи истории
+
+История git переписана одним снимком 03.11.2026; авторство прежних изменений
+в текущем git не видно. Восстановление имён в NOTICE / [CONTRIBUTORS.md](CONTRIBUTORS.md)
+— **открытый юридический вопрос**
+([#1643](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/issues/1643)).
+**TODO (юрист / владелец):** внести одобренный список; до этого имена не выдумывать.
+Инженерный DCO для *новых* вкладов ([DCO.txt](DCO.txt), [CONTRIBUTING.md](CONTRIBUTING.md))
+этот пункт не закрывает.
+
+## Внешние референсы
+
 - **OpenSpec** (https://github.com/Fission-AI/OpenSpec, MIT) — используется как внешний
   CLI-инструмент spec-протокола (опция; не вендорится). Диапазон версий: >=1.5.0 <2.0.0.
 - **AI Factory** (https://github.com/lee-to/ai-factory, MIT) — заимствованы паттерны
