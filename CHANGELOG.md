@@ -81,6 +81,7 @@
 
 ### Служебное
 
+- Для новых вкладов добавлен Developer Certificate of Origin (подпись Signed-off-by). Вопрос вкладов до смены лицензии и атрибуции после переписи истории остаётся открытым (#1643). (license-dco-scaffold)
 - Child-value: автономный контур без блокировки на приёмку; work 2 закрыта owner-delegated; зарегистрирована work 3 (#1335 миниатюры). (child-value-autonomous-work3)
 - Child-value: dashboard-kit в наборе — Kit #100, work 1 (#34 иконки) #101 `bcf5471`, owner-delegated. (child-value-dashboard-kit-work1)
 - Child-value: dashboard-kit work 2 `cbe9f2b` и ii-sreda work 4 `6a5f9cd5` — owner-delegated в журнале. (child-value-dashboard-kit-work2)
