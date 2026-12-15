@@ -222,3 +222,4 @@
 - [1434: сохранить существующие lint hooks при prepared update](1434-preserve-native-lint-settings.md)
 
 - [1434: передавать внешнее ожидание native-хосту без повторных обычных reviews](1434-native-external-wait.md)
+- [Сторож фантомных отметок о выполнении — #1404](1404-phantom-completion.md)

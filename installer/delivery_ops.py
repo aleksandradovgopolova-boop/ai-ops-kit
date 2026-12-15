@@ -398,6 +398,8 @@ RUNTIME_VALIDATORS = frozenset({
     # заморозки базы (`.ai/managed/.../validate_code_duplication.py --write-baseline`). Ядро —
     # поставляемый checks/code_duplication.py.
     "validate_code_duplication",
+    # #1404: advisory phantom_completion — план/критерии дочки; ядро checks/phantom_completion.py.
+    "validate_phantom_completion",
 })
 
 

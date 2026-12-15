@@ -74,7 +74,7 @@
 
 **Формулировка.** Блокирующий гейт (`blocking: true`) обязан иметь `applicability` — доказательство того, что он применим к данному изменению. Гейт без applicability evidence — это `not_applicable`, а не `fail`.
 
-**Почему важно.** 36 <!-- claim:gates-total --> гейтов в `quality/gates.yaml`. Если каждый применялся бы к каждому изменению, ни один PR не прошёл бы. Applicability — это фильтр: `architecture_review` применяется только при `architecture_change`, `deploy_readiness` — только при `deployment`. Без этого фильтра гейты становятся шумом, а шум отключают.
+**Почему важно.** 37 <!-- claim:gates-total --> гейтов в `quality/gates.yaml`. Если каждый применялся бы к каждому изменению, ни один PR не прошёл бы. Applicability — это фильтр: `architecture_review` применяется только при `architecture_change`, `deploy_readiness` — только при `deployment`. Без этого фильтра гейты становятся шумом, а шум отключают.
 
 **Как проверяется.**
 - `test_gate_has_applicability` — каждый гейт в `quality/gates.yaml` имеет непустое поле `applicability` (список workflow-типов).
