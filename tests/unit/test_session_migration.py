@@ -275,8 +275,10 @@ def test_tampering_never_grants_continuation(project, tmp_path, attack):
         migration.apply(project, snapshot, snapshot_sha, plan, preview["sha256"])
     assert record.read_bytes() == state
     if attack == "marker":
-        with pytest.raises((ValueError, OSError)):
-            hook("codex", {"hook_event_name": "UserPromptSubmit", "cwd": str(project), "session_id": "owner", "prompt": "continue", "turn_id": "new"})
+        # UserPromptSubmit fail-closed: decision:block, без нового accepted/continuation.
+        refused = hook("codex", {"hook_event_name": "UserPromptSubmit", "cwd": str(project),
+                                 "session_id": "owner", "prompt": "continue", "turn_id": "new"})
+        assert refused.get("decision") == "block" and "continue" not in refused, refused
         assert record.read_bytes() == state
 
 

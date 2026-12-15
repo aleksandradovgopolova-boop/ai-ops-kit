@@ -95,7 +95,14 @@ def stopped(process):
         stdout, stderr = process.communicate(timeout=1)
         assert process.returncode == 0, stderr
         answer = json.loads(stdout)
-        assert answer["continue"] is False and "hook" in answer["stopReason"]
+        # UserPromptSubmit → decision:block; SessionStart → context; Stop/unknown → continue:false.
+        if answer.get("decision") == "block":
+            assert "hook" in answer["reason"] or "бюджет" in answer["reason"]
+        elif "hookSpecificOutput" in answer:
+            context = answer["hookSpecificOutput"]["additionalContext"]
+            assert "hook" in context or "бюджет" in context or "не считается" in context
+        else:
+            assert answer["continue"] is False and "hook" in answer["stopReason"]
         return answer
     finally:
         if process.poll() is None:
