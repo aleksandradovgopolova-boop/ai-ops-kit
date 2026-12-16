@@ -3,18 +3,16 @@ name: nightly-coverage
 # не поймало ни одного падения, тесты и так гоняются в группах quality). Owner убрал `coverage` из
 # обязательных проверок branch protection; здесь покрытие считается ВНЕ критического пути PR:
 #   - ночью (heartbeat), чтобы дрейф покрытия не копился незамеченным;
-#   - на каждый push в main (сразу после слияния — таймернее ночного);
 #   - вручную перед релизом (workflow_dispatch).
 # Охват покрытия — обычные fast/slow/contracts, без nightly и release_gate. Actual mutation и
-# агрегатный bench остаются в nightly-quality (cron/push/manual); release сам гоняет mutation до тега.
+# агрегатный bench остаются в nightly-quality (cron/manual); release сам гоняет mutation до тега.
 # Пол покрытия остаётся 70% для ai_ops_kit + installer. Исторический замер полного набора (71%)
 # не является замером этого охвата. Ошибка теста, отсутствие данных или результат ниже пола — FAIL.
-# Падение здесь — сигнал на main/ночью, а НЕ блок PR.
+# Решение владельца 16.12.2026: push/main снят — повтор всего набора после каждого merge лишний.
+# Падение здесь — ночной/ручной сигнал, а НЕ блок PR.
 on:
   schedule:
     - cron: "17 3 * * *"   # ежедневно ~03:17 UTC
-  push:
-    branches: [main]
   workflow_dispatch: {}
 
 permissions:
