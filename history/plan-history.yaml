@@ -19,6 +19,60 @@ kind: delivery-plan-history
 
 
 work:
+  - id: international-entry-hypothesis
+    title: Подготовить понятный вход для владельца небольшого AI-продукта
+    type: product
+    goal: first-hour-for-a-stranger
+    status: done
+    closed_at: '2026-12-16'
+    owner_role: product
+    value: medium
+    write_scope: [docs/research/international-entry/]
+    rationale: >-
+      Одна аудитория-гипотеза, один сценарий, русский и английский черновики объяснения ценности,
+      план воспроизводимого демо пропущенного критерия и границы публичных claims. Переиспользовать
+      существующие README RU/EN и docs/guides/first-users-backlog.md, не повторять уже подготовленный старт. Связать с
+      #1256 и отдельным решением #1643; не менять лицензию, бренд, основной язык документации,
+      тарифы и не начинать рассылку или внешний запуск. Числа конкурентов и субъективные оценки
+      не выдавать за собственный benchmark или измеренный спрос.
+    evidence: docs/research/international-entry/README.md
+    result: >-
+      Подготовлены одна аудитория и один сценарий, RU/EN объяснения доступного и будущего,
+      воспроизводимое учебное red/green демо и план проверки понятности на четырёх сессиях.
+      Пример выполнен без моделей/сети и без изменения исходного checkout.
+    note: >-
+      Завершена авторская подготовка входа, не исследование спроса или внешний запуск.
+      Покритериальный адаптер, полевые #1256/#1434, лицензия/бренд/тарифы и самостоятельность
+      остаются отдельными; приглашения пользователям и коммерческие расходы не выполнялись.
+
+  - id: lightweight-connection-feasibility
+    title: Выбрать минимальный способ подключения по полному следу и первой пользе
+    type: research
+    goal: first-hour-for-a-stranger
+    status: done
+    owner_role: architect
+    value: high
+    depends_on: [independent-verification-entry-contract]
+    write_scope: [docs/research/lightweight-connection/, qualification/lightweight-connection/]
+    rationale: >-
+      Сравнить standalone-проверку, нынешний minimal и закреплённое внешнее ядро без перестройки
+      пакетов. Считать отдельно Git-файлы, cache/runtime, загрузку, токены и CI; проверить
+      offline/update/rollback/remove и Windows. Цель до пяти файлов — гипотеза, не текущая способность.
+      Использовать существующие профили/bundles и #1626/#1645, не подменять первый час замером установки.
+    pr: 1768
+    closed_at: '2026-12-16'
+    evidence: docs/research/lightweight-connection/README.md
+    result: >-
+      Выбран одноразовый внешний вход без установки; существующий архитектурный CLI
+      закреплён сквозными регрессиями. На новых synthetic Git-проектах измерены отдельные
+      Git-visible, physical, runtime/backup и private Git-категории minimal/full, проверены
+      локальные update/remove и границы rollback/Windows. Скрытый остаток истории после
+      uninstall вынесен в #1767; постоянное внешнее ядро не включено.
+    note: >-
+      Завершено исследование выбора подключения и проверка существующего CLI, не новый
+      покритериальный адаптер #1404. Windows lifecycle, cold-start, токены, первый час,
+      командная/полевая автономность и вся цель остаются отдельными критериями.
+
   - id: independent-verification-entry-contract
     title: Определить один полезный сценарий проверки результата AI до установки
     type: research
