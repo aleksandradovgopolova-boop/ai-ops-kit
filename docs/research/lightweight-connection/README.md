@@ -4,7 +4,7 @@
 
 Постоянное внешнее ядро с хуками сейчас не внедряем. Оно переносит файлы в другой каталог, но добавляет вопросы версии, доверия, offline, совместного использования и отката. Профили full/minimal и bundles сохраняются как выбор для последующего подключения. Полный профиль по умолчанию не меняется.
 
-Срез исходников: `e01c23ff4b8d7e261d2783f1e2495f1a056971fb`, 16.12.2026. [Бриф до работы](CHANGE-BRIEF.md). [Данные измерений](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/research/lightweight-connection/qualification/lightweight-connection/measurements.json) и [способ повторения](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/research/lightweight-connection/qualification/lightweight-connection/README.md). Это синтетические macOS-пробы, не первый час внешнего пользователя.
+Срез исходников: `e01c23ff4b8d7e261d2783f1e2495f1a056971fb`, 16.12.2026. [Бриф до работы](CHANGE-BRIEF.md). [Данные измерений](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/aaa5e1ef81f10aaaad2f6ba268f2b44c70178bed/qualification/lightweight-connection/measurements.json) и [способ повторения](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/aaa5e1ef81f10aaaad2f6ba268f2b44c70178bed/qualification/lightweight-connection/README.md). Это синтетические macOS-пробы, не первый час внешнего пользователя.
 
 ## Что измерено
 

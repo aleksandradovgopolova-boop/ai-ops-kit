@@ -1,6 +1,6 @@
 # Полный след локального подключения
 
-[Решение](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/research/lightweight-connection/docs/research/lightweight-connection/README.md), [measurements.json](measurements.json). Срез e01c23ff, macOS/Python 3.12.16, 16.12.2026. Это прямые CLI-пробы на новых synthetic Git-проектах, не испытание первого пользователя.
+[Решение](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/aaa5e1ef81f10aaaad2f6ba268f2b44c70178bed/docs/research/lightweight-connection/README.md), [measurements.json](measurements.json). Срез e01c23ff, macOS/Python 3.12.16, 16.12.2026. Это прямые CLI-пробы на новых synthetic Git-проектах, не испытание первого пользователя.
 
 В каждом проекте: tracked README/app.py/owner `.gitignore`, ignored owner-cache witness; отдельный Git config/пустой template. Из child environment убраны ambient Git overrides, PYTHONPATH/PYTHONHOME, CODEX_HOME; выставлены PYTHONDONTWRITEBYTECODE, GIT_OPTIONAL_LOCKS=0, GIT_CONFIG_NOSYSTEM=1 и task-local пустой GIT_CONFIG_GLOBAL. Родительская среда не менялась. GIT_ALLOW_PROTOCOL=file исключал Git-сеть; общей сетевой изоляции процесса эксперимент не доказывает.
 
