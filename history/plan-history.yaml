@@ -19,6 +19,33 @@ kind: delivery-plan-history
 
 
 work:
+  - id: independent-verification-entry-contract
+    title: Определить один полезный сценарий проверки результата AI до установки
+    type: research
+    goal: prove-the-loop-not-add-capabilities
+    status: done
+    owner_role: researcher
+    value: high
+    write_scope: [docs/research/verification-entry/, qualification/verification-entry/]
+    rationale: >-
+      Сопоставить имеющиеся implementation_verification/evidence/feature_coverage и трек #1404
+      с входными требованиями и изменениями произвольного Git-проекта. Показать контракт отчёта
+      реализовано/проверено/принято, точные основания, stale/unknown/partial и сохранность поведения.
+      Найти минимальный реальный разрыв либо доказать reuse; код и новый публичный интент не обещаны.
+      Не дублировать writer #1404; без требований не утверждать полноту, без независимости не принимать.
+    pr: 1765
+    closed_at: '2026-12-16'
+    evidence: docs/research/verification-entry/README.md
+    result: >-
+      Описан один сценарий внешней проверки требований и изменений до установки, контракт
+      трёх отдельных оценок реализации/поведения/приёмки и карта восьми существующих путей.
+      На синтетических входах воспроизведены границы функций и сохранность файлов; минимальный
+      разрыв — внешний адаптер и сведение оснований, а не новый судья или реестр требований.
+    note: >-
+      Завершено исследование контракта, не публичный CLI или semantic acceptance.
+      Реализация, Git/Windows/живые модели, полевой пользователь и цель целиком не приняты;
+      #1404/#1434 и последующие исследования сохраняют собственные критерии.
+
   - id: setup-preview-is-read-only
     title: Предпросмотр подключения не меняет файлы и Git проекта
     type: quality
