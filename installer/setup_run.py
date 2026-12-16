@@ -5,6 +5,7 @@ import json
 import math
 import os
 import signal
+import shutil
 import subprocess
 import time
 import threading
@@ -178,8 +179,16 @@ def preview_setup(root: Path, *, timeout=DEFAULT_TIMEOUT):
     try:
         if threading.current_thread() is threading.main_thread():
             previous = signal.signal(signal.SIGTERM, SetupRun._interrupt)
+        executable = shutil.which('git')
+        if executable is None:
+            raise FileNotFoundError('git')
+        executable = Path(executable).resolve()
+        if executable.is_relative_to(root.resolve()):
+            print('Предпросмотр не выполнен: нужен Git вне проверяемого проекта. '
+                  'Код проекта не запускался.', flush=True)
+            return 2
         process = subprocess.Popen(
-            ['git', 'rev-parse', '--is-inside-work-tree'], cwd=root,
+            [str(executable), 'rev-parse', '--is-inside-work-tree'], cwd=root,
             env=environment, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf-8', errors='replace',
             start_new_session=os.name == 'posix')
@@ -213,12 +222,13 @@ def preview_setup(root: Path, *, timeout=DEFAULT_TIMEOUT):
     print('  1. init: установить Kit или довести прерванную установку; существующую проверить.')
     print('  2. doctor: проверить целостность; при отказе дальнейшие шаги не выполнять.')
     if os.environ.get('AI_OPS_INSTALL_PROFILE') == 'minimal':
-        print('  3. Выбран --minimal: правила и хуки без движка и CI-workflow.')
+        print('  3. Запрошен --minimal: для новой установки — правила и хуки без движка и CI-workflow.')
     else:
         print('  3. Для полного профиля: onboard, bootstrap и model --flow; '
               'для minimal — правила и хуки без движка и CI-workflow.')
     print('  4. Зафиксировать только собственные файлы установки; правки владельца сохранить.')
     print('Это условный план, не точный файловый diff и не подтверждение готовности проекта. '
+          'Профиль существующей установки проверяется при применении. '
           'Журнал в проекте не создаётся. Для применения повторите setup без --dry-run.')
     return 0
 

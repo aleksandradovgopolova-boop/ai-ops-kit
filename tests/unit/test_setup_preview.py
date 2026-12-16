@@ -48,7 +48,8 @@ def test_preview_only_executes_read_git_and_never_enters_writer(tmp_path, monkey
 
     monkeypatch.setattr(run.subprocess, "Popen", read_git)
     assert ops.cmd_setup(root, apply=False) == 0
-    assert commands == [["git", "rev-parse", "--is-inside-work-tree"]]
+    assert len(commands) == 1 and Path(commands[0][0]).is_absolute()
+    assert commands[0][1:] == ["rev-parse", "--is-inside-work-tree"]
     output = capsys.readouterr().out
     assert "не точный файловый diff" in output
     assert "не подтверждение готовности" in output
@@ -69,16 +70,36 @@ def test_missing_target_is_not_created(tmp_path):
     assert not root.exists()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX executable fixture; Windows использует тот же guard")
+def test_preview_does_not_execute_git_from_project(tmp_path):
+    from _installer_helpers import _run_cli
+    root = _make_child_repo(tmp_path / "child")
+    witness = tmp_path / "project-code-executed"
+    fake = root / "git"
+    fake.write_text(f"#!{sys.executable}\nfrom pathlib import Path\n"
+                    f"Path({str(witness)!r}).touch()\nprint('true')\n", encoding="utf-8")
+    fake.chmod(0o755)
+    result = _run_cli(root, "setup", ".", "--dry-run",
+                      env=dict(os.environ, PATH=str(root) + os.pathsep + os.environ.get("PATH", ""),
+                               PYTHONDONTWRITEBYTECODE="1"))
+    assert not witness.exists(), "предпросмотр исполнил код проверяемого проекта"
+    assert result.returncode == 2
+    assert not (root / ".ai").exists()
+
+
 @pytest.mark.parametrize("failure", [OSError("private sentinel"), KeyboardInterrupt()])
 def test_preflight_start_failure_is_not_ready_and_restores_signal(tmp_path, monkeypatch, capsys, failure):
     _, run = installer()
     previous = run.signal.getsignal(run.signal.SIGTERM)
+    calls = []
 
     def fail(*args, **kwargs):
+        calls.append(args)
         raise failure
 
     monkeypatch.setattr(run.subprocess, "Popen", fail)
     assert run.preview_setup(tmp_path, timeout=1) == 1
+    assert len(calls) == 1
     assert run.signal.getsignal(run.signal.SIGTERM) == previous
     assert list(tmp_path.iterdir()) == []
     output = capsys.readouterr().out

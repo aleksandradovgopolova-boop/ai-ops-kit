@@ -62,7 +62,8 @@ def test_setup_dry_run_preserves_fresh_dirty_git_repository(tmp_path, flags):
     private_config = external / "gitconfig"
     assert _git(child, "config", "--file", str(private_config), "trace2.perfTarget",
                 str(external / "config-trace.log")).returncode == 0
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", CODEX_HOME=str(external),
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_TRACE", "GIT_REDIRECT_"))}
+    env.update(PYTHONDONTWRITEBYTECODE="1", CODEX_HOME=str(external),
                GIT_TRACE=str(external / "trace.log"), GIT_TRACE2_EVENT=str(external / "events.log"),
                GIT_REDIRECT_STDERR=str(external / "redirect.log"), GIT_CONFIG_GLOBAL=str(private_config))
     # Контроль: эти настройки действительно пишут trace. Только private fixture, не global пользователя.
@@ -109,7 +110,8 @@ def test_setup_preview_timeout_or_cancel_reaps_actual_worker(tmp_path, monkeypat
     real_popen, workers = subprocess.Popen, []
 
     def spawn(argv, **kwargs):
-        assert argv == ["git", "rev-parse", "--is-inside-work-tree"]
+        assert Path(argv[0]).is_absolute()
+        assert argv[1:] == ["rev-parse", "--is-inside-work-tree"]
         process = real_popen([sys.executable, "-c", script], **kwargs)
         workers.append(process)
         deadline = time.monotonic() + 5
