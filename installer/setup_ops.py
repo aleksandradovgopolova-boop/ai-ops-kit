@@ -515,8 +515,7 @@ def _setup_steps(root, *, apply, run):
     доводит до конца: при достатке фактов называет первую работу; иначе честно останавливается на
     «нужны ответы» (гейт честности в first_hour — setup его не обходит). Идемпотентна.
 
-    apply=True (по умолчанию): bootstrap РЕАЛЬНО пишет отсутствующие черновики направления/плана.
-    apply=False (`--dry-run`): bootstrap только показывает, что создал бы, ничего не записывая.
+    Вызывается только для apply=True; --dry-run возвращается до создания SetupRun.
     """
     done, failed = [], []
     import setup_commit                       # #1635: коммит — ровно файлы установки
@@ -613,11 +612,13 @@ def _onboarding_summary(onboarding_path):
 
 def cmd_setup(target_dir, *, apply=True, timeout=150.0):
     """Установка с общим бюджетом, постоянным журналом и безопасным повторным запуском."""
-    from setup_run import SetupRun, SetupStopped
+    from setup_run import SetupRun, SetupStopped, preview_setup
     root = Path(target_dir).resolve()
     if not root.is_dir():
         print(f"ОШИБКА: каталога {root} нет. Создайте его и выполните git init и первый коммит.")
         return 2
+    if not apply:
+        return preview_setup(root, timeout=timeout)
     try:
         with SetupRun(root, timeout=timeout) as run:
             check = run.command("preflight", ["git", "rev-parse", "--is-inside-work-tree"])

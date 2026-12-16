@@ -5,6 +5,7 @@ import json
 import math
 import os
 import signal
+import shutil
 import subprocess
 import time
 import threading
@@ -165,6 +166,73 @@ class SetupRun:
                                            stderr_path.read_text(encoding='utf-8', errors='replace'))
 
 
+def preview_setup(root: Path, *, timeout=DEFAULT_TIMEOUT):
+    """Только Git preflight и условный план: без журнала, init и кода проекта."""
+    deadline = time.monotonic() + positive_timeout(timeout)
+    # Даже read-only Git умеет писать trace-файлы по окружению/config (и redirect на Windows).
+    # Отключение действует только в своём preflight; настройки владельца не переписываются.
+    environment = {k: v for k, v in os.environ.items()
+                   if not k.startswith(('GIT_TRACE', 'GIT_REDIRECT_'))}
+    environment.update(GIT_OPTIONAL_LOCKS='0', GIT_TRACE2='0',
+                       GIT_TRACE2_EVENT='0', GIT_TRACE2_PERF='0')
+    process, previous = None, None
+    try:
+        if threading.current_thread() is threading.main_thread():
+            previous = signal.signal(signal.SIGTERM, SetupRun._interrupt)
+        executable = shutil.which('git')
+        if executable is None:
+            raise FileNotFoundError('git')
+        executable = Path(executable).resolve()
+        if executable.is_relative_to(root.resolve()):
+            print('Предпросмотр не выполнен: нужен Git вне проверяемого проекта. '
+                  'Код проекта не запускался.', flush=True)
+            return 2
+        process = subprocess.Popen(
+            [str(executable), 'rev-parse', '--is-inside-work-tree'], cwd=root,
+            env=environment, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf-8', errors='replace',
+            start_new_session=os.name == 'posix')
+        try:
+            output, _ = process.communicate(timeout=max(0.001, deadline - time.monotonic()))
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            _stop_process(process)
+            raise
+        if process.returncode != 0 or output.strip() != 'true':
+            print('Предпросмотр не выполнен: нужен Git-репозиторий. '
+                  'Установочные шаги не запускались.', flush=True)
+            return 2
+    except (subprocess.TimeoutExpired, KeyboardInterrupt):
+        print('Предпросмотр не завершён: ожидание Git прервано или истекло время. '
+              'Установочные шаги не запускались.', flush=True)
+        return 1
+    except OSError:
+        print('Предпросмотр не завершён: не удалось выполнить или завершить проверку Git. '
+              'Установочные шаги не запускались.', flush=True)
+        return 1
+    finally:
+        if previous is not None:
+            signal.signal(signal.SIGTERM, previous)
+        if process is not None:
+            for stream in (process.stdout, process.stderr):
+                if stream is not None:
+                    stream.close()
+
+    print('Предпросмотр setup — установочные шаги не запускались.')
+    print('План применения:')
+    print('  1. init: установить Kit или довести прерванную установку; существующую проверить.')
+    print('  2. doctor: проверить целостность; при отказе дальнейшие шаги не выполнять.')
+    if os.environ.get('AI_OPS_INSTALL_PROFILE') == 'minimal':
+        print('  3. Запрошен --minimal: для новой установки — правила и хуки без движка и CI-workflow.')
+    else:
+        print('  3. Для полного профиля: onboard, bootstrap и model --flow; '
+              'для minimal — правила и хуки без движка и CI-workflow.')
+    print('  4. Зафиксировать только собственные файлы установки; правки владельца сохранить.')
+    print('Это условный план, не точный файловый diff и не подтверждение готовности проекта. '
+          'Профиль существующей установки проверяется при применении. '
+          'Журнал в проекте не создаётся. Для применения повторите setup без --dry-run.')
+    return 0
+
+
 def setup_cli(argv, setup):
     """Аддитивный флаг бюджета; ошибки аргументов не оставляют установку или журнал."""
     import argparse
@@ -176,7 +244,14 @@ def setup_cli(argv, setup):
     parser.add_argument('--timeout-seconds', type=positive_timeout, default=DEFAULT_TIMEOUT,
                         help='общий бюджет подпроцессов установки (по умолчанию 150 секунд)')
     args = parser.parse_args(argv)
+    previous_profile = os.environ.get("AI_OPS_INSTALL_PROFILE")
     if args.minimal:
-        import os
         os.environ["AI_OPS_INSTALL_PROFILE"] = "minimal"   # init читает его, пока конфига ещё нет
-    return setup(args.path, apply=not args.dry_run, timeout=args.timeout_seconds)
+    try:
+        return setup(args.path, apply=not args.dry_run, timeout=args.timeout_seconds)
+    finally:
+        if args.minimal and args.dry_run:
+            if previous_profile is None:
+                os.environ.pop("AI_OPS_INSTALL_PROFILE", None)
+            else:
+                os.environ["AI_OPS_INSTALL_PROFILE"] = previous_profile
