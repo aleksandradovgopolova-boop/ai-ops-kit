@@ -104,6 +104,7 @@ AI сопровождает продукт на всём жизненном ци
 - [api/invariants.md](api/invariants.md) — инварианты, машинно проверяемые.
 - [engineering-standard-requirements.md](engineering-standard-requirements.md) — инженерный стандарт как продукт кита.
 - [PRODUCT-REQUIREMENTS.md](PRODUCT-REQUIREMENTS.md) — продуктовые требования владельца к развитию.
+- [План по двум продуктовым разборам — 16.12.2026](research/product-strategy-20261216.md) — ближайшие сценарии, существующие треки и условия сравнительного пилота.
 - Направление и горизонты —
   [VISION.md](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/main/VISION.md) и
   [ROADMAP.md](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/main/ROADMAP.md)
