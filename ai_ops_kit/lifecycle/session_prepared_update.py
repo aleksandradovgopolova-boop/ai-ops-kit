@@ -24,6 +24,24 @@ from ai_ops_kit.lifecycle import session_migration_store as store
 RUNTIME_KEYS = ("root", "branch", "version", "managed_sha256", "config_sha256")
 KIND = "prepared-session-update-snapshot"
 PREPARED_UPDATE_PROTOCOL = 1
+HOST_WORKTREES = ('.claude/worktrees',)
+
+
+def _install_snapshot(root):
+    # Host-owned workspaces are not installation assets. Product tracking still
+    # fingerprints any tracked paths there; the installer may never write there.
+    return store.inventory(root, pending.INSTALL + ('.github',), exclude=HOST_WORKTREES)
+
+
+def _check_footprint(paths):
+    for name in paths:
+        if (not name or not Path(name).parts or name != Path(name).as_posix()
+                or Path(name).is_absolute() or '..' in Path(name).parts
+                or name == '.git' or name.startswith('.git/')):
+            raise ValueError('stock footprint outside the project')
+        if any(name == host or name.startswith(host + '/') or host.startswith(name + '/')
+               for host in HOST_WORKTREES):
+            raise ValueError('stock footprint overlaps host-owned worktrees')
 
 
 def _git_path(root, *args):
@@ -87,7 +105,7 @@ def capture(root, runtime, session, output):
         snapshot = {"kind": KIND, "schema_version": 1, "runtime": runtime, "session": session,
                     "path": path.relative_to(root).as_posix(), "task": store.read(path),
                     "context": context, "git": git_identity(root), "artifacts": artifacts,
-                    "files": pending.protected_files(root), "install": store.inventory(root, pending.INSTALL + (".github",))}
+                    "files": pending.protected_files(root), "install": _install_snapshot(root)}
         if (context != pending._context(root) or snapshot["git"] != git_identity(root)
                 or snapshot["files"] != pending.protected_files(root)):
             raise ValueError("state changed during capture")
@@ -125,7 +143,7 @@ def _snapshot(root, path, checksum):
 def _unchanged(root, saved):
     if (saved["context"] != pending._context(root) or saved["git"] != git_identity(root)
             or saved["files"] != pending.protected_files(root)
-            or saved["install"] != store.inventory(root, pending.INSTALL + (".github",))):
+            or saved["install"] != _install_snapshot(root)):
         raise ValueError("project, prepared state or installation changed after capture")
     path, task = _task(root, saved["runtime"], saved["session"])
     if store.read(path) != saved["task"]:
@@ -253,10 +271,7 @@ def _probe(root, source, directory, timeout, task, executable):
     description = store.document(directory / "process.stdout.log")
     if description["hook_changes"]:
         raise ValueError("new hook definitions/settings require separate approval before update")
-    for name in description["paths"]:
-        if (not name or Path(name).is_absolute() or ".." in Path(name).parts
-                or name == ".git" or name.startswith(".git/")):
-            raise ValueError("stock footprint outside the project")
+    _check_footprint(description['paths'])
     _check_driver(root, directory, description["merge_driver"])
     before_version = runtime_binding(root, task)["version"]
     versions = (before_version, description["version"])

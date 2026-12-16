@@ -5,8 +5,10 @@ import base64
 import contextlib
 import copy
 import json
+import os
 from pathlib import Path
 import re
+import stat
 
 import yaml
 
@@ -72,6 +74,23 @@ def _kit_ci_prints(root):
     return {k: v for k, v in prints.items() if isinstance(v, str)} if isinstance(prints, dict) else {}
 
 
+def _product_entry(path):
+    """Fingerprint owner leaf links without opening their targets; parents stay nofollow."""
+    with store.parent(path) as (directory, name):
+        info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        if stat.S_ISLNK(info.st_mode):
+            target = os.fsencode(os.readlink(name, dir_fd=directory))
+            after = os.stat(name, dir_fd=directory, follow_symlinks=False)
+            fields = ('st_mode', 'st_size', 'st_mtime_ns', 'st_ctime_ns', 'st_nlink')
+            if (info.st_nlink != 1 or len(target) > store.LIMIT
+                    or not os.path.samestat(info, after)
+                    or any(getattr(info, k) != getattr(after, k) for k in fields)):
+                raise ValueError('owner link changed during migration read')
+            return [store.sha(target), stat.S_IMODE(info.st_mode), 'symlink']
+    entry = store.read(path)
+    return [store.sha(store.raw(entry)), entry['mode']]
+
+
 def _product(root):
     files = sessions.git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
     kit_ci = _kit_ci_prints(root)
@@ -80,18 +99,18 @@ def _product(root):
         if not name or name == ".ai-ops.yaml" or name.startswith((".ai/runtime/", ".ai/managed/", ".ai/generated/", ".ai/usage/", ".ai/worktrees/")):
             continue
         try:
-            entry = store.read(root / name)
-            content = store.raw(entry)
-            if name == "CLAUDE.md":
+            entry = _product_entry(root / name)
+            if name == "CLAUDE.md" and len(entry) == 2:
+                content = store.raw(store.read(root / name))
                 # Stock deliver_assets removes exactly these two blank separator lines.
                 # Owner text, all other whitespace and file mode remain checked.
                 boundary = b"<!-- AI-OPS-COMMUNICATION-POLICY:END -->\n"
                 following = b"<!-- AI-OPS-PROJECT-SESSION:BEGIN -->"
                 content = content.replace(boundary + b"\n\n" + following, boundary + following, 1)
-            digest = store.sha(content)
-            if name.startswith(".github/") and kit_ci.get(Path(name).name) == digest:
-                digest = "kit-ci-template"     # содержимое ровно то, что записал кит, — не правка владельца
-            result[name] = [digest, entry["mode"]]
+                entry[0] = store.sha(content)
+            if len(entry) == 2 and name.startswith(".github/") and kit_ci.get(Path(name).name) == entry[0]:
+                entry[0] = "kit-ci-template"     # содержимое ровно то, что записал кит, — не правка владельца
+            result[name] = entry
         except FileNotFoundError:
             result[name] = None
     return result
