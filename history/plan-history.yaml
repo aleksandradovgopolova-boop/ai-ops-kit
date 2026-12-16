@@ -19,6 +19,32 @@ kind: delivery-plan-history
 
 
 work:
+  - id: setup-preview-is-read-only
+    title: Предпросмотр подключения не меняет файлы и Git проекта
+    type: quality
+    goal: first-hour-for-a-stranger
+    status: done
+    owner_role: engineer
+    issue: 1759
+    pr: 1762
+    closed_at: '2026-12-16'
+    value: high
+    write_scope: [installer/setup_ops.py, installer/setup_run.py, tests/, docs/, newsfragments/]
+    rationale: >-
+      Статическая трассировка 4.19.1 подтвердила, что apply=False не исключал init, журнал,
+      model --apply и commit. Требовались воспроизведение и сохранение bytes/modes/types,
+      HEAD/index/refs/config без apply/commit/model, включая ошибку и отмену.
+    result: >-
+      Предпросмотр возвращается до установочной цепочки, печатает условный план и не создаёт
+      журнал. Сохранность dirty/partial Git-проекта и внешних данных проверена; реальные
+      процессы завершаются при таймауте, отмене и POSIX SIGTERM. Подложенный project/git
+      не исполняется, Git trace/redirect не пишутся. Обычный setup сохранён.
+    evidence: docs/change-briefs/1759-read-only-setup-preview.md
+    note: >-
+      Поставка и обязательный CI привязаны к PR #1762. Это исправление preview в parent;
+      выпуск, доставка рабочему child и полная приёмка первого часа/автономности отдельно,
+      исходы goal first-hour-for-a-stranger не изменялись.
+
   - id: automatic-work-recovery-proof
     title: Обычная разрешённая работа имеет проверенное продолжение после прерывания
     type: quality
