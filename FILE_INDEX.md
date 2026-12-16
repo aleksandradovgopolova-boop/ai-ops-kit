@@ -75,6 +75,7 @@
 - `docs/research/product-strategy-20261216.md` — разбор двух рекомендаций, очередь проверяемых сценариев и границы конкурентного пилота.
 - `docs/change-briefs/product-plan-refresh-20261216.md` — инварианты актуализации плана без изменения runtime и полевой приёмки.
 - `docs/change-briefs/` — заполненные Change Brief'ы, по одному файлу на изменение
+- `docs/change-briefs/1759-plan-closeout.md` — отдельное закрытие записи плана после проверенного runtime merge #1762.
 - `docs/change-briefs/1759-read-only-setup-preview.md` — ранняя read-only ветка setup, сохранность Git/файлов и cleanup при отмене.
   (`<версия>-<slug>.md`, не перезаписываются); правило и состав — в `README.md` каталога
 - `docs/audit-report.md` — ревизия репозитория 2026-08-11: реестр находок с доказательствами, что исправлено, оставшийся долг и решения владельца
