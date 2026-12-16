@@ -1142,6 +1142,21 @@ work:
   # Актуализация по двум разборам владельца 16.12.2026. Это конечные шаги, не 22 новых эпика.
   # Приёмка старых целей и полевые ограничения ниже сохранены; план не разрешает live/paid calls.
   # Карта рекомендаций/существующих треков: docs/research/product-strategy-20261216.md.
+  - id: setup-preview-is-read-only
+    title: Предпросмотр подключения не меняет файлы и Git проекта
+    type: quality
+    goal: first-hour-for-a-stranger
+    status: todo
+    owner_role: engineer
+    issue: 1759
+    value: high
+    write_scope: [installer/setup_ops.py, installer/setup_run.py, tests/, docs/, newsfragments/]
+    rationale: >-
+      Статическая трассировка 4.19.1 подтверждает, что apply=False не исключает init, журнал,
+      model --apply и commit. Сначала воспроизвести на disposable fixture; исправление должно
+      сохранить bytes/modes/types дерева, HEAD/index/refs/config, не вызывать apply/commit/model,
+      включая ошибку и отмену. Обычный setup сохраняет прежний результат. Не выполнять на рабочей дочке.
+
   - id: independent-verification-entry-contract
     title: Определить один полезный сценарий проверки результата AI до установки
     type: research
