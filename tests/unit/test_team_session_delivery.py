@@ -20,6 +20,11 @@ def test_update_delivers_hooks_to_clean_clone_without_author_home(installed_copy
     result = _run_cli(root, "update", "--in-place")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Собственные правила проекта." in (root / "AGENTS.md").read_text(encoding="utf-8")
+    entry_path = ".ai/managed/templates/runtime/team-session.md"
+    assert entry_path in (root / "AGENTS.md").read_text(encoding="utf-8")
+    entry = (root / entry_path).read_text(encoding="utf-8")
+    assert "rules/quality/TestingStrategy.md" in entry
+    assert "новая сессия сама по себе" in entry
     subprocess.run(["git", "-C", str(root), "add", "-A"], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(root), "commit", "-qm", "fixture integration"], check=True, capture_output=True)
     clone = tmp_path / "independent-clone"
