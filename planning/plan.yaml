@@ -1139,6 +1139,86 @@ current_milestone:
 # развести две правды об одной находке (принцип `dp-001`: дубли уже построенного отклоняем).
 
 work:
+  # Актуализация по двум разборам владельца 16.12.2026. Это конечные шаги, не 22 новых эпика.
+  # Приёмка старых целей и полевые ограничения ниже сохранены; план не разрешает live/paid calls.
+  # Карта рекомендаций/существующих треков: docs/research/product-strategy-20261216.md.
+  - id: setup-preview-is-read-only
+    title: Предпросмотр подключения не меняет файлы и Git проекта
+    type: quality
+    goal: first-hour-for-a-stranger
+    status: todo
+    owner_role: engineer
+    issue: 1759
+    value: high
+    write_scope: [installer/setup_ops.py, installer/setup_run.py, tests/, docs/, newsfragments/]
+    rationale: >-
+      Статическая трассировка 4.19.1 подтверждает, что apply=False не исключает init, журнал,
+      model --apply и commit. Сначала воспроизвести на disposable fixture; исправление должно
+      сохранить bytes/modes/types дерева, HEAD/index/refs/config, не вызывать apply/commit/model,
+      включая ошибку и отмену. Обычный setup сохраняет прежний результат. Не выполнять на рабочей дочке.
+
+  - id: independent-verification-entry-contract
+    title: Определить один полезный сценарий проверки результата AI до установки
+    type: research
+    goal: prove-the-loop-not-add-capabilities
+    status: todo
+    owner_role: researcher
+    value: high
+    write_scope: [docs/research/verification-entry/, qualification/verification-entry/]
+    rationale: >-
+      Сопоставить имеющиеся implementation_verification/evidence/feature_coverage и трек #1404
+      с входными требованиями и изменениями произвольного Git-проекта. Показать контракт отчёта
+      реализовано/проверено/принято, точные основания, stale/unknown/partial и сохранность поведения.
+      Найти минимальный реальный разрыв либо доказать reuse; код и новый публичный интент не обещаны.
+      Не дублировать writer #1404; без требований не утверждать полноту, без независимости не принимать.
+
+  - id: lightweight-connection-feasibility
+    title: Выбрать минимальный способ подключения по полному следу и первой пользе
+    type: research
+    goal: first-hour-for-a-stranger
+    status: todo
+    owner_role: architect
+    value: high
+    depends_on: [independent-verification-entry-contract]
+    write_scope: [docs/research/lightweight-connection/, qualification/lightweight-connection/]
+    rationale: >-
+      Сравнить standalone-проверку, нынешний minimal и закреплённое внешнее ядро без перестройки
+      пакетов. Считать отдельно Git-файлы, cache/runtime, загрузку, токены и CI; проверить
+      offline/update/rollback/remove и Windows. Цель до пяти файлов — гипотеза, не текущая способность.
+      Использовать существующие профили/bundles и #1626/#1645, не подменять первый час замером установки.
+
+  - id: comparative-pilot-protocol
+    title: Подготовить ограниченное сравнение проверки результата и продолжения работы
+    type: research
+    goal: prove-the-loop-not-add-capabilities
+    status: todo
+    owner_role: researcher
+    value: high
+    depends_on: [independent-verification-entry-contract]
+    write_scope: [docs/research/comparative-pilot/, qualification/comparative-pilot/]
+    rationale: >-
+      Пререгистрировать критерии, закреплённые версии и три класса задач: пропущенное требование,
+      регрессия с сохранением поведения, продолжение после прерывания. Та же модель без Kit и сильный
+      настроенный контроль, применимый конкурент, скрытая истина и независимый оценщик; число повторов,
+      общий лимит денег/времени и остановка до запуска. Измерять ложные блокировки, участие человека,
+      токены и стоимость принятой задачи со всеми неудачами/unknown. Только протокол и offline-проверка
+      оценщика: live/paid расходы не разрешены. Не переписывать EXP-004/H1–H5 или когорту #1243/#1244.
+
+  - id: international-entry-hypothesis
+    title: Подготовить понятный вход для владельца небольшого AI-продукта
+    type: product
+    goal: first-hour-for-a-stranger
+    status: todo
+    owner_role: product
+    value: medium
+    write_scope: [docs/research/international-entry/]
+    rationale: >-
+      Одна аудитория-гипотеза, один сценарий, русский и английский черновики объяснения ценности,
+      план воспроизводимого демо пропущенного критерия и границы публичных claims. Связать с
+      #1256 и отдельным решением #1643; не менять лицензию, бренд, основной язык документации,
+      тарифы и не начинать рассылку или внешний запуск. Числа конкурентов и субъективные оценки
+      не выдавать за собственный benchmark или измеренный спрос.
+
   # next-kit-release-4-13-0 ЗАКРЫТА 2026-11-11: выпуск 4.13.0 опубликован (PR #1517) и живёт в
   # history/plan-history.yaml.
   - id: kit-plans-own-releases
