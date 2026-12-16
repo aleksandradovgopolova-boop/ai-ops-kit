@@ -1,5 +1,7 @@
 # Change Brief'ы — по одному на изменение
 
+- [Проверки без повторов — #1776](1776-verification-without-duplicates.md).
+
 - [Возврат текущей лицензии кита на MIT — #1643](1643-license-return-mit.md).
 
 - [Карточки метрик без пустого места North Star — #1613](1613-console-metric-width.md).
