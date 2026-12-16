@@ -1142,6 +1142,21 @@ work:
   # Актуализация по двум разборам владельца 16.12.2026. Это конечные шаги, не 22 новых эпика.
   # Приёмка старых целей и полевые ограничения ниже сохранены; план не разрешает live/paid calls.
   # Карта рекомендаций/существующих треков: docs/research/product-strategy-20261216.md.
+  - id: independent-verification-entry-contract
+    title: Определить один полезный сценарий проверки результата AI до установки
+    type: research
+    goal: prove-the-loop-not-add-capabilities
+    status: todo
+    owner_role: researcher
+    value: high
+    write_scope: [docs/research/verification-entry/, qualification/verification-entry/]
+    rationale: >-
+      Сопоставить имеющиеся implementation_verification/evidence/feature_coverage и трек #1404
+      с входными требованиями и изменениями произвольного Git-проекта. Показать контракт отчёта
+      реализовано/проверено/принято, точные основания, stale/unknown/partial и сохранность поведения.
+      Найти минимальный реальный разрыв либо доказать reuse; код и новый публичный интент не обещаны.
+      Не дублировать writer #1404; без требований не утверждать полноту, без независимости не принимать.
+
   - id: lightweight-connection-feasibility
     title: Выбрать минимальный способ подключения по полному следу и первой пользе
     type: research
