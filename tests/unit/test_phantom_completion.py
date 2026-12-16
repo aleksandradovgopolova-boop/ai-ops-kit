@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -203,7 +204,20 @@ def test_source_really_read_and_nothing_written(repo):
 
 def _run(*args):
     # Без ambient editable-пояс машины указывает на чужой клон без нового модуля.
-    return ambient.run([VALIDATOR, *args], cwd=REPO, base=REPO, timeout=60)
+    with tempfile.TemporaryDirectory(prefix='kit-phantom-probe-') as private:
+        return ambient.run([VALIDATOR, *args], cwd=REPO, base=Path(private), timeout=60)
+
+
+def test_validator_subprocess_preserves_its_working_repository(tmp_path, monkeypatch):
+    """Вспомогательные зависимости не должны превращать targeted selector в full fallback."""
+    monkeypatch.setattr(sys.modules[__name__], 'REPO', tmp_path)
+    (tmp_path / 'owner.txt').write_text('owner data\n', encoding='utf-8')
+    before = _snapshot(tmp_path)
+    entries = {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob('*')}
+    result = _run('--help')
+    assert result.returncode == 0, result.stderr
+    assert _snapshot(tmp_path) == before
+    assert {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob('*')} == entries
 
 
 def test_validator_exit_codes_and_json(repo):
