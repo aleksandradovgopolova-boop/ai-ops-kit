@@ -77,6 +77,9 @@
 - `qualification/verification-entry/` — фактические offline-наблюдения границ существующих функций и способ повторения, без живых моделей и Git/CLI.
 - `docs/research/lightweight-connection/` — решение по лёгкому подключению и бриф, сравнение standalone/minimal/full/внешнего ядра.
 - `qualification/lightweight-connection/` — измерения Git-visible/physical/runtime/backup footprint и способ повторения; не first-hour и не benchmark моделей.
+- `docs/research/international-entry/` — объяснения RU/EN, воспроизводимое учебное демо, проверка понятности и общий бриф до работы.
+- `docs/research/comparative-pilot/README.md` — ограниченный дизайн, исходы/знаменатели/полная стоимость и условия остановки; live не допущен.
+- `qualification/comparative-pilot/README.md` — фактические 27 offline replay-проверок и точная граница их переиспользования.
 - `docs/change-briefs/product-plan-refresh-20261216.md` — инварианты актуализации плана без изменения runtime и полевой приёмки.
 - `docs/change-briefs/` — заполненные Change Brief'ы, по одному файлу на изменение
 - `docs/change-briefs/1759-plan-closeout.md` — отдельное закрытие записи плана после проверенного runtime merge #1762.

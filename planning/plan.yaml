@@ -1142,26 +1142,13 @@ work:
   # Актуализация по двум разборам владельца 16.12.2026. Это конечные шаги, не 22 новых эпика.
   # Приёмка старых целей и полевые ограничения ниже сохранены; план не разрешает live/paid calls.
   # Карта рекомендаций/существующих треков: docs/research/product-strategy-20261216.md.
-  - id: lightweight-connection-feasibility
-    title: Выбрать минимальный способ подключения по полному следу и первой пользе
-    type: research
-    goal: first-hour-for-a-stranger
-    status: todo
-    owner_role: architect
-    value: high
-    depends_on: [independent-verification-entry-contract]
-    write_scope: [docs/research/lightweight-connection/, qualification/lightweight-connection/]
-    rationale: >-
-      Сравнить standalone-проверку, нынешний minimal и закреплённое внешнее ядро без перестройки
-      пакетов. Считать отдельно Git-файлы, cache/runtime, загрузку, токены и CI; проверить
-      offline/update/rollback/remove и Windows. Цель до пяти файлов — гипотеза, не текущая способность.
-      Использовать существующие профили/bundles и #1626/#1645, не подменять первый час замером установки.
-
   - id: comparative-pilot-protocol
     title: Подготовить ограниченное сравнение проверки результата и продолжения работы
     type: research
     goal: prove-the-loop-not-add-capabilities
-    status: todo
+    status: in_progress
+    branch: research/product-entry-protocol-20261216
+    evidence: docs/research/comparative-pilot/README.md
     owner_role: researcher
     value: high
     depends_on: [independent-verification-entry-contract]
@@ -1173,22 +1160,10 @@ work:
       общий лимит денег/времени и остановка до запуска. Измерять ложные блокировки, участие человека,
       токены и стоимость принятой задачи со всеми неудачами/unknown. Только протокол и offline-проверка
       оценщика: live/paid расходы не разрешены. Не переписывать EXP-004/H1–H5 или когорту #1243/#1244.
-
-  - id: international-entry-hypothesis
-    title: Подготовить понятный вход для владельца небольшого AI-продукта
-    type: product
-    goal: first-hour-for-a-stranger
-    status: todo
-    owner_role: product
-    value: medium
-    write_scope: [docs/research/international-entry/]
-    rationale: >-
-      Одна аудитория-гипотеза, один сценарий, русский и английский черновики объяснения ценности,
-      план воспроизводимого демо пропущенного критерия и границы публичных claims. Переиспользовать
-      существующие README RU/EN и docs/guides/first-users-backlog.md, не повторять уже подготовленный старт. Связать с
-      #1256 и отдельным решением #1643; не менять лицензию, бренд, основной язык документации,
-      тарифы и не начинать рассылку или внешний запуск. Числа конкурентов и субъективные оценки
-      не выдавать за собственный benchmark или измеренный спрос.
+    note: >-
+      Подготовлены дизайн и правила учёта; существующие 27 replay-тестов прошли.
+      Семантический positive-корпус, проверка скрытой истины/unknown-стоимости и frozen manifest
+      не готовы. Следующий шаг — отдельный offline PR оценщика; live/paid допуск не выдан.
 
   # next-kit-release-4-13-0 ЗАКРЫТА 2026-11-11: выпуск 4.13.0 опубликован (PR #1517) и живёт в
   # history/plan-history.yaml.
