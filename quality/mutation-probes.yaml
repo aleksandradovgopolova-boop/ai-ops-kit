@@ -450,7 +450,7 @@ probes:
   covers:
   - installer/delivery_ops.py
   file: installer/setup_ops.py
-  find: '    for src, rel in _core().managed_set():'
+  find: '    for src, rel in _core().managed_set(root):'
   replace_with: '    for src, rel in []:'
   tests:
   - tests/unit/test_installer_delivery.py

@@ -63,25 +63,26 @@ def _core():
     return _ao()._core()
 
 
-def _read_child_cfg():
+def _read_child_cfg(root=None):
     """Разобрать .ai-ops.yaml child-репозитория. Нет файла -> {} (ещё не установлен).
     Битый YAML или нечитаемый файл -> ChildConfigError (fail-closed, но объяснимо)."""
-    if not _ao().CHILD_CONFIG.exists():
+    config = Path(root) / '.ai-ops.yaml' if root is not None else _ao().CHILD_CONFIG
+    if not config.exists():
         return {}
     try:
-        data = yaml.safe_load(_ao().CHILD_CONFIG.read_text(encoding="utf-8"))
+        data = yaml.safe_load(config.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
         first = str(e).strip().splitlines()[0] if str(e).strip() else "синтаксическая ошибка"
         raise _ao().ChildConfigError(
-            f"{_ao().CHILD_CONFIG} — невалидный YAML: {first}. Это конфиг установки кита: "
+            f"{config} — невалидный YAML: {first}. Это конфиг установки кита: "
             f"почините синтаксис или восстановите файл из git (git checkout -- .ai-ops.yaml).") from e
     except OSError as e:
-        raise _ao().ChildConfigError(f"{_ao().CHILD_CONFIG} — файл не читается: {e}") from e
+        raise _ao().ChildConfigError(f"{config} — файл не читается: {e}") from e
     if data is None:
         return {}
     if not isinstance(data, dict):
         raise _ao().ChildConfigError(
-            f"{_ao().CHILD_CONFIG} — ожидался YAML-словарь верхнего уровня, получен {type(data).__name__}.")
+            f"{config} — ожидался YAML-словарь верхнего уровня, получен {type(data).__name__}.")
     return data
 
 
