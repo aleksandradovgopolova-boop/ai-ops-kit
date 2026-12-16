@@ -1,0 +1,10 @@
+# #1759 — предпросмотр установки без изменений проекта
+
+**Результат:** `setup <path> --dry-run` проверяет Git-контекст и показывает условный план установки; не устанавливает Kit, не пишет журнал, не меняет index/HEAD/refs/config и не вызывает model/commit.
+**Пути:** CLI `setup_cli` → `cmd_setup(apply=False)` → отдельная read-only ветка до `SetupRun`; существующие finite timeout/process cleanup в `installer/setup_run.py`; документация и целевые unit/OS-fixtures.
+**Инварианты:** apply=True сохраняет прежнюю цепочку. Нет новых зависимостей, команды, модели, прав или изменений stable-схем. Предпросмотр не заявляет готовность установки или точный файловый diff. Не исполняются hooks/managed/project-код; единственный подпроцесс — `git rev-parse`.
+**Сбои:** ошибочная маршрутизация в init; запись журнала или Git trace; ложный успех при неподходящем target/Git; зависший процесс/отмена; утечка временного профиля `--minimal` в процесс вызывающего кода.
+**Доказательство:** реальное воспроизведение старого CLI в disposable clone; positive preview и полный снимок bytes/modes/types включая Git и owner-файлы; ошибочные аргументы/не-Git/timeout/cancellation без записи; witness собственного процесса и отсутствие его после cleanup; spies запрещают init/engine/commit; существующие normal setup/retry/minimal регрессии, core, Ruff/валидаторы, Windows/install CI и независимое entire-delta review.
+**Архитектура:** переиспользовать `positive_timeout`, `_stop_process` и SIGTERM-поведение; bounded Git preflight без рабочего журнала. Условные шаги полного/minimal профиля описываются без чтения неизвестных файлов конфигурации и без установки для вычисления preview.
+**Не входит:** точный install diff, безопасный apply/uninstall Windows, исправление всех других preview-команд, выпуск, рабочие дочки, live-модели, новые credentials, изменения чужого checkout или лицензии.
+**Источник:** #1759; база `93e1ebcdf4a7c52443a546facc828941ed507e84`. AGENTS/CONTRIBUTING совпадают с прочитанной актуальной базой; `.agents/skills` отсутствуют. Заявка этой работы отдельная, чужие старые claims не перенимаются.
