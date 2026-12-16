@@ -31,8 +31,6 @@ def owner_link(root):
 
 
 def host_tree(root, tmp_path):
-    ignored = root / '.gitignore'
-    ignored.write_text(ignored.read_text() + '.claude/worktrees/\n', encoding='utf-8')
     directory = root / '.claude/worktrees/other/node_modules/.bin'
     directory.mkdir(parents=True)
     target = tmp_path / 'outside-target'
@@ -42,7 +40,7 @@ def host_tree(root, tmp_path):
     return link, target
 
 
-def test_capture_preserves_opaque_owner_link_and_does_not_enter_host_tree(prepared_linked, tmp_path):
+def test_capture_preserves_opaque_owner_link_and_does_not_enter_host_tree(prepared_linked, tmp_path, monkeypatch):
     root, task = prepared_linked
     link = owner_link(root)
     host, target = host_tree(root, tmp_path)
@@ -53,6 +51,11 @@ def test_capture_preserves_opaque_owner_link_and_does_not_enter_host_tree(prepar
         store.read(link)
     with pytest.raises(OSError):
         store.inventory(root, ('.claude',))
+    original = pending._product_entry
+    def audited(path):
+        assert '.claude/worktrees/' not in path.relative_to(root).as_posix()
+        return original(path)
+    monkeypatch.setattr(pending, '_product_entry', audited)
     snapshot = tmp_path / 'opaque.json'
     update.capture(root, 'codex', 'owner', snapshot)
     saved = store.document(snapshot)

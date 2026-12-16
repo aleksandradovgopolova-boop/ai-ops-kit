@@ -24,13 +24,12 @@ from ai_ops_kit.lifecycle import session_migration_store as store
 RUNTIME_KEYS = ("root", "branch", "version", "managed_sha256", "config_sha256")
 KIND = "prepared-session-update-snapshot"
 PREPARED_UPDATE_PROTOCOL = 1
-HOST_WORKTREES = ('.claude/worktrees',)
 
 
 def _install_snapshot(root):
     # Host-owned workspaces are not installation assets. Product tracking still
     # fingerprints any tracked paths there; the installer may never write there.
-    return store.inventory(root, pending.INSTALL + ('.github',), exclude=HOST_WORKTREES)
+    return store.inventory(root, pending.INSTALL + ('.github',), exclude=sessions.HOST_WORKTREES)
 
 
 def _check_footprint(paths):
@@ -40,7 +39,7 @@ def _check_footprint(paths):
                 or name == '.git' or name.startswith('.git/')):
             raise ValueError('stock footprint outside the project')
         if any(name == host or name.startswith(host + '/') or host.startswith(name + '/')
-               for host in HOST_WORKTREES):
+               for host in sessions.HOST_WORKTREES):
             raise ValueError('stock footprint overlaps host-owned worktrees')
 
 

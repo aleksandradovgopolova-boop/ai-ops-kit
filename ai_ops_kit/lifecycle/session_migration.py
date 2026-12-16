@@ -92,7 +92,9 @@ def _product_entry(path):
 
 
 def _product(root):
-    files = sessions.git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
+    # Never discover untracked contents of another host workspace. Tracked owner
+    # paths remain protected even there; no owner .gitignore prerequisite.
+    files = sessions.product_paths(root)
     kit_ci = _kit_ci_prints(root)
     result = {}
     for name in sorted(set(files)):

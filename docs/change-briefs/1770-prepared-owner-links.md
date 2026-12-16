@@ -5,7 +5,9 @@
 до запуска установщика; отдельный read-only probe опубликованного 4.19.1 совместим.
 
 Затрагиваемые пути: product fingerprint pending/prepared capture → повторная сверка →
-prepared probe входящего footprint → install → postflight → rollback; чтение committed
+prepared probe входящего footprint → install → postflight → rollback; общая выборка путей
+product fingerprint/source binding исключает только untracked host worktrees, включая
+случай отсутствующего owner ignore. Tracked paths не исключаются. Чтение committed
 runtime binding остаётся совместимым с опубликованной версией.
 
 Инварианты: только leaf-ссылка продукта читается как непрозрачная строка target + тип + mode;
