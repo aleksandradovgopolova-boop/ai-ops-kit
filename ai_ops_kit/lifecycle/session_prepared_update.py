@@ -323,6 +323,22 @@ def _updated_task(task, transaction):
     return new
 
 
+def _rollback_footprint(description, before, after):
+    """Не дублировать неизменные backup-архивы; полный intent остаётся источником."""
+    backup = '.ai/runtime/backups'
+    inside = lambda name: name == backup or name.startswith(backup + '/')
+    if any(backup.startswith(path + '/') for path in description['paths']):
+        # Более широкий prefix снова захватит пропущенные файлы при rollback.
+        # Не менять его смысл и не ослаблять исходную проверку.
+        return description, before, after
+    changed = {name for name in set(before) | set(after)
+               if inside(name) and before.get(name) != after.get(name)}
+    narrowed = copy.deepcopy(description)
+    narrowed['paths'] = [p for p in description['paths'] if not inside(p)] + sorted(changed)
+    keep = lambda name: not inside(name) or name in changed
+    return narrowed, {k:v for k,v in before.items() if keep(k)}, {k:v for k,v in after.items() if keep(k)}
+
+
 def apply(root, snapshot_path, snapshot_sha, source, revision, *, timeout=180):
     """One stock installer execution inside the exclusive disposition barrier."""
     root = sessions.project_root(root)
@@ -358,7 +374,9 @@ def apply(root, snapshot_path, snapshot_sha, source, revision, *, timeout=180):
             after = store.inventory(root, description["paths"])
             task_after = {"data": base64.b64encode(store.encoded(_updated_task(task, transaction))).decode(),
                           "mode": saved["task"]["mode"]}
-            plan = {**intent, "context": context, "install_after": after,
+            rollback_description, rollback_before, rollback_after = _rollback_footprint(description, install, after)
+            plan = {**intent, "description": rollback_description, "install_before": rollback_before,
+                    "context": context, "install_after": rollback_after,
                     "task": {"path": str(path.relative_to(root)), "before": saved["task"], "after": task_after}}
             plan_sha = store.create(directory / "plan.json", plan)
             journal.update(phase="applying", plan_sha256=plan_sha)
