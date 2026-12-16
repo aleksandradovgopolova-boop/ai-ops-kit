@@ -75,6 +75,8 @@
 - `docs/research/product-strategy-20261216.md` — разбор двух рекомендаций, очередь проверяемых сценариев и границы конкурентного пилота.
 - `docs/research/verification-entry/README.md` — контракт первого отчёта до установки, переиспользование проверок и границы приёмки; бриф — `CHANGE-BRIEF.md` рядом.
 - `qualification/verification-entry/` — фактические offline-наблюдения границ существующих функций и способ повторения, без живых моделей и Git/CLI.
+- `docs/research/lightweight-connection/` — решение по лёгкому подключению и бриф, сравнение standalone/minimal/full/внешнего ядра.
+- `qualification/lightweight-connection/` — измерения Git-visible/physical/runtime/backup footprint и способ повторения; не first-hour и не benchmark моделей.
 - `docs/change-briefs/product-plan-refresh-20261216.md` — инварианты актуализации плана без изменения runtime и полевой приёмки.
 - `docs/change-briefs/` — заполненные Change Brief'ы, по одному файлу на изменение
 - `docs/change-briefs/1759-plan-closeout.md` — отдельное закрытие записи плана после проверенного runtime merge #1762.
