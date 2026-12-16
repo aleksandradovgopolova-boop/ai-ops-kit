@@ -86,3 +86,23 @@ def test_expensive_pr_checks_wait_for_ready_and_start_on_ready_event():
     for name in ('smoke', 'windows-team-hook'):
         assert workflow['jobs'][name]['if'] == (
             "github.event_name != 'pull_request' || github.event.pull_request.draft == false")
+
+
+def _assert_nightly_events(workflow):
+    events = workflow.get('on', workflow.get(True))
+    assert set(events) == {'schedule', 'workflow_dispatch'}, (
+        'ночной набор запускается только по расписанию и вручную, не после merge')
+    assert events['schedule'] and all(item.get('cron') for item in events['schedule'])
+
+
+@pytest.mark.parametrize('name', ['nightly-coverage', 'nightly-quality'])
+def test_nightly_workflows_do_not_run_after_each_merge(name):
+    workflow = yaml.safe_load((ROOT / f'.github/workflows/{name}.yml').read_text())
+    _assert_nightly_events(workflow)
+
+
+@pytest.mark.parametrize('event', ['push', 'pull_request', 'workflow_run'])
+def test_guard_rejects_automatic_post_merge_nightly_trigger(event):
+    workflow = {'on': {'schedule': [{'cron': '17 3 * * *'}], 'workflow_dispatch': {}, event: {}}}
+    with pytest.raises(AssertionError, match='не после merge'):
+        _assert_nightly_events(workflow)

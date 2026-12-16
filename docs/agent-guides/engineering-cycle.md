@@ -58,7 +58,9 @@ Default `check-full.sh` сохраняет nightly и имя `full-current-pytho
 зафиксированном source + существующие release_gate и обязательный actual mutation CI
 на точном release SHA до тега. Только stock release.yml подтверждает этот последний гейт;
 обычный PR success, локальный профиль или старый nightly его не заменяют. Все 17 проверки PR
-и nightly cron/push/manual сохраняются. Недоступный обязательный CI не разрешает merge/release.
+и nightly cron/manual сохраняются. Push main для nightly снят решением владельца 16.12.2026:
+полный замер покрытия и тяжёлые пробы не повторяются после каждого merge.
+Недоступный обязательный CI не разрешает merge/release.
 Selectors/collect-only/PYTEST_ADDOPTS у --pr отказывают; overrides default называются custom
 или collection-only, не green full. Нужные FS/Git/OS/external-CLI проверки выполняются по риску.
 Повтор широкого прогона требует новой правки, сбоя или непокрытого риска.
