@@ -94,7 +94,7 @@ def _product_entry(path):
 def _product(root):
     # Never discover untracked contents of another host workspace. Tracked owner
     # paths remain protected even there; no owner .gitignore prerequisite.
-    files = sessions.product_paths(root)
+    files = store.product_paths(root, sessions.git)
     kit_ci = _kit_ci_prints(root)
     result = {}
     for name in sorted(set(files)):

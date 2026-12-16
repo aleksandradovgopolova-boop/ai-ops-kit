@@ -135,22 +135,11 @@ def required(root):
     return isinstance(cfg, dict) and (cfg.get("standard") or {}).get("team_session") == "required"
 
 
-HOST_WORKTREES = ('.claude/worktrees',)
-
-
-def product_paths(root):
-    """Tracked owner paths plus untracked product files, excluding host workspaces."""
-    tracked = git(root, 'ls-files', '-z', '--cached', binary=True)
-    untracked = git(root, 'ls-files', '-z', '--others', '--exclude-standard', '--', '.',
-                    *(':(exclude)' + p for p in HOST_WORKTREES), binary=True)
-    return map(os.fsdecode, (tracked + untracked).split(b'\0'))
-
-
 def source_digest(root, feature=None, *, before_read=None):
     ignored = (".ai/runtime/", ".ai/generated/", ".ai/usage/", ".ai/managed/", ".ai/worktrees/")
     if feature:
         ignored += (f"features/{feature}/",)
-    files = product_paths(root)
+    files = session_migration_store.product_paths(root, git)
     values = {}
     for relative in sorted(set(files)):
         if not relative or relative.startswith(ignored):

@@ -29,7 +29,7 @@ PREPARED_UPDATE_PROTOCOL = 1
 def _install_snapshot(root):
     # Host-owned workspaces are not installation assets. Product tracking still
     # fingerprints any tracked paths there; the installer may never write there.
-    return store.inventory(root, pending.INSTALL + ('.github',), exclude=sessions.HOST_WORKTREES)
+    return store.inventory(root, pending.INSTALL + ('.github',), exclude=store.HOST_WORKTREES)
 
 
 def _check_footprint(paths):
@@ -39,7 +39,7 @@ def _check_footprint(paths):
                 or name == '.git' or name.startswith('.git/')):
             raise ValueError('stock footprint outside the project')
         if any(name == host or name.startswith(host + '/') or host.startswith(name + '/')
-               for host in sessions.HOST_WORKTREES):
+               for host in store.HOST_WORKTREES):
             raise ValueError('stock footprint overlaps host-owned worktrees')
 
 
