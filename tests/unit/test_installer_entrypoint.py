@@ -5,8 +5,11 @@
 """
 
 import importlib.util
+import hashlib
+import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -232,3 +235,90 @@ def test_installer_selftest_passes():
     r = subprocess.run([sys.executable, str(INSTALLER), "--selftest"],
                        cwd=str(KIT), capture_output=True, text=True, timeout=600)
     assert r.returncode == 0, r.stdout[-4000:] + r.stderr[-2000:]
+
+
+def _external_audit_env(tmp_path):
+    from tests import ambient
+    env = {k: v for k, v in ambient.env(tmp_path).items() if not k.startswith('GIT_')}
+    config = tmp_path / 'empty-git-config'
+    config.write_bytes(b'')
+    env.update(GIT_CONFIG_GLOBAL=str(config), GIT_CONFIG_NOSYSTEM='1', GIT_OPTIONAL_LOCKS='0',
+               GIT_CEILING_DIRECTORIES=str(tmp_path.resolve()))
+    return env
+
+
+def _external_architecture(root, env):
+    from tests import ambient
+    return subprocess.run(ambient.command([str(INSTALLER), 'audit', 'architecture', '--json']),
+                          cwd=root, env=env, capture_output=True, text=True, encoding='utf-8', timeout=30)
+
+
+def _audit_inventory(root):
+    result = {}
+    for path in root.rglob('*'):
+        mode = stat.S_IMODE(path.lstat().st_mode)
+        if path.is_symlink():
+            result[path.relative_to(root).as_posix()] = ('link', mode, os.readlink(path))
+        elif path.is_file():
+            result[path.relative_to(root).as_posix()] = ('file', mode, hashlib.sha256(path.read_bytes()).hexdigest())
+        else:
+            result[path.relative_to(root).as_posix()] = ('directory', mode)
+    return result
+
+
+@pytest.fixture
+def external_audit_project(tmp_path):
+    env = _external_audit_env(tmp_path)
+    root = tmp_path / 'проект с пробелом'
+    root.mkdir()
+    template = tmp_path / 'empty-git-template'
+    template.mkdir()
+    for args in (['init', '-q', '--template', str(template)], ['config', 'user.name', 'Fixture'],
+                 ['config', 'user.email', 'fixture@example.invalid']):
+        subprocess.run(['git', *args], cwd=root, env=env, check=True, capture_output=True)
+    (root / 'src').mkdir()
+    (root / 'src/app.py').write_text('raise RuntimeError("project code must not execute")\n', encoding='utf-8')
+    (root / 'package.json').write_text('{"dependencies":{"zod":"1.0"}}\n', encoding='utf-8')
+    for args in (['add', '.'], ['commit', '-qm', 'chore: seed audit fixture']):
+        subprocess.run(['git', *args], cwd=root, env=env, check=True, capture_output=True)
+    return root, env
+
+
+@pytest.mark.critical_path
+def test_external_audit_reports_existing_project_without_install(external_audit_project):
+    root, env = external_audit_project
+    result = _external_architecture(root, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    report = json.loads(result.stdout)
+    head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, env=env).decode().strip()
+    assert report['kind'] == 'ArchitectureBaseline' and report['sha'] == head
+    assert report['module_map']['top_level_code_dirs']['src'] == 1
+    assert report['dependencies']['node']['dependencies'] == 1
+    assert not (root / '.ai').exists() and not (root / '.ai-ops.yaml').exists()
+
+
+@pytest.mark.critical_path
+def test_external_audit_without_git_does_not_invent_a_revision(tmp_path):
+    root = tmp_path / 'без git'
+    root.mkdir()
+    env = _external_audit_env(tmp_path)
+    result = _external_architecture(root, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    report = json.loads(result.stdout)
+    assert report['sha'] == 'unknown' and report['module_map']['top_level_code_dirs'] == 'not_detected'
+    assert 'acceptance_criteria' not in report
+    assert not list(root.iterdir())
+
+
+@pytest.mark.critical_path
+def test_external_audit_preserves_git_files_modes_and_outside_witness(external_audit_project, tmp_path):
+    root, env = external_audit_project
+    outside = tmp_path / 'owner-witness.txt'
+    outside.write_bytes(b'outside owner bytes\r\n')
+    (root / 'src/app.py').write_text('from pathlib import Path\nPath(' + repr(str(outside))
+                                     + ').write_bytes(b"executed")\n', encoding='utf-8')
+    before = _audit_inventory(tmp_path)
+    result = _external_architecture(root, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(result.stdout)['module_map']['top_level_code_dirs']['src'] == 1
+    assert _audit_inventory(tmp_path) == before
