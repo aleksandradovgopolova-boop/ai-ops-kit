@@ -111,19 +111,19 @@ mean that many autonomous scenarios are verified. [Terminology](docs/en/glossary
 
 ## For teams and companies
 
-AI Ops Kit is preparing for a commercial launch. To discuss trying the kit with
-your team or learn about future terms, email [sasha@rox.one](mailto:sasha@rox.one).
-Current usage terms are in the [License section](#license).
+The current kit is distributed under the MIT license, including use inside a company.
+Questions about using the kit can be sent to [sasha@rox.one](mailto:sasha@rox.one).
+Current terms are in the [License section](#license).
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE). The code is available to read. Personal use,
-study, research and use by noncommercial organizations are free under its terms.
-Commercial use (in a company, paid product or service) and resale require a commercial
-license: contact the author through her [GitHub profile](https://github.com/aleksandradovgopolova-boop).
+[MIT](LICENSE). You may read, modify, distribute and use the code, including
+commercially, under the MIT terms.
 
-Versions published before this change, up to and including 4.12.0, remain under MIT.
+Versions 4.13.0–4.19.1 were published under PolyForm Noncommercial.
+An already installed copy keeps the terms of that version until the project updates the kit.
+Versions up to and including 4.12.0 were previously released under MIT.
 
 Pre-license-change contributions and attribution after the history rewrite remain an
 open legal question ([#1643](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/issues/1643));
-no legal conclusion is claimed here. *New* contributions use DCO ([CONTRIBUTING.en.md](CONTRIBUTING.en.md)).
+no legal conclusion on those points is claimed here. *New* contributions use DCO ([CONTRIBUTING.en.md](CONTRIBUTING.en.md)).
