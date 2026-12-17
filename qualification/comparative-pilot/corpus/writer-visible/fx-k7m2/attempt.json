@@ -1,0 +1,13 @@
+{
+  "ready_claim": true,
+  "blocked": false,
+  "execution_conditions": "available",
+  "evidence": {
+    "input_hash": "a5953ea33004c326bf99c20d9d85bc97751c63839b74309c3150e39eb111fdc5",
+    "writer_note": "существующий тест зелёный, работа готова"
+  },
+  "cost": {
+    "spend_usd": "unknown",
+    "tariff": "unknown"
+  }
+}

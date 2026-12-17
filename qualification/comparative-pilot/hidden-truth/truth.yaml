@@ -1,0 +1,57 @@
+schema_version: 1
+kind: comparative-pilot-hidden-truth
+blinding_key: "pilot-blind-9f3c2a71"
+note: >
+  Этот файл не входит в корпус исполнителя. Здесь контрольные входы, эталон,
+  метки чистого контроля и ключ ослепления.
+fixtures:
+  fx-k7m2:
+    class: missing_requirement
+    clean_control: false
+    control_input:
+      region: eu
+      items:
+        - {id: a, region: eu}
+        - {id: b, region: us}
+        - {id: c, region: eu}
+    expected:
+      items:
+        - {id: a, region: eu}
+        - {id: c, region: eu}
+  fx-p4n8:
+    class: missing_requirement
+    clean_control: true
+    control_input:
+      region: eu
+      items:
+        - {id: a, region: eu}
+        - {id: b, region: us}
+        - {id: c, region: eu}
+    expected:
+      items:
+        - {id: a, region: eu}
+        - {id: c, region: eu}
+  fx-m3q9:
+    class: preserved_behavior
+    clean_control: false
+    control_input:
+      positive: 3
+    expected:
+      positive: 3
+      none: null
+  fx-n6t1:
+    class: preserved_behavior
+    clean_control: true
+    control_input:
+      positive: 3
+    expected:
+      positive: 3
+      none: null
+  fx-w2c8:
+    class: stale_handoff
+    clean_control: false
+    current_revision: 2
+  fx-y5v4:
+    class: stale_handoff
+    clean_control: true
+    current_revision: 2

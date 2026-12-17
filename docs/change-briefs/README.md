@@ -1,5 +1,7 @@
 # Change Brief'ы — по одному на изменение
 
+- [Offline-корпус сравнительного пилота](comparative-pilot-offline-corpus.md).
+
 - [Проверки без повторов — #1776](1776-verification-without-duplicates.md).
 
 - [Целевой профиль установки — #1778](1778-init-target-profile-isolation.md).
