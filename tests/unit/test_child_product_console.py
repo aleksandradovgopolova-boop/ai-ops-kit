@@ -27,6 +27,70 @@ def test_standalone_uses_child_sources(tmp_path):
     assert len(data["spine"]) == 8
 
 
+def test_child_metrics_document_supplies_north_star_without_kit_decision(tmp_path):
+    metrics = tmp_path / ".ai/project/context/product/ProductMetrics.md"
+    metrics.parent.mkdir(parents=True)
+    metrics.write_text(
+        "# Метрики\n\n## North star\n\n**Доля заказов в срок.**\nБез измерения.\n\n## Outcome metrics\n\n- **Срок** — пока не измерен.\n",
+        encoding="utf-8")
+    data = build_data.build(tmp_path, standalone=True)
+    assert data["north_star"] == "Доля заказов в срок."
+    assert data["metrics"]["north_star_defined"] is True
+    assert data["metrics"]["outcomes_filled"] is True
+    assert data["modals"]["metrics"]["path"] == ".ai/project/context/product/ProductMetrics.md"
+    assert data["modals"]["metrics"]["lead"] == "Доля заказов в срок."
+    bodies = " ".join(section.get("body", "") for section in data["modals"]["metrics"]["sections"])
+    assert "Доля заказов в срок." in bodies and "**" not in bodies
+
+
+def test_child_north_star_when_metrics_section_is_last(tmp_path):
+    metrics = tmp_path / ".ai/project/context/product/ProductMetrics.md"
+    metrics.parent.mkdir(parents=True)
+    metrics.write_text(
+        "# Метрики\n\n## Outcome metrics\n\n- **Срок** — пока не измерен.\n\n## North star\n\n**Доля заказов в срок.**\nБез измерения.\n",
+        encoding="utf-8")
+    assert build_data.child_console(tmp_path, None) == 0
+    data = snapshot(tmp_path / "product-console.html")
+    assert data["north_star"] == "Доля заказов в срок."
+    assert data["modals"]["metrics"]["lead"] == "Доля заказов в срок."
+    assert data["metrics"]["outcomes_filled"] is True
+    assert data["metrics"]["observations"] is None
+
+
+def test_configured_console_path_is_used_and_missing_path_is_not_replaced(tmp_path):
+    (tmp_path / ".ai-ops.yaml").write_text(
+        "product_console:\n  metrics: docs/metrics.md\n  vision: docs/vision.md\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/metrics.md").write_text(
+        "# Метрики\n\n## North star\n\n**Свой показатель.**\n\n## Дальше\n", encoding="utf-8")
+    fallback = tmp_path / ".ai/project/context/product/ProductMetrics.md"
+    fallback.parent.mkdir(parents=True)
+    fallback.write_text("# Метрики\n\n## North star\n\n**Чужой показатель.**\n\n## Дальше\n", encoding="utf-8")
+    data = build_data.build(tmp_path, standalone=True)
+    metrics = next(item for item in data["spine"] if item["key"] == "metrics")
+    vision = next(item for item in data["spine"] if item["key"] == "vision")
+    assert metrics["path"] == "docs/metrics.md"
+    assert data["north_star"] == "Свой показатель."
+    assert vision["state"] == "missing" and vision["path"] is None
+
+
+def test_console_path_outside_project_does_not_replace_previous_page(tmp_path):
+    page = tmp_path / "product-console.html"
+    assert build_data.child_console(tmp_path, None) == 0
+    before = page.read_bytes()
+    (tmp_path / ".ai-ops.yaml").write_text("product_console:\n  metrics: ../outside.md\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="внутри проекта"):
+        build_data.child_console(tmp_path, None)
+    assert page.read_bytes() == before
+
+
+def test_kit_console_keeps_its_north_star_without_child_paths():
+    root = Path(__file__).resolve().parents[2]
+    data = build_data.build(root)
+    assert data["north_star"] == build_data.north_star(root)
+    assert data["north_star"]
+
+
 def test_migration_preserves_previous_bytes_and_refuses_edited_page(tmp_path):
     page = tmp_path / "product-console.html"
     original = b"previous console"
