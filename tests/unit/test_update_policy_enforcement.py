@@ -140,6 +140,9 @@ def test_policy_pr_prepares_a_branch_with_the_change(prepared_update_copy):
     branches = _branches(child)
     assert branches, f"ветка обновления не создана:\n{r.stdout[-500:]}"
     branch = branches[0]
+    target = (KIT / "VERSION").read_text(encoding="utf-8").strip()
+    head = _git(KIT, "rev-parse", "HEAD").stdout.strip()
+    assert branch == f"ai-ops/update-v{target}-{head}", branch
     shown = _git(child, "show", f"{branch}:.ai-ops.yaml").stdout
     assert "installed_version: 3.0.0" not in shown, "в ветке осталась старая версия"
 
@@ -228,6 +231,38 @@ def test_existing_branch_is_not_silently_extended(prepared_update_copy):
     assert again.returncode != 0, "вторая подготовка прошла молча"
     assert branch in again.stdout and "уже существует" in again.stdout, again.stdout[-400:]
     assert (child / ".ai-ops.yaml").read_text(encoding="utf-8") == before
+
+
+@pytest.mark.slow
+def test_legacy_update_branch_does_not_block_a_new_prepare(child):
+    """Занятая ветка прежнего имени не место для дозаписи и не стопор новой подготовки."""
+    _policy(child, "pr")
+    target = (KIT / "VERSION").read_text(encoding="utf-8").strip()
+    legacy = f"ai-ops/update-v{target}"
+    assert _git(child, "branch", legacy).returncode == 0
+    legacy_sha = _git(child, "rev-parse", legacy).stdout.strip()
+    before = (child / ".ai-ops.yaml").read_text(encoding="utf-8")
+
+    result = _run(child, "update")
+    assert result.returncode == 0, result.stdout[-500:] + result.stderr[-500:]
+    head = _git(KIT, "rev-parse", "HEAD").stdout.strip()
+    prepared = f"ai-ops/update-v{target}-{head}"
+    assert prepared in _branches(child), _branches(child)
+    assert _report(child)["deferred_to_branch"] == prepared
+    assert _git(child, "rev-parse", legacy).stdout.strip() == legacy_sha, (
+        "кит дописал обновление в занятую ветку прежнего имени")
+    assert (child / ".ai-ops.yaml").read_text(encoding="utf-8") == before
+    assert _git(child, "status", "--porcelain").stdout.strip() == ""
+
+
+@pytest.mark.unit
+def test_ci_template_names_update_branch_by_version_and_kit_commit():
+    """Иначе два обновления одной версии снова делят одну ветку."""
+    text = (KIT / "templates" / "ci" / "ai-ops-update.yml").read_text(encoding="utf-8")
+    assert 'BRANCH="ai-ops/update-v$TO"' not in text
+    assert text.count('BRANCH="ai-ops/update-v$TO-$KIT_SHA"') == 2
+    assert text.count("needs.resolve.outputs.kit_sha") >= 2
+    assert "^[0-9a-f]{40}$" in text
 
 
 # ─── positive: пути, где применение на месте легитимно ───────────────────────────────────────────

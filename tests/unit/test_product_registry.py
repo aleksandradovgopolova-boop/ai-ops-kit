@@ -284,8 +284,24 @@ def test_fleet_verifies_local_candidate_without_writing(deferred_candidate, tmp_
     assert {p: p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
 
 
+def test_fleet_verifies_sha_suffixed_update_branch(deferred_candidate, tmp_path):
+    import json
+
+    root, git, report = deferred_candidate
+    doc = json.loads(report.read_text(encoding="utf-8"))
+    renamed = "ai-ops/update-v1.1.0-" + "a" * 40
+    git("branch", "-m", doc["deferred_to_branch"], renamed)
+    doc["deferred_to_branch"] = renamed
+    report.write_text(json.dumps(doc), encoding="utf-8")
+    registry = _registry_file(tmp_path, [{"id": "child", "path": str(root)}])
+    kit = product_registry.fleet(registry)["products"][0]["kit"]
+    assert kit["update_candidate"]["state"] == "local_branch_verified"
+    assert kit["update_candidate"]["branch"] == renamed
+
+
 @pytest.mark.parametrize("change", ["legacy", "advanced_base", "reused_branch", "wrong_version",
-                                    "not_deferred", "invalid_report", "wrong_parent", "nested"])
+                                    "not_deferred", "invalid_report", "wrong_parent", "nested",
+                                    "short_suffix", "foreign_suffix"])
 def test_unbound_update_is_unknown(deferred_candidate, change):
     import json
     import shutil
@@ -317,6 +333,12 @@ def test_unbound_update_is_unknown(deferred_candidate, change):
         shutil.copyfile(root / ".ai-ops.yaml", child / ".ai-ops.yaml")
         root = child
         report = child / ".ai/runtime/last-update-report.json"
+    elif change == "short_suffix":
+        doc["deferred_to_branch"] = branch + "-abc"
+        git("branch", doc["deferred_to_branch"], branch)
+    elif change == "foreign_suffix":
+        doc["deferred_to_branch"] = "ai-ops/update-v1.1.0-" + "g" * 40
+        git("branch", doc["deferred_to_branch"], branch)
     report.write_text(json.dumps(doc), encoding="utf-8")
     assert product_registry.kit_state(root)["update_candidate"] == {"state": "unknown"}
 
