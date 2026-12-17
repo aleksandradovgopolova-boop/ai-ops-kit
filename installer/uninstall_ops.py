@@ -28,6 +28,11 @@ FILES = ('ai-ops', '.ai-ops.yaml', 'AGENTS.md', 'CLAUDE.md', '.gitignore', '.git
 LIMIT = 32 * 1024 * 1024
 PARENTS = ('.ai', '.ai/runtime', '.claude', '.qwen', '.cursor', '.cursor/rules', '.codex',
            '.github', '.github/workflows')
+# После удаления корневой блок кита снимается вместе с установкой. Локальная история
+# остаётся на диске, поэтому эти же пути прячет вложенный ignore самой runtime-папки.
+_LOCAL_HISTORY_IGNORE = ('backups/', 'last-update-report.json', 'sessions/', 'setup/',
+                         'active-work.yaml', '*.lock', '**/*.lock', '.gitignore')
+_LOCAL_HISTORY_NAMES = {'backups', 'last-update-report.json', 'sessions', 'setup', 'active-work.yaml'}
 
 
 class UninstallFailed(RuntimeError):
@@ -562,6 +567,45 @@ def _rollback(tree, undo, written, directories):
     return errors
 
 
+def _leftover_local_history(tree):
+    runtime = tree.read('.ai/runtime')
+    if runtime is None:
+        return False
+    if runtime['kind'] != 'directory':
+        raise ValueError('.ai/runtime: небезопасный тип; локальная история не спрятана')
+    names = os.listdir(tree.directory('.ai/runtime'))
+    return any(name in _LOCAL_HISTORY_NAMES or name.endswith('.lock') for name in names)
+
+
+def _keep_local_history_ignored(tree):
+    """Спрятать оставшуюся локальную историю, не трогая восстановленный .gitignore владельца."""
+    if not _leftover_local_history(tree):
+        return None
+    relative = '.ai/runtime/.gitignore'
+    current = tree.read(relative, content=True)
+    if current is not None and current['kind'] != 'file':
+        raise ValueError(f'{relative}: небезопасный тип; локальная история не спрятана')
+    previous = base64.b64decode(current['data'], validate=True) if current else b''
+    try:
+        text = previous.decode('utf-8')
+    except UnicodeDecodeError:
+        raise ValueError(f'{relative}: не текст; локальная история не спрятана') from None
+    missing = [rule for rule in _LOCAL_HISTORY_IGNORE if rule not in text.splitlines()]
+    if current is not None and not missing:
+        return None
+    if previous and not previous.endswith(b'\n'):
+        previous += b'\n'
+    if previous:
+        body = previous + ('\n'.join(missing) + '\n').encode('utf-8')
+    else:
+        body = ('# Локальная история Кита остаётся на этой машине.\n'
+                + '\n'.join(_LOCAL_HISTORY_IGNORE) + '\n').encode('utf-8')
+    mode = current['mode'] if current else 0o600
+    tree.put(relative, {'kind': 'file', 'mode': mode,
+                        'data': base64.b64encode(body).decode('ascii')})
+    return relative
+
+
 def apply(root, core, expected):
     current, record = plan(root, core)
     if current['sha256'] != expected:
@@ -600,6 +644,11 @@ def apply(root, core, expected):
                     if relative not in written:
                         written.append(relative)
                     tree.put(relative, record['entries'][relative]['before'])
+            previous_ignore = tree.read('.ai/runtime/.gitignore', content=True)
+            kept = _keep_local_history_ignored(tree)
+            if kept:
+                undo.append((kept, previous_ignore))
+                written.append(kept)
             _save(_store(root), dict(record, state='uninstalled'))
         except BaseException as cause:
             errors = _rollback(tree, undo, written, directories)

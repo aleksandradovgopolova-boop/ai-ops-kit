@@ -619,6 +619,112 @@ def test_corrupted_original_file_kind_is_refused_before_apply(installed):
     assert _tree_digest(root) == before and (root / 'CLAUDE.md').is_file()
 
 
+def _untracked(root):
+    result = subprocess.run(['git', '-C', str(root), 'ls-files', '--others', '--exclude-standard'],
+                            capture_output=True, text=True, check=True)
+    return result.stdout.splitlines()
+
+
+def _history_repo(tmp_path, name):
+    from installer import uninstall_ops
+    if not uninstall_ops._supported():
+        pytest.skip('descriptor-safe apply is explicitly unsupported on this platform')
+    root = _make_child_repo(tmp_path / name)
+    (root / '.gitignore').write_text('owner-cache/\n', encoding='utf-8')
+    (root / 'owner-cache').mkdir()
+    (root / 'owner-cache' / 'note.txt').write_text('owner cache\n', encoding='utf-8')
+    subprocess.run(['git', '-C', str(root), 'add', '.gitignore'], check=True)
+    subprocess.run(['git', '-C', str(root), 'commit', '-qm', 'owner ignore'], check=True)
+    result = command(root, 'init', '.')
+    assert result.returncode == 0, result.stdout + result.stderr
+    result = command(root, 'update', '--in-place', '--allow-untagged')
+    assert result.returncode == 0, result.stdout + result.stderr
+    backups = sorted((root / '.ai/runtime/backups').rglob('*'))
+    files = [p for p in backups if p.is_file()]
+    assert files, 'local update must leave backup files before uninstall'
+    ignored = subprocess.run(['git', '-C', str(root), 'check-ignore', '-q', str(files[0].relative_to(root))])
+    assert ignored.returncode == 0
+    return root, {str(p.relative_to(root)): (p.read_bytes(), p.stat().st_mode) for p in files}
+
+
+def test_uninstall_keeps_local_history_out_of_git(tmp_path):
+    root, before = _history_repo(tmp_path, 'history-kept')
+    owner_ignore = (root / '.gitignore').read_bytes()
+    assert b'owner-cache/' in owner_ignore and b'.ai/runtime/backups/' in owner_ignore
+    digest = preview(root)
+    result = command(root, 'uninstall', '--apply', '--quiescent-window', '--plan-sha256', digest)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (root / '.gitignore').read_bytes() == b'owner-cache/\n'
+    visible = _untracked(root)
+    assert not [path for path in visible if path.startswith('.ai/runtime/backups/')
+                or path.startswith('.ai/runtime/')]
+    for relative, (body, mode) in before.items():
+        path = root / relative
+        assert path.read_bytes() == body and path.stat().st_mode == mode
+    assert subprocess.run(['git', '-C', str(root), 'check-ignore', '-q', 'owner-cache/note.txt']).returncode == 0
+
+
+def test_uninstall_refusal_does_not_hide_or_expose_history(tmp_path):
+    root, before = _history_repo(tmp_path, 'history-refused')
+    digest = preview(root)
+    (root / 'CLAUDE.md').write_bytes((root / 'CLAUDE.md').read_bytes() + b'\n# changed\n')
+    snapshot = _tree_digest(root)
+    ignore_before = (root / '.ai/runtime/.gitignore').read_bytes()
+    result = command(root, 'uninstall', '--apply', '--quiescent-window', '--plan-sha256', digest)
+    assert result.returncode == 2
+    assert _tree_digest(root) == snapshot
+    assert (root / '.ai/runtime/.gitignore').read_bytes() == ignore_before
+    assert (root / '.gitignore').read_bytes() != b'owner-cache/\n'
+    for relative, (body, mode) in before.items():
+        path = root / relative
+        assert path.read_bytes() == body and path.stat().st_mode == mode
+    assert not [path for path in _untracked(root) if path.startswith('.ai/runtime/backups/')]
+
+
+def test_uninstall_history_ignore_rolls_back_with_the_rest(tmp_path, monkeypatch):
+    from installer import uninstall_ops as u
+    root, before = _history_repo(tmp_path, 'history-rollback')
+    digest = preview(root)
+    installed_ignore = (root / '.gitignore').read_bytes()
+    runtime_ignore = (root / '.ai/runtime/.gitignore').read_bytes()
+    original = u._save
+
+    def fail_final(path, record):
+        if record.get('state') == 'uninstalled':
+            raise OSError('journal unavailable')
+        return original(path, record)
+
+    monkeypatch.setattr(u, '_save', fail_final)
+    with pytest.raises(u.UninstallFailed):
+        u.apply(root, core(), digest)
+    assert (root / '.ai/managed').is_dir()
+    assert (root / '.gitignore').read_bytes() == installed_ignore
+    assert (root / '.ai/runtime/.gitignore').read_bytes() == runtime_ignore
+    for relative, (body, mode) in before.items():
+        path = root / relative
+        assert path.read_bytes() == body and path.stat().st_mode == mode
+
+
+def test_owner_runtime_ignore_keeps_its_own_lines(tmp_path):
+    from installer import uninstall_ops
+    if not uninstall_ops._supported():
+        pytest.skip('descriptor-safe apply is explicitly unsupported on this platform')
+    root = _make_child_repo(tmp_path / 'owner-runtime-ignore')
+    runtime = root / '.ai/runtime'
+    runtime.mkdir(parents=True)
+    (runtime / '.gitignore').write_text('owner-note.txt\n', encoding='utf-8')
+    (runtime / 'owner-note.txt').write_text('keep\n', encoding='utf-8')
+    result = command(root, 'init', '.')
+    assert result.returncode == 0, result.stdout + result.stderr
+    digest = preview(root)
+    result = command(root, 'uninstall', '--apply', '--quiescent-window', '--plan-sha256', digest)
+    assert result.returncode == 0, result.stdout + result.stderr
+    text = (root / '.ai/runtime/.gitignore').read_text(encoding='utf-8')
+    assert text.startswith('owner-note.txt\n')
+    assert (root / '.ai/runtime/owner-note.txt').read_text(encoding='utf-8') == 'keep\n'
+    assert subprocess.run(['git', '-C', str(root), 'check-ignore', '-q', '.ai/runtime/owner-note.txt']).returncode == 0
+
+
 def test_real_file_directory_transition_is_explicitly_unsupported(tmp_path):
     from installer import uninstall_ops as u
     if not u._supported():
