@@ -152,7 +152,7 @@ def test_validate_template_cache_key_includes_full_sha_and_fail_closed():
         assert "kit_sha=" in text, name
         assert "--branch \"v$VER\"" in text, name
         assert "AI_OPS_KIT_CACHE:-$HOME/.cache/ai-ops-kit}/v$VER\"" not in text, name
-        assert "assert_not_revoked" in text, name
+        assert "assert_not_revoked" in text and "sys.path.insert(0, str(root))" in text, name
         assert "revoked-releases.yaml" not in text and "revoked_releases" not in text, name
         run = next(
             s["run"] for s in next(iter(yaml.safe_load(text)["jobs"].values()))["steps"]
@@ -300,6 +300,19 @@ def _git_shim(tmp_path: Path, *, fail_clone: bool) -> tuple[Path, Path]:
     return bindir, log
 
 
+def _isolated_python(tmp_path: Path) -> Path:
+    """python3 без user-site: иначе установленный кит маскирует импорт из клона."""
+    bindir = tmp_path / "pybin"
+    bindir.mkdir(parents=True, exist_ok=True)
+    script = bindir / "python3"
+    script.write_text(
+        "#!/bin/sh\nexec '" + shutil.which("python3") + "' -s \"$@\"\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    return bindir
+
+
 def _run_fetch(name: str, child: Path, runtime: Path, *, self_hosted: bool,
                cache: Path | None = None, path: Path | None = None) -> subprocess.CompletedProcess:
     runtime.mkdir(parents=True, exist_ok=True)
@@ -307,8 +320,10 @@ def _run_fetch(name: str, child: Path, runtime: Path, *, self_hosted: bool,
     env["RUNNER_ENVIRONMENT"] = "self-hosted" if self_hosted else "github-hosted"
     if cache is not None:
         env["AI_OPS_KIT_CACHE"] = str(cache)
+    prefix = str(_isolated_python(runtime))
     if path is not None:
-        env["PATH"] = f"{path}:{env['PATH']}"
+        prefix = f"{path}:{prefix}"
+    env["PATH"] = f"{prefix}:{env['PATH']}"
     return subprocess.run(
         ["bash", "-eo", "pipefail", "-c", _clone_run(name)],
         cwd=child, env=env, capture_output=True, text=True,
@@ -414,6 +429,20 @@ def test_hosted_runner_still_clones_the_pinned_tag(tmp_path):
     dest = tmp_path / "run1" / "ai-ops-kit"
     assert _git(dest, "rev-parse", "HEAD").stdout.strip() == pin_sha
     assert (dest / "marker.txt").read_text(encoding="utf-8") == "release-3.1.4\n"
+
+
+@pytest.mark.unit
+def test_real_kit_pin_imports_package_from_the_clone(tmp_path):
+    version = (KIT / "VERSION").read_text(encoding="utf-8").strip()
+    remote = tmp_path / "kit"
+    subprocess.run(["git", "clone", "-q", str(KIT), str(remote)], check=True, capture_output=True)
+    _git(remote, "tag", "-f", f"v{version}")
+    child = _child(tmp_path, remote, version)
+    result = _run_fetch("ai-ops-lint.yml", child, tmp_path / "run1", self_hosted=False)
+    assert result.returncode == 0, result.stderr + result.stdout
+    dest = tmp_path / "run1" / "ai-ops-kit"
+    assert (dest / "VERSION").read_text(encoding="utf-8").strip() == version
+    assert (dest / "ai_ops_kit" / "lifecycle" / "child_doctor.py").is_file()
 
 
 @pytest.mark.unit
