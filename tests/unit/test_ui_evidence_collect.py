@@ -16,6 +16,7 @@ from ai_ops_kit.ui.ui_evidence_collect import (
     is_static_html_ui,
     is_ui_stack,
     json,
+    write_meta,
 )
 
 
@@ -188,6 +189,62 @@ class TestCollect:
             bundle = build_bundle(root)
             gates = evidence_for_gate(bundle, expected_sha="b" * 40)
             assert gates["visual_regression"]["deterministic_status"] == "not_run"
+
+    def test_static_html_rewritten_meta_does_not_close_gate_for_foreign_report(self):
+        sha_a = "a" * 40
+        sha_b = "b" * 40
+        with tempfile.TemporaryDirectory() as td:
+            root, evidence = self._static_root(td)
+            (evidence / "visual.json").write_text(
+                json.dumps({
+                    "status": "pass",
+                    "changed": 0,
+                    "commit_sha": sha_a,
+                    "browser_executions": 1,
+                }),
+                encoding="utf-8",
+            )
+            write_meta(root, sha_b, profile="static-html")
+            res = collect(root, sha_b, run_npm=False)
+            assert res["bound"] is False
+            meta = json.loads((evidence / "meta.json").read_text(encoding="utf-8"))
+            assert meta["commit_sha"] == sha_b
+            gates = evidence_for_gate(build_bundle(root), expected_sha=sha_b)
+            assert gates["visual_regression"]["deterministic_status"] == "not_run"
+            assert gates["visual_regression"]["unbound"] is True
+
+    def test_static_html_disagreeing_report_revisions_do_not_close_gate(self):
+        sha_a = "a" * 40
+        sha_b = "b" * 40
+        with tempfile.TemporaryDirectory() as td:
+            root, evidence = self._static_root(td)
+            (evidence / "interaction.json").write_text(
+                json.dumps({
+                    "status": "pass",
+                    "total": 1,
+                    "passed": 1,
+                    "commit_sha": sha_a,
+                    "browser_executions": 1,
+                }),
+                encoding="utf-8",
+            )
+            (evidence / "visual.json").write_text(
+                json.dumps({
+                    "status": "pass",
+                    "changed": 0,
+                    "commit_sha": sha_b,
+                    "browser_executions": 1,
+                }),
+                encoding="utf-8",
+            )
+            write_meta(root, sha_b, profile="static-html")
+            res = collect(root, sha_b, run_npm=False)
+            assert res["bound"] is False
+            meta = json.loads((evidence / "meta.json").read_text(encoding="utf-8"))
+            assert meta["commit_sha"] == sha_b
+            gates = evidence_for_gate(build_bundle(root), expected_sha=sha_b)
+            assert gates["visual_regression"]["deterministic_status"] == "not_run"
+            assert gates["visual_regression"]["unbound"] is True
 
     def test_static_html_zero_browser_runs_do_not_bind_even_on_same_revision(self):
         with tempfile.TemporaryDirectory() as td:
