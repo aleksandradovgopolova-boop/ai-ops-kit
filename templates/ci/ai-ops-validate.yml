@@ -59,8 +59,8 @@ jobs:
       # согласованы, managed-слой не тронут, копия не отстала. Ниже — соответствие ПРОДУКТА дочки
       # стандарту. Вторая джоба того же смысла удвоила бы время и создала два места отказа.
       # ПИН = тег v<installed_version> + полный SHA (#1647 / owner-review 2026-12-11 §5).
-      # Кэш self-hosted ключуется версией И SHA: сдвиг main не меняет код старого прогона.
-      # Несовпадение VERSION/тега/SHA в кэше — отказ (fail-closed), а не «докачать с tip».
+      # Кэш self-hosted ключуется версией И SHA и берётся только после сверки удалённой метки.
+      # Совпавший кэш не качает кит повторно. Несовпадение — отказ (fail-closed), а не tip.
       - name: Клонировать kit на пин = installed_version + SHA (.ai-ops.yaml)
         id: kit
         run: |
@@ -69,69 +69,85 @@ jobs:
           VER=$(python3 -c "import yaml;print(yaml.safe_load(open('.ai-ops.yaml'))['parent']['installed_version'])")
           echo "kit pin = v$VER (из .ai-ops.yaml, не protected)"
           DEST="$RUNNER_TEMP/ai-ops-kit"
-          PIN="$RUNNER_TEMP/ai-ops-kit-pin.$$"
-          rm -rf "$PIN" "$DEST"
-          git clone --depth 1 --branch "v$VER" "$SRC" "$PIN" \
-            || { echo "не удалось клонировать kit v$VER из $SRC — нет тега v$VER, нет доступа или каталог занят"; exit 1; }
-          # Проверки INLINE (не import из пина): шаблон может доехать раньше модуля в старом теге.
-          SHA=$(python3 -c "
+          rm -rf "$DEST"
+          # Свой раннер берёт кэш только после сверки удалённой метки. Несовпадение — отказ.
+          pin() {
+            python3 -c "
           import re, subprocess, sys, importlib.util
           from pathlib import Path
           root, ver = Path(sys.argv[1]), sys.argv[2].lstrip('v')
           actual = ''.join((root / 'VERSION').read_text(encoding='utf-8').split())
-          if actual != ver:
-              sys.exit(f'VERSION кита {actual!r} != объявленной {ver!r}')
-          tag = subprocess.run(['git', '-C', str(root), 'describe', '--tags', '--exact-match'],
-                               capture_output=True, text=True)
-          if tag.returncode == 0 and tag.stdout.strip() != f'v{ver}':
-              sys.exit(f'тег {tag.stdout.strip()!r} != v{ver}')
-          sha = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
-          if not re.fullmatch(r'[0-9a-f]{40}', sha):
-              sys.exit(f'нужен полный SHA, получено {sha!r}')
-          # Отзыв — константа в коде пина (child_doctor.REVOKED_RELEASES), не registry-файл.
-          pin = root / 'ai_ops_kit' / 'lifecycle' / 'child_doctor.py'
-          if pin.is_file():
-              spec = importlib.util.spec_from_file_location('_pin_revoke', pin)
-              mod = importlib.util.module_from_spec(spec)
-              spec.loader.exec_module(mod)
+          if actual != ver: sys.exit(f'VERSION {actual!r} != {ver!r}')
+          tag = subprocess.run(['git','-C',str(root),'describe','--tags','--exact-match'], capture_output=True, text=True)
+          if tag.returncode == 0 and tag.stdout.strip() != f'v{ver}': sys.exit(f'тег {tag.stdout.strip()!r} != v{ver}')
+          sha = subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'], text=True).strip()
+          if not re.fullmatch(r'[0-9a-f]{40}', sha): sys.exit(f'нужен полный SHA, получено {sha!r}')
+          mod_path = root / 'ai_ops_kit' / 'lifecycle' / 'child_doctor.py'
+          if mod_path.is_file():
+              spec = importlib.util.spec_from_file_location('_pin_revoke', mod_path)
+              mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
               mod.assert_not_revoked(ver)
           print(sha)
-          " "$PIN" "$VER")
-          echo "kit_sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "kit_version=$VER" >> "$GITHUB_OUTPUT"
-          echo "kit pin ok: v$VER @ $SHA"
+          " "$1" "$VER"
+          }
+          SHA=""
           if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ]; then
+            SHA=$(python3 -c "
+          import re, subprocess, sys
+          src, ver = sys.argv[1], sys.argv[2].lstrip('v'); tag = 'v' + ver
+          proc = subprocess.run(['git','ls-remote','--tags',src,tag,tag+'^{}'], capture_output=True, text=True)
+          if proc.returncode: sys.exit(1)
+          plain = peeled = ''
+          for line in proc.stdout.splitlines():
+              parts = line.split()
+              if len(parts) != 2 or not re.fullmatch(r'[0-9a-f]{40}', parts[0]): continue
+              ref = parts[1]
+              if ref in (tag, 'refs/tags/'+tag): plain = parts[0]
+              if ref.endswith('^{}') and ref[:-3] in (tag, 'refs/tags/'+tag): peeled = parts[0]
+          sha = peeled or plain
+          if not sha: sys.exit(1)
+          print(sha)
+          " "$SRC" "$VER") || SHA=""
+          fi
+          if [ -n "$SHA" ]; then
             CACHE_KEY="v${VER}-${SHA}"
             CACHE="${AI_OPS_KIT_CACHE:-$HOME/.cache/ai-ops-kit}/$CACHE_KEY"
             if [ -d "$CACHE" ]; then
-              python3 -c "
-              import re, subprocess, sys
-              from pathlib import Path
-              root, ver, expect = Path(sys.argv[1]), sys.argv[2].lstrip('v'), sys.argv[3]
-              actual = ''.join((root / 'VERSION').read_text(encoding='utf-8').split())
-              if actual != ver:
-                  sys.exit(f'кэш VERSION {actual!r} != {ver!r}')
-              sha = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
-              if sha != expect:
-                  sys.exit(f'кэш SHA {sha} != пин {expect} — отказ')
-              " "$CACHE" "$VER" "$SHA" \
-                || { echo "кэш $CACHE не совпал с пином v$VER@$SHA — отказ (fail-closed)"; exit 1; }
-              rm -rf "$PIN"
+              GOT=$(pin "$CACHE") || { echo "кэш не совпал с пином — отказ (fail-closed)"; exit 1; }
+              [ "$GOT" = "$SHA" ] || { echo "кэш SHA != пин — отказ (fail-closed)"; exit 1; }
               cp -R "$CACHE" "$DEST"
               echo "kit v$VER@$SHA — из кэша раннера ($CACHE)"
-            else
-              mkdir -p "$(dirname "$CACHE")"
-              TMP="$CACHE.tmp.$$"
-              rm -rf "$TMP"
-              mv "$PIN" "$TMP"
-              python3 -c 'import os,sys; os.rename(sys.argv[1], sys.argv[2])' "$TMP" "$CACHE" \
-                || { rm -rf "$TMP"; echo "не удалось опубликовать кэш $CACHE"; exit 1; }
-              cp -R "$CACHE" "$DEST"
-              echo "kit v$VER@$SHA — записан в кэш раннера ($CACHE)"
             fi
-          else
-            mv "$PIN" "$DEST"
           fi
+          if [ ! -d "$DEST" ]; then
+            git clone --depth 1 --branch "v$VER" "$SRC" "$DEST" \
+              || { echo "не удалось клонировать kit v$VER из $SRC — нет тега v$VER, нет доступа или каталог занят"; exit 1; }
+            GOT=$(pin "$DEST")
+            if [ -n "$SHA" ] && [ "$GOT" != "$SHA" ]; then
+              echo "тег v$VER сдвинулся между проверкой и клоном — отказ (fail-closed)"; exit 1
+            fi
+            SHA=$GOT
+            if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ]; then
+              CACHE_KEY="v${VER}-${SHA}"
+              CACHE="${AI_OPS_KIT_CACHE:-$HOME/.cache/ai-ops-kit}/$CACHE_KEY"
+              if [ ! -d "$CACHE" ]; then
+                mkdir -p "$(dirname "$CACHE")"
+                TMP="$CACHE.tmp.$$"
+                rm -rf "$TMP"
+                cp -R "$DEST" "$TMP"
+                python3 -c 'import os,sys; os.rename(sys.argv[1], sys.argv[2])' "$TMP" "$CACHE" || rm -rf "$TMP"
+              fi
+              if [ -d "$CACHE" ]; then
+                GOT=$(pin "$CACHE") || { echo "кэш не совпал с пином — отказ (fail-closed)"; exit 1; }
+                [ "$GOT" = "$SHA" ] || { echo "кэш SHA != пин — отказ (fail-closed)"; exit 1; }
+              fi
+            fi
+          fi
+          if [ -n "${GITHUB_OUTPUT:-}" ]; then
+            echo "kit_sha=$SHA" >> "$GITHUB_OUTPUT"
+            echo "kit_version=$VER" >> "$GITHUB_OUTPUT"
+          fi
+          echo "kit pin ok: v$VER @ $SHA"
       # ГЕЙТ ОТСТАВАНИЯ (2026-08-18). Второй по размеру класс находок поля — «исправление живёт в
       # ките и не доезжает до установленной копии»: 8 из 48 (F-030..F-033, B2-15, B2-19, B2-29,
       # OK-01). F-032 показал форму точнее всего: в дочке лежали ОБЕ версии точки входа, а отчёт

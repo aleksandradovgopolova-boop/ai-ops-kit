@@ -132,17 +132,34 @@ def test_shifting_main_does_not_change_pinned_validation_checkout(tmp_path):
     assert (dest / "marker.txt").read_text(encoding="utf-8") == "release-4.18.3\n"
 
 
+PINNED_FETCH = (
+    "ai-ops-validate.yml",
+    "ai-ops-record.yml",
+    "ai-ops-lint.yml",
+    "ai-ops-feature-catalog.yml",
+    "ai-ops-feature-coverage.yml",
+    "ai-ops-release.yml",
+)
+
+
 @pytest.mark.unit
 def test_validate_template_cache_key_includes_full_sha_and_fail_closed():
-    text = (TEMPLATES / "ai-ops-validate.yml").read_text(encoding="utf-8")
-    assert 'CACHE_KEY="v${VER}-${SHA}"' in text
-    assert "fail-closed" in text
-    assert "kit_sha=" in text
-    assert "--branch \"v$VER\"" in text
-    assert "AI_OPS_KIT_CACHE:-$HOME/.cache/ai-ops-kit}/v$VER\"" not in text
-    assert "REVOKED_RELEASES" in text or "assert_not_revoked" in text
-    assert "revoked-releases.yaml" not in text
-    assert "revoked_releases" not in text
+    tails = []
+    for name in PINNED_FETCH:
+        text = (TEMPLATES / name).read_text(encoding="utf-8")
+        assert 'CACHE_KEY="v${VER}-${SHA}"' in text, name
+        assert "ls-remote" in text and "fail-closed" in text, name
+        assert "kit_sha=" in text, name
+        assert "--branch \"v$VER\"" in text, name
+        assert "AI_OPS_KIT_CACHE:-$HOME/.cache/ai-ops-kit}/v$VER\"" not in text, name
+        assert "assert_not_revoked" in text, name
+        assert "revoked-releases.yaml" not in text and "revoked_releases" not in text, name
+        run = next(
+            s["run"] for s in next(iter(yaml.safe_load(text)["jobs"].values()))["steps"]
+            if "Клонировать" in s.get("name", "")
+        )
+        tails.append(run[run.index('DEST="$RUNNER_TEMP/ai-ops-kit"'):])
+    assert len(set(tails)) == 1
 
 
 @pytest.mark.unit
@@ -248,6 +265,155 @@ def test_record_pin_clone_ignores_poisoned_default_branch(tmp_path):
     assert _git(dest, "rev-parse", "HEAD").stdout.strip() == pin_sha
     assert (dest / "marker.txt").read_text(encoding="utf-8") == "release-2.0.0\n"
     assert "kit_sha=" + pin_sha in (tmp_path / "runtime" / "out").read_text(encoding="utf-8")
+
+
+def _clone_run(name: str) -> str:
+    doc = yaml.safe_load((TEMPLATES / name).read_text(encoding="utf-8"))
+    steps = next(iter(doc["jobs"].values()))["steps"]
+    return next(s["run"] for s in steps if "Клонировать" in s.get("name", ""))
+
+
+def _child(tmp_path: Path, remote: Path, version: str) -> Path:
+    child = tmp_path / "child"
+    child.mkdir()
+    (child / ".ai-ops.yaml").write_text(
+        f"parent:\n  source: {remote}\n  installed_version: {version}\n",
+        encoding="utf-8",
+    )
+    return child
+
+
+def _git_shim(tmp_path: Path, *, fail_clone: bool) -> tuple[Path, Path]:
+    bindir = tmp_path / ("bin-fail" if fail_clone else "bin")
+    bindir.mkdir(parents=True)
+    log = tmp_path / ("git-fail.log" if fail_clone else "git.log")
+    real = shutil.which("git")
+    script = bindir / "git"
+    script.write_text(
+        "#!/bin/sh\n"
+        f"echo \"$@\" >> '{log}'\n"
+        + ("case \"$1\" in clone) echo blocked >&2; exit 1 ;; esac\n" if fail_clone else "")
+        + f"exec '{real}' \"$@\"\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    return bindir, log
+
+
+def _run_fetch(name: str, child: Path, runtime: Path, *, self_hosted: bool,
+               cache: Path | None = None, path: Path | None = None) -> subprocess.CompletedProcess:
+    runtime.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "RUNNER_TEMP": str(runtime), "GITHUB_OUTPUT": str(runtime / "out")}
+    env["RUNNER_ENVIRONMENT"] = "self-hosted" if self_hosted else "github-hosted"
+    if cache is not None:
+        env["AI_OPS_KIT_CACHE"] = str(cache)
+    if path is not None:
+        env["PATH"] = f"{path}:{env['PATH']}"
+    return subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", _clone_run(name)],
+        cwd=child, env=env, capture_output=True, text=True,
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("name", ["ai-ops-validate.yml", "ai-ops-lint.yml", "ai-ops-record.yml"])
+def test_self_hosted_reuses_verified_cache_without_recloning(tmp_path, name):
+    remote = tmp_path / "kit"
+    pin_sha = _init_kit_repo(remote, "3.1.4", poison_main=True)
+    child = _child(tmp_path, remote, "3.1.4")
+    cache = tmp_path / "cache"
+    first_bin, first_log = _git_shim(tmp_path / "first", fail_clone=False)
+    first = _run_fetch(name, child, tmp_path / "run1", self_hosted=True, cache=cache, path=first_bin)
+    assert first.returncode == 0, first.stderr + first.stdout
+    assert "clone --depth" in first_log.read_text(encoding="utf-8")
+    assert (cache / f"v3.1.4-{pin_sha}" / "marker.txt").read_text(encoding="utf-8") == "release-3.1.4\n"
+
+    second_bin, second_log = _git_shim(tmp_path / "second", fail_clone=True)
+    second = _run_fetch(name, child, tmp_path / "run2", self_hosted=True, cache=cache, path=second_bin)
+    assert second.returncode == 0, second.stderr + second.stdout
+    assert "clone --depth" not in second_log.read_text(encoding="utf-8")
+    dest = tmp_path / "run2" / "ai-ops-kit"
+    assert _git(dest, "rev-parse", "HEAD").stdout.strip() == pin_sha
+    assert (dest / "marker.txt").read_text(encoding="utf-8") == "release-3.1.4\n"
+    assert "kit_sha=" + pin_sha in (tmp_path / "run2" / "out").read_text(encoding="utf-8")
+
+
+@pytest.mark.unit
+def test_poisoned_self_hosted_cache_fails_closed(tmp_path):
+    remote = tmp_path / "kit"
+    pin_sha = _init_kit_repo(remote, "3.1.4")
+    child = _child(tmp_path, remote, "3.1.4")
+    cache = tmp_path / "cache"
+    first = _run_fetch("ai-ops-lint.yml", child, tmp_path / "run1", self_hosted=True, cache=cache)
+    assert first.returncode == 0, first.stderr + first.stdout
+    (cache / f"v3.1.4-{pin_sha}" / "VERSION").write_text("0.0.0\n", encoding="utf-8")
+    second = _run_fetch("ai-ops-lint.yml", child, tmp_path / "run2", self_hosted=True, cache=cache)
+    assert second.returncode != 0
+    assert "fail-closed" in (second.stderr + second.stdout)
+
+
+@pytest.mark.unit
+def test_moved_tag_does_not_reuse_previous_cache(tmp_path):
+    remote = tmp_path / "kit"
+    old_sha = _init_kit_repo(remote, "3.1.4")
+    child = _child(tmp_path, remote, "3.1.4")
+    cache = tmp_path / "cache"
+    first = _run_fetch("ai-ops-lint.yml", child, tmp_path / "run1", self_hosted=True, cache=cache)
+    assert first.returncode == 0, first.stderr + first.stdout
+    (remote / "marker.txt").write_text("moved-tag\n", encoding="utf-8")
+    _git(remote, "add", ".")
+    _git(remote, "commit", "-qm", "move tag")
+    _git(remote, "tag", "-f", "v3.1.4")
+    new_sha = _git(remote, "rev-parse", "HEAD").stdout.strip()
+    assert new_sha != old_sha
+    second = _run_fetch("ai-ops-lint.yml", child, tmp_path / "run2", self_hosted=True, cache=cache)
+    assert second.returncode == 0, second.stderr + second.stdout
+    dest = tmp_path / "run2" / "ai-ops-kit"
+    assert _git(dest, "rev-parse", "HEAD").stdout.strip() == new_sha
+    assert (dest / "marker.txt").read_text(encoding="utf-8") == "moved-tag\n"
+
+
+@pytest.mark.unit
+def test_unreachable_remote_does_not_serve_cache(tmp_path):
+    remote = tmp_path / "kit"
+    _init_kit_repo(remote, "3.1.4")
+    child = _child(tmp_path, remote, "3.1.4")
+    cache = tmp_path / "cache"
+    first = _run_fetch("ai-ops-validate.yml", child, tmp_path / "run1", self_hosted=True, cache=cache)
+    assert first.returncode == 0, first.stderr + first.stdout
+    (child / ".ai-ops.yaml").write_text(
+        f"parent:\n  source: {tmp_path / 'missing'}\n  installed_version: 3.1.4\n",
+        encoding="utf-8",
+    )
+    second = _run_fetch("ai-ops-validate.yml", child, tmp_path / "run2", self_hosted=True, cache=cache)
+    assert second.returncode != 0
+    assert not (tmp_path / "run2" / "ai-ops-kit").exists()
+
+
+@pytest.mark.unit
+def test_revoked_pin_is_refused_before_child_tools_run(tmp_path):
+    remote = tmp_path / "kit"
+    _init_kit_repo(remote, "3.1.4", revoked=frozenset({"3.1.4"}))
+    child = _child(tmp_path, remote, "3.1.4")
+    result = _run_fetch("ai-ops-record.yml", child, tmp_path / "run1", self_hosted=False)
+    assert result.returncode != 0
+    assert "отозван" in (result.stderr + result.stdout)
+
+
+@pytest.mark.unit
+def test_hosted_runner_still_clones_the_pinned_tag(tmp_path):
+    remote = tmp_path / "kit"
+    pin_sha = _init_kit_repo(remote, "3.1.4", poison_main=True)
+    child = _child(tmp_path, remote, "3.1.4")
+    bindir, log = _git_shim(tmp_path, fail_clone=False)
+    result = _run_fetch(
+        "ai-ops-lint.yml", child, tmp_path / "run1", self_hosted=False, path=bindir,
+    )
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert "clone --depth" in log.read_text(encoding="utf-8")
+    dest = tmp_path / "run1" / "ai-ops-kit"
+    assert _git(dest, "rev-parse", "HEAD").stdout.strip() == pin_sha
+    assert (dest / "marker.txt").read_text(encoding="utf-8") == "release-3.1.4\n"
 
 
 @pytest.mark.unit
