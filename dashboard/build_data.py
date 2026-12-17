@@ -1045,7 +1045,7 @@ def _metrics_detail(root: Path, *, standalone=False):
     if not t:
         return None
     ns = None
-    m = re.search(r"^## North star\n+\*\*(.+?)\*\*\s*(.*?)(?=\n##\s)", t, re.DOTALL | re.MULTILINE)
+    m = re.search(r"^## North star\n+\*\*(.+?)\*\*\s*(.*?)(?=\n##\s|\Z)", t, re.DOTALL | re.MULTILINE)
     if m:
         ns = _demd(re.split(r"(?<=[.])\s", " ".join((m.group(1) + " " + m.group(2)).split()))[0])
     note = None
@@ -1054,7 +1054,7 @@ def _metrics_detail(root: Path, *, standalone=False):
         note = " ".join(re.sub(r"^>\s?", "", bm.group(1), flags=re.MULTILINE).split())
         note = note.replace("**", "")  # снять markdown-жирный — в модалке текст показывается как есть
     outcomes = []
-    om = re.search(r"^## Outcome metrics\n(.*?)(?=\n##\s)", t, re.DOTALL | re.MULTILINE)
+    om = re.search(r"^## Outcome metrics\n(.*?)(?=\n##\s|\Z)", t, re.DOTALL | re.MULTILINE)
     if om:
         for b in re.finditer(r"^-\s+\*\*(.+?)\*\*\s*(.*?)(?=\n-\s|\Z)",
                              om.group(1), re.DOTALL | re.MULTILINE):
@@ -1243,7 +1243,7 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
         plan = None
     passport_path = source_rel(root, "passport", standalone)
     psections = (passport(root, authored_only=True, path=passport_path) if standalone
-                 else passport(root, path=passport_path))
+                 else passport(root))
     pm = product_metrics_status(root, standalone=standalone)
     capmap = capability_map(root)
     road = roadmap(root) if not standalone else roadmap(root, road_path)

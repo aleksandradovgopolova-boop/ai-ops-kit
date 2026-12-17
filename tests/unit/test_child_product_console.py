@@ -43,6 +43,20 @@ def test_child_metrics_document_supplies_north_star_without_kit_decision(tmp_pat
     assert "Доля заказов в срок." in bodies and "**" not in bodies
 
 
+def test_child_north_star_when_metrics_section_is_last(tmp_path):
+    metrics = tmp_path / ".ai/project/context/product/ProductMetrics.md"
+    metrics.parent.mkdir(parents=True)
+    metrics.write_text(
+        "# Метрики\n\n## Outcome metrics\n\n- **Срок** — пока не измерен.\n\n## North star\n\n**Доля заказов в срок.**\nБез измерения.\n",
+        encoding="utf-8")
+    assert build_data.child_console(tmp_path, None) == 0
+    data = snapshot(tmp_path / "product-console.html")
+    assert data["north_star"] == "Доля заказов в срок."
+    assert data["modals"]["metrics"]["lead"] == "Доля заказов в срок."
+    assert data["metrics"]["outcomes_filled"] is True
+    assert data["metrics"]["observations"] is None
+
+
 def test_configured_console_path_is_used_and_missing_path_is_not_replaced(tmp_path):
     (tmp_path / ".ai-ops.yaml").write_text(
         "product_console:\n  metrics: docs/metrics.md\n  vision: docs/vision.md\n", encoding="utf-8")
