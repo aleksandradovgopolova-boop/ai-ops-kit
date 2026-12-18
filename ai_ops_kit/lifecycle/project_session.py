@@ -139,8 +139,7 @@ def source_digest(root, feature=None, *, before_read=None):
     ignored = (".ai/runtime/", ".ai/generated/", ".ai/usage/", ".ai/managed/", ".ai/worktrees/")
     if feature:
         ignored += (f"features/{feature}/",)
-    raw = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", binary=True)
-    files = map(os.fsdecode, raw.split(b"\0"))
+    files = session_migration_store.product_paths(root, git)
     values = {}
     for relative in sorted(set(files)):
         if not relative or relative.startswith(ignored):

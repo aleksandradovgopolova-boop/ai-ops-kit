@@ -10,15 +10,17 @@ Questions and bug reports can be submitted through
 For a bug, include kit version, OS/Python, the command, expected result and
 redacted actual output. Do not include secrets.
 
-The current license is [PolyForm Noncommercial 1.0.0](LICENSE), not MIT.
-Commercial use of the current code requires a separate license;
-see [terms and author contact](README.en.md#license). Previously published
-versions up to and including 4.12.0 remain under MIT. This page does not alter LICENSE.
+The current license is [MIT](LICENSE).
+The current code may be used, including in a company, under the MIT terms.
+See [terms](README.en.md#license). Versions 4.13.0–4.19.1 were published under
+PolyForm Noncommercial; an already installed copy keeps the terms of its version
+until the project updates the kit. Versions up to and including 4.12.0 were
+previously released under MIT. This page does not alter LICENSE.
 
-Contributions made **before the license change**, and restoring attribution after
+Contributions made **before the earlier license change**, and restoring attribution after
 the history rewrite, remain an **open legal question**
 ([#1643](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/issues/1643)).
-The engineering scaffold below does not close it.
+Returning the current text to MIT does not close that question. The engineering scaffold below does not either.
 
 ## Developer Certificate of Origin (DCO) for new contributions
 

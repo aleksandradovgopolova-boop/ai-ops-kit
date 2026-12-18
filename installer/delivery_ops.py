@@ -186,10 +186,10 @@ def package_ownership(pkg_root=None):
     return owned
 
 
-def selected_packages():
+def selected_packages(root=None):
     """Опциональный список пакетов из child .ai-ops.yaml -> packages. None -> все (дефолт).
     Обратная совместимость: поля нет -> None -> ставится всё (footprint как раньше)."""
-    pkgs = _core()._read_child_cfg().get("packages")
+    pkgs = (_core()._read_child_cfg() if root is None else _core()._read_child_cfg(root)).get("packages")
     return list(pkgs) if isinstance(pkgs, list) and pkgs else None
 
 
@@ -527,11 +527,9 @@ def copy_managed_file(src, dst, rel):
     shutil.copystat(src, dst)
 
 
-def managed_set():
-    """Список (source_path, relative_target) managed-файлов — из манифеста.
-    v2.48: при заданном .ai-ops.yaml -> packages фильтруется по выбранным пакетам (аддитивно;
-    дефолт — все пакеты, footprint без изменений).
-    v3.28.x: отсекаются dev-ассеты кита (is_runtime_asset) — поставка = только исполнение."""
+def managed_set(root=None):
+    """Runtime-ассеты манифеста с фильтром profile/packages целевого root.
+    Без root сохранён текущий child; явный root позволяет init не читать конфиг caller."""
     pairs = []
     for pattern in manifest().get("update_policy", {}).get("managed_set", []):
         for src in sorted(_ao().PKG.glob(pattern)):
@@ -540,8 +538,9 @@ def managed_set():
                 if is_runtime_asset(rel):
                     pairs.append((src, rel))
     import install_profile                     # #1644: минимальный профиль — правила и хуки
-    return install_profile.select(filter_by_packages(pairs, selected_packages(), package_ownership()),
-                                  _ao().PKG, _ao().REPO_ROOT)
+    selected = selected_packages() if root is None else selected_packages(root)
+    return install_profile.select(filter_by_packages(pairs, selected, package_ownership()),
+                                  _ao().PKG, _ao().REPO_ROOT if root is None else root)
 
 
 def delivery_breakdown(top=10):

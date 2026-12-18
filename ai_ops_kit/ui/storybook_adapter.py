@@ -243,6 +243,8 @@ def build_bundle(child_root, commit_sha=None, changed_files=None) -> dict:
     от вызывающего. commit_sha-параметр — лишь fallback для CLI-диагностики, когда меты нет. Так
     устаревшее evidence нельзя выдать за свежее: при связывании (evidence_for_gate(..., expected_sha))
     несовпадение SHA -> гейт не освобождается.
+    Для static-html одной меты мало: если UI-отчёты не подтверждают эту ревизию и реальный
+    запуск, commit_sha bundle пустой, и гейт тоже не освобождается.
     """
     root = Path(child_root)
     changed = [c.strip() for c in (changed_files or []) if c.strip()]
@@ -257,6 +259,14 @@ def build_bundle(child_root, commit_sha=None, changed_files=None) -> dict:
             meta_sha = str(meta["commit_sha"])
             provenance.append(str(meta_path.relative_to(root)))
     evidence_sha = meta_sha or commit_sha
+    # static-html: мета сама по себе не привязывает чужой отчёт. Если лежащие UI-отчёты
+    # не подтверждают эту ревизию и реальный запуск, bundle остаётся без SHA — гейт not_run.
+    # npm/storybook-артефакты ревизию в каждом файле не несут, их путь не меняется.
+    if evidence_sha:
+        from ai_ops_kit.ui import ui_evidence_collect as _static
+        if _static.detect_ui_profile(root) == "static-html":
+            if _static.static_binding_refusal(root, evidence_sha):
+                evidence_sha = None
 
     # 1) Storybook detection + story index
     idx_path = _find(root, _STORY_INDEX)

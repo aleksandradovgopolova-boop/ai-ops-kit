@@ -1,8 +1,7 @@
 """#1481: установленная копия кита несёт его условия — `.ai/managed/LICENSE`.
 
 Повод (замер 10.11.2026, main 32fb285b): свежая установка клала в проект 699 файлов кита и ни
-одного файла условий. С #1470 кит распространяется по PolyForm Noncommercial, а эти условия требуют,
-чтобы получатель копии получил их текст или адрес и строки `Required Notice:`.
+одного файла условий. Копия кита должна нести тот же текст условий, что и корневой LICENSE.
 
 Проверяется ПОВЕДЕНЧЕСКИ, настоящими `init`/`update`/`status` в temp git-репо, а не чтением
 манифеста глазами: файл на месте и побайтно равен исходному, записан в контрольные суммы, его правка
@@ -28,9 +27,21 @@ pytestmark = pytest.mark.unit
 
 LICENSE_REL = "LICENSE"
 KIT_LICENSE = KIT / LICENSE_REL
-# Условия, действующие с #1470. Осознанная смена условий меняет и эти две строки.
-TERMS_URL = b"<https://polyformproject.org/licenses/noncommercial/1.0.0>"
-NOTICE_PREFIX = b"Required Notice:"
+# Текущие условия. Осознанная смена условий меняет и эти маркеры.
+MIT_HEADER = b"MIT License"
+COPYRIGHT = b"Copyright (c) 2026 AI Ops Kit contributors"
+PERMISSION = b"Permission is hereby granted, free of charge"
+CURRENT_DECLARATIONS = (
+    "LICENSE",
+    "pyproject.toml",
+    ".claude-plugin/plugin.json",
+    "README.md",
+    "README.en.md",
+    "CONTRIBUTING.md",
+    "CONTRIBUTING.en.md",
+    "docs/guides/installation.md",
+    "docs/en/installation.md",
+)
 # CRLF намеренно: «не тронуто» доказывается побайтно, а не по тексту.
 PRODUCT_LICENSE = b"Product terms: proprietary, all rights reserved.\r\nOwner bytes.\r\n"
 OLD_TERMS = b"MIT License\n\nCopyright (c) 2026 Example\n\nPermission is hereby granted...\n"
@@ -123,16 +134,36 @@ def test_license_text_is_delivered_untransformed():
     assert _installer().managed_content(LICENSE_REL, raw) == raw
 
 
+def test_current_kit_license_is_mit():
+    """Текущий кит и его публичные объявления называют MIT, а не прежние некоммерческие условия."""
+    raw = KIT_LICENSE.read_bytes()
+    assert raw.startswith(MIT_HEADER)
+    assert COPYRIGHT in raw and PERMISSION in raw
+    assert b"PolyForm" not in raw and b"Required Notice:" not in raw
+    pyproject = (KIT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'license = {text = "MIT"}' in pyproject
+    plugin = json.loads((KIT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    assert plugin["license"] == "MIT"
+    stale = []
+    for rel in CURRENT_DECLARATIONS:
+        text = (KIT / rel).read_text(encoding="utf-8")
+        if "PolyForm-Noncommercial-1.0.0" in text or "PolyForm Noncommercial 1.0.0](LICENSE)" in text:
+            stale.append(rel)
+        if "отдельной лицензии" in text or "requires a separate license" in text:
+            stale.append(rel)
+    assert stale == []
+
+
 # ── positive: настоящая установка ────────────────────────────────────────────────────────────
 
 def test_fresh_install_carries_byte_identical_kit_terms(seed):
-    """После init условия лежат рядом с кодом кита, с адресом и строкой Required Notice."""
+    """После init условия MIT лежат рядом с кодом кита и совпадают с корневым LICENSE."""
     installed = seed / ".ai" / "managed" / LICENSE_REL
     assert installed.is_file(), "после установки в проекте нет условий кита"
     data = installed.read_bytes()
     assert data == KIT_LICENSE.read_bytes()
-    assert TERMS_URL in data
-    assert any(line.startswith(NOTICE_PREFIX) for line in data.splitlines())
+    assert data.startswith(MIT_HEADER)
+    assert COPYRIGHT in data and PERMISSION in data
 
 
 def test_installed_terms_are_under_checksum_control(seed):

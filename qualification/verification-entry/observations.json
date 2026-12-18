@@ -1,0 +1,86 @@
+{
+  "kind": "research-boundary-observations",
+  "schema_version": 1,
+  "source_revision": "4754d312e413d82ab5d998dff9a4b082e88704b2",
+  "scope": "direct functions; synthetic files; no provider, project commands, Git, CLI or installation",
+  "observations": {
+    "no_criteria": {
+      "declared": false,
+      "verified": false,
+      "met_all": null
+    },
+    "no_reviewer": {
+      "verified": false,
+      "criterion_status": "undetermined"
+    },
+    "valid_form_with_unfiltered_code": {
+      "form_errors": [],
+      "behavior_verified": false
+    },
+    "existing_path_with_unfiltered_code": {
+      "status": "proven",
+      "kind": null,
+      "reason": null
+    },
+    "declared_surface_with_unfiltered_code": {
+      "report": {
+        "covered": [
+          {
+            "surface": {
+              "kind": "function",
+              "ref": "feature.py:1|filter_region",
+              "confidence": "verified",
+              "extractor": "synthetic"
+            },
+            "feature": "region-filter"
+          }
+        ],
+        "orphans": [],
+        "ghosts": [],
+        "coverage_pct_verified": 100.0
+      },
+      "verdict": {
+        "status": "pass",
+        "evidence": []
+      }
+    },
+    "code_change_without_test": {
+      "kind": "RegressionEvidence",
+      "status": "not_proven",
+      "base_sha": "1111111111111111111111111111111111111111",
+      "head_sha": "2222222222222222222222222222222222222222",
+      "checks": [],
+      "tests_changed": [],
+      "code_changed": [
+        "feature.py"
+      ],
+      "docs_changed": [],
+      "reason": "код изменён, но ни одного теста не добавлено и не изменено — исправление ничем не подтверждено"
+    },
+    "fresh_hash": {
+      "stale": [],
+      "warnings": []
+    },
+    "changed_hash": {
+      "stale": [
+        "артефакт 'feature.py' изменён после оценки gate"
+      ],
+      "warnings": []
+    }
+  },
+  "preservation": {
+    "file_type_mode_bytes_before_after_equal": true,
+    "after_intentional_change_equal": true,
+    "includes_outside_owner_witness": true,
+    "before_sha256": "4f52ba4704ab7d2f9c9d648d0f5522bf6cac1ee71c10c3257749ac80a72f27a1",
+    "after_sha256": "4f52ba4704ab7d2f9c9d648d0f5522bf6cac1ee71c10c3257749ac80a72f27a1"
+  },
+  "source_sha256": {
+    "ai_ops_kit/engine/acceptance_verify.py": "92001346859d0c35b6246fc92c9f5333e8f3c22e89598156563adb76a2d91db3",
+    "ai_ops_kit/checks/acceptance_result.py": "4e7e95379bf232186fb0e67d298cbc1e7a1af9865262b4529a682b7530f02e48",
+    "ai_ops_kit/checks/phantom_completion.py": "f199a8eb0a8911329b7a357e52cd28b1014bfcf62f19f81ea20f87903ab0ae9b",
+    "ai_ops_kit/checks/feature_coverage.py": "1c614be95f2952b17c8f4723d2fe997d6bfd41c2dc335b3f263dcf0b5f508b66",
+    "ai_ops_kit/gates/regression_evidence.py": "9f22a45eb38b15db3fc33c6219b1d6e3abcbec43fa5ded93f798b3558127c037",
+    "ai_ops_kit/validation/validate_stale_gates.py": "5c8e2afcfc9ad5894a6cc4d94509df918714680ab398a8bcfe78de009e96e460"
+  }
+}

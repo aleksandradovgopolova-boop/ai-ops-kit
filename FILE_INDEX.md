@@ -72,7 +72,20 @@
 - `docs/claude-readonly-contract.md` — #1476: live Claude BLOCKED до квалификации builtin/MCP/plugins/settings; граница офлайн-доказательств и следующий шаг.
 - `docs/3.0-design.md` — дизайн 3.0: `ai-ops run` основным путём + сплит на 5 пакетов (план, запуск по явному решению)
 - `docs/dogfooding-metrics.md` — чеклист обкатки: как метрики (North Star/baseline) закрываются сами через `/ai-run`
+- `docs/research/product-strategy-20261216.md` — разбор двух рекомендаций, очередь проверяемых сценариев и границы конкурентного пилота.
+- `docs/research/verification-entry/README.md` — контракт первого отчёта до установки, переиспользование проверок и границы приёмки; бриф — `CHANGE-BRIEF.md` рядом.
+- `qualification/verification-entry/` — фактические offline-наблюдения границ существующих функций и способ повторения, без живых моделей и Git/CLI.
+- `docs/research/lightweight-connection/` — решение по лёгкому подключению и бриф, сравнение standalone/minimal/full/внешнего ядра.
+- `qualification/lightweight-connection/` — измерения Git-visible/physical/runtime/backup footprint и способ повторения; не first-hour и не benchmark моделей.
+- `docs/research/international-entry/` — объяснения RU/EN, воспроизводимое учебное демо, проверка понятности и общий бриф до работы.
+- `docs/research/comparative-pilot/README.md` — ограниченный дизайн, исходы/знаменатели/полная стоимость и условия остановки; live не допущен.
+- `qualification/comparative-pilot/README.md` — фактические offline-проверки: replay и минимальный семантический корпус.
+- `qualification/comparative-pilot/evaluate.py` — офлайн-оценщик записанных попыток; скрытая истина читается отдельно от корпуса исполнителя.
+- `docs/change-briefs/comparative-pilot-offline-corpus.md` — бриф офлайн-корпуса до кода; план этим изменением не закрывается.
+- `docs/change-briefs/product-plan-refresh-20261216.md` — инварианты актуализации плана без изменения runtime и полевой приёмки.
 - `docs/change-briefs/` — заполненные Change Brief'ы, по одному файлу на изменение
+- `docs/change-briefs/1759-plan-closeout.md` — отдельное закрытие записи плана после проверенного runtime merge #1762.
+- `docs/change-briefs/1759-read-only-setup-preview.md` — ранняя read-only ветка setup, сохранность Git/файлов и cleanup при отмене.
   (`<версия>-<slug>.md`, не перезаписываются); правило и состав — в `README.md` каталога
 - `docs/audit-report.md` — ревизия репозитория 2026-08-11: реестр находок с доказательствами, что исправлено, оставшийся долг и решения владельца
 - `docs/changelog/roadmap-history.md` — архив пройденного пути (фазы v1.3 → v3.36), заморожен 2026-08-11; направление живёт в `ROADMAP.md`

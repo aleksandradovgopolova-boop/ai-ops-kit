@@ -19,6 +19,113 @@ kind: delivery-plan-history
 
 
 work:
+  - id: international-entry-hypothesis
+    title: Подготовить понятный вход для владельца небольшого AI-продукта
+    type: product
+    goal: first-hour-for-a-stranger
+    status: done
+    closed_at: '2026-12-16'
+    owner_role: product
+    value: medium
+    write_scope: [docs/research/international-entry/]
+    rationale: >-
+      Одна аудитория-гипотеза, один сценарий, русский и английский черновики объяснения ценности,
+      план воспроизводимого демо пропущенного критерия и границы публичных claims. Переиспользовать
+      существующие README RU/EN и docs/guides/first-users-backlog.md, не повторять уже подготовленный старт. Связать с
+      #1256 и отдельным решением #1643; не менять лицензию, бренд, основной язык документации,
+      тарифы и не начинать рассылку или внешний запуск. Числа конкурентов и субъективные оценки
+      не выдавать за собственный benchmark или измеренный спрос.
+    evidence: docs/research/international-entry/README.md
+    result: >-
+      Подготовлены одна аудитория и один сценарий, RU/EN объяснения доступного и будущего,
+      воспроизводимое учебное red/green демо и план проверки понятности на четырёх сессиях.
+      Пример выполнен без моделей/сети и без изменения исходного checkout.
+    note: >-
+      Завершена авторская подготовка входа, не исследование спроса или внешний запуск.
+      Покритериальный адаптер, полевые #1256/#1434, лицензия/бренд/тарифы и самостоятельность
+      остаются отдельными; приглашения пользователям и коммерческие расходы не выполнялись.
+
+  - id: lightweight-connection-feasibility
+    title: Выбрать минимальный способ подключения по полному следу и первой пользе
+    type: research
+    goal: first-hour-for-a-stranger
+    status: done
+    owner_role: architect
+    value: high
+    depends_on: [independent-verification-entry-contract]
+    write_scope: [docs/research/lightweight-connection/, qualification/lightweight-connection/]
+    rationale: >-
+      Сравнить standalone-проверку, нынешний minimal и закреплённое внешнее ядро без перестройки
+      пакетов. Считать отдельно Git-файлы, cache/runtime, загрузку, токены и CI; проверить
+      offline/update/rollback/remove и Windows. Цель до пяти файлов — гипотеза, не текущая способность.
+      Использовать существующие профили/bundles и #1626/#1645, не подменять первый час замером установки.
+    pr: 1768
+    closed_at: '2026-12-16'
+    evidence: docs/research/lightweight-connection/README.md
+    result: >-
+      Выбран одноразовый внешний вход без установки; существующий архитектурный CLI
+      закреплён сквозными регрессиями. На новых synthetic Git-проектах измерены отдельные
+      Git-visible, physical, runtime/backup и private Git-категории minimal/full, проверены
+      локальные update/remove и границы rollback/Windows. Скрытый остаток истории после
+      uninstall вынесен в #1767; постоянное внешнее ядро не включено.
+    note: >-
+      Завершено исследование выбора подключения и проверка существующего CLI, не новый
+      покритериальный адаптер #1404. Windows lifecycle, cold-start, токены, первый час,
+      командная/полевая автономность и вся цель остаются отдельными критериями.
+
+  - id: independent-verification-entry-contract
+    title: Определить один полезный сценарий проверки результата AI до установки
+    type: research
+    goal: prove-the-loop-not-add-capabilities
+    status: done
+    owner_role: researcher
+    value: high
+    write_scope: [docs/research/verification-entry/, qualification/verification-entry/]
+    rationale: >-
+      Сопоставить имеющиеся implementation_verification/evidence/feature_coverage и трек #1404
+      с входными требованиями и изменениями произвольного Git-проекта. Показать контракт отчёта
+      реализовано/проверено/принято, точные основания, stale/unknown/partial и сохранность поведения.
+      Найти минимальный реальный разрыв либо доказать reuse; код и новый публичный интент не обещаны.
+      Не дублировать writer #1404; без требований не утверждать полноту, без независимости не принимать.
+    pr: 1765
+    closed_at: '2026-12-16'
+    evidence: docs/research/verification-entry/README.md
+    result: >-
+      Описан один сценарий внешней проверки требований и изменений до установки, контракт
+      трёх отдельных оценок реализации/поведения/приёмки и карта восьми существующих путей.
+      На синтетических входах воспроизведены границы функций и сохранность файлов; минимальный
+      разрыв — внешний адаптер и сведение оснований, а не новый судья или реестр требований.
+    note: >-
+      Завершено исследование контракта, не публичный CLI или semantic acceptance.
+      Реализация, Git/Windows/живые модели, полевой пользователь и цель целиком не приняты;
+      #1404/#1434 и последующие исследования сохраняют собственные критерии.
+
+  - id: setup-preview-is-read-only
+    title: Предпросмотр подключения не меняет файлы и Git проекта
+    type: quality
+    goal: first-hour-for-a-stranger
+    status: done
+    owner_role: engineer
+    issue: 1759
+    pr: 1762
+    closed_at: '2026-12-16'
+    value: high
+    write_scope: [installer/setup_ops.py, installer/setup_run.py, tests/, docs/, newsfragments/]
+    rationale: >-
+      Статическая трассировка 4.19.1 подтвердила, что apply=False не исключал init, журнал,
+      model --apply и commit. Требовались воспроизведение и сохранение bytes/modes/types,
+      HEAD/index/refs/config без apply/commit/model, включая ошибку и отмену.
+    result: >-
+      Предпросмотр возвращается до установочной цепочки, печатает условный план и не создаёт
+      журнал. Сохранность dirty/partial Git-проекта и внешних данных проверена; реальные
+      процессы завершаются при таймауте, отмене и POSIX SIGTERM. Подложенный project/git
+      не исполняется, Git trace/redirect не пишутся. Обычный setup сохранён.
+    evidence: docs/change-briefs/1759-read-only-setup-preview.md
+    note: >-
+      Поставка и обязательный CI привязаны к PR #1762. Это исправление preview в parent;
+      выпуск, доставка рабочему child и полная приёмка первого часа/автономности отдельно,
+      исходы goal first-hour-for-a-stranger не изменялись.
+
   - id: automatic-work-recovery-proof
     title: Обычная разрешённая работа имеет проверенное продолжение после прерывания
     type: quality

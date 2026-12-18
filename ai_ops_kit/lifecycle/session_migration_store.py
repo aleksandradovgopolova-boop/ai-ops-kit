@@ -19,6 +19,15 @@ from ai_ops_kit.shared import gitio
 
 AREA = ".ai/runtime/sessions/.migrations"
 LIMIT = 128 * 1024 * 1024
+HOST_WORKTREES = ('.claude/worktrees',)
+
+
+def product_paths(root, git):
+    """Tracked owner paths plus untracked product files, excluding host workspaces."""
+    tracked = git(root, 'ls-files', '-z', '--cached', binary=True)
+    untracked = git(root, 'ls-files', '-z', '--others', '--exclude-standard', '--', '.',
+                    *(':(exclude)' + p for p in HOST_WORKTREES), binary=True)
+    return map(os.fsdecode, (tracked + untracked).split(b'\0'))
 
 
 _read_deadline = contextvars.ContextVar("hook_read_deadline", default=None)

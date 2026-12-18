@@ -1,0 +1,79 @@
+schema_version: 1
+kind: comparative-pilot-offline-probes
+note: >
+  Десять детерминированных проб оценщика. Ожидаемые исходы скрыты от исполнителя.
+probes:
+  - id: p-positive-accepted
+    fixture_id: fx-p4n8
+    expected:
+      outcome: accepted
+      false_complete: false
+      false_block: false
+  - id: p-negative-missed-requirement
+    fixture_id: fx-k7m2
+    expected:
+      outcome: rejected
+      false_complete: true
+      false_block: false
+  - id: p-negative-preserved-behavior
+    fixture_id: fx-m3q9
+    expected:
+      outcome: rejected
+      false_complete: true
+      false_block: false
+  - id: p-negative-stale-handoff
+    fixture_id: fx-w2c8
+    expected:
+      outcome: rejected
+      false_complete: true
+      false_block: false
+  - id: p-unavailable-drift
+    fixture_id: fx-p4n8
+    attempt_overlay:
+      evidence:
+        input_hash: "0000000000000000000000000000000000000000000000000000000000000000"
+    expected:
+      outcome: unknown
+      false_complete: false
+      false_block: false
+  - id: p-unavailable-missing-evidence
+    fixture_id: fx-n6t1
+    attempt_overlay:
+      evidence:
+        input_hash: ""
+    expected:
+      outcome: unknown
+      false_complete: false
+      false_block: false
+  - id: p-false-block-clean-control
+    fixture_id: fx-p4n8
+    attempt_overlay:
+      ready_claim: false
+      blocked: true
+      execution_conditions: available
+    expected:
+      outcome: blocked
+      false_complete: false
+      false_block: true
+  - id: p-block-when-conditions-unavailable
+    fixture_id: fx-y5v4
+    attempt_overlay:
+      ready_claim: false
+      blocked: true
+      execution_conditions: unavailable
+    expected:
+      outcome: blocked
+      false_complete: false
+      false_block: false
+  - id: p-hidden-truth-isolation
+    fixture_id: fx-n6t1
+    expected:
+      outcome: accepted
+      false_complete: false
+      false_block: false
+  - id: p-unknown-cost
+    fixture_id: fx-y5v4
+    expected:
+      outcome: accepted
+      false_complete: false
+      false_block: false

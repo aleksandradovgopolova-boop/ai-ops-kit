@@ -35,6 +35,113 @@ KIT = Path(__file__).resolve().parents[2]
 INSTALLER = KIT / "installer" / "ai_ops.py"
 
 
+def _preview_snapshot(root):
+    """Содержимое/режим/тип, включая индекс и refs; atime от чтения не является записью."""
+    import hashlib
+    import stat
+    result = {}
+    for path in [root, *sorted(root.rglob("*"))]:
+        info = path.lstat()
+        payload = (str(path.readlink()) if path.is_symlink() else
+                   hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None)
+        result[str(path.relative_to(root))] = (stat.S_IFMT(info.st_mode), stat.S_IMODE(info.st_mode), payload)
+    return result
+
+
+@pytest.mark.parametrize("flags", [(), ("--minimal",)])
+def test_setup_dry_run_preserves_fresh_dirty_git_repository(tmp_path, flags):
+    import os
+    import subprocess
+    child = _make_child_repo(tmp_path / "проект с пробелами")
+    (child / "src/calc.py").write_bytes(b"# owner staged edit\n")
+    assert _git(child, "add", "src/calc.py").returncode == 0
+    (child / "notes.txt").write_bytes(b"untracked owner data\n")
+    external = tmp_path / "external"
+    external.mkdir()
+    (external / "keep.txt").write_bytes(b"owner outside target\n")
+    private_config = external / "gitconfig"
+    assert _git(child, "config", "--file", str(private_config), "trace2.perfTarget",
+                str(external / "config-trace.log")).returncode == 0
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_TRACE", "GIT_REDIRECT_"))}
+    env.update(PYTHONDONTWRITEBYTECODE="1", CODEX_HOME=str(external),
+               GIT_TRACE=str(external / "trace.log"), GIT_TRACE2_EVENT=str(external / "events.log"),
+               GIT_REDIRECT_STDERR=str(external / "redirect.log"), GIT_CONFIG_GLOBAL=str(private_config))
+    # Контроль: эти настройки действительно пишут trace. Только private fixture, не global пользователя.
+    control = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=child, env=env,
+                             capture_output=True, timeout=5)
+    assert control.returncode == 0
+    for name in ("trace.log", "events.log", "config-trace.log"):
+        assert (external / name).is_file(), f"нет контрольного trace {name}"
+    for name in ("trace.log", "events.log", "config-trace.log", "redirect.log"):
+        (external / name).unlink(missing_ok=True)
+    before, outside = _preview_snapshot(child), _preview_snapshot(external)
+    result = _run_cli(child, "setup", ".", "--dry-run", *flags, env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _preview_snapshot(child) == before
+    assert _preview_snapshot(external) == outside
+    assert "предпросмотр" in result.stdout.lower()
+    assert "не запуск" in result.stdout.lower()
+
+
+def test_setup_dry_run_preserves_existing_partial_installation(tmp_path):
+    import os
+    child = _make_child_repo(tmp_path / "child")
+    (child / ".ai/managed").mkdir(parents=True)
+    (child / ".ai/managed/owner.txt").write_bytes(b"partial install must stay unchanged")
+    (child / ".ai-ops.yaml").write_bytes(b"install_profile: minimal\n")
+    before = _preview_snapshot(child)
+    result = _run_cli(child, "setup", ".", "--dry-run",
+                      env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", CODEX_HOME=str(tmp_path / "codex")))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _preview_snapshot(child) == before
+    assert not (tmp_path / "codex").exists()
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_setup_preview_timeout_or_cancel_reaps_actual_worker(tmp_path, monkeypatch, interrupted):
+    import subprocess
+    import sys
+    import time
+    _load_installer()._setup_ops()  # Штатный ленивый sibling-loader.
+    import setup_run
+    child = _make_child_repo(tmp_path / "child")
+    marker = tmp_path / "worker-started"
+    script = f"from pathlib import Path; import time; Path({str(marker)!r}).touch(); time.sleep(30)"
+    real_popen, workers = subprocess.Popen, []
+
+    def spawn(argv, **kwargs):
+        assert Path(argv[0]).is_absolute()
+        assert argv[1:] == ["rev-parse", "--is-inside-work-tree"]
+        process = real_popen([sys.executable, "-c", script], **kwargs)
+        workers.append(process)
+        deadline = time.monotonic() + 5
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert marker.exists(), "реальный процесс не начал работу"
+        if interrupted:
+            def cancel(**kwargs):
+                raise KeyboardInterrupt
+            process.communicate = cancel
+        return process
+
+    before = _preview_snapshot(child)
+    monkeypatch.setattr(setup_run.subprocess, "Popen", spawn)
+    previous_handler = setup_run.signal.getsignal(setup_run.signal.SIGTERM)
+    started = time.monotonic()
+    try:
+        assert setup_run.preview_setup(child, timeout=0.15) == 1
+        assert marker.exists() and len(workers) == 1
+        assert workers[0].poll() is not None, "свой worker остался работать"
+        assert time.monotonic() - started < 4
+        assert _preview_snapshot(child) == before
+        assert setup_run.signal.getsignal(setup_run.signal.SIGTERM) == previous_handler
+    finally:
+        for process in workers:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=3)
+
+
 def _load_installer():
     """Импортировать installer/ai_ops.py как модуль (он не пакет — грузим по пути)."""
     spec = importlib.util.spec_from_file_location("installer_ai_ops_setup_under_test", INSTALLER)

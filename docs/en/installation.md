@@ -7,8 +7,8 @@
 Git, Python 3.12+ with `venv`/`pip`, and an existing Git project with an initial commit
 and a configured Git author. Save your project changes before installing.
 GitHub and Python package index access are needed to obtain the source and dependency.
-Read [LICENSE](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/main/LICENSE) first; commercial use of the current code requires a
-separate license. Pre-license-change contributions and attribution after the
+Read [LICENSE](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/main/LICENSE) first: the current kit is distributed under MIT.
+Pre-license-change contributions and attribution after the
 history rewrite remain an open legal question
 ([#1643](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/issues/1643)) — do not treat it as resolved.
 The engine dependency is PyYAML 6.0.3+.

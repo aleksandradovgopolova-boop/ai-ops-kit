@@ -1139,6 +1139,32 @@ current_milestone:
 # развести две правды об одной находке (принцип `dp-001`: дубли уже построенного отклоняем).
 
 work:
+  # Актуализация по двум разборам владельца 16.12.2026. Это конечные шаги, не 22 новых эпика.
+  # Приёмка старых целей и полевые ограничения ниже сохранены; план не разрешает live/paid calls.
+  # Карта рекомендаций/существующих треков: docs/research/product-strategy-20261216.md.
+  - id: comparative-pilot-protocol
+    title: Подготовить ограниченное сравнение проверки результата и продолжения работы
+    type: research
+    goal: prove-the-loop-not-add-capabilities
+    status: in_progress
+    branch: research/product-entry-protocol-20261216
+    evidence: docs/research/comparative-pilot/README.md
+    owner_role: researcher
+    value: high
+    depends_on: [independent-verification-entry-contract]
+    write_scope: [docs/research/comparative-pilot/, qualification/comparative-pilot/]
+    rationale: >-
+      Пререгистрировать критерии, закреплённые версии и три класса задач: пропущенное требование,
+      регрессия с сохранением поведения, продолжение после прерывания. Та же модель без Kit и сильный
+      настроенный контроль, применимый конкурент, скрытая истина и независимый оценщик; число повторов,
+      общий лимит денег/времени и остановка до запуска. Измерять ложные блокировки, участие человека,
+      токены и стоимость принятой задачи со всеми неудачами/unknown. Только протокол и offline-проверка
+      оценщика: live/paid расходы не разрешены. Не переписывать EXP-004/H1–H5 или когорту #1243/#1244.
+    note: >-
+      Подготовлены дизайн и правила учёта; существующие 27 replay-тестов прошли.
+      Семантический positive-корпус, проверка скрытой истины/unknown-стоимости и frozen manifest
+      не готовы. Следующий шаг — отдельный offline PR оценщика; live/paid допуск не выдан.
+
   # next-kit-release-4-13-0 ЗАКРЫТА 2026-11-11: выпуск 4.13.0 опубликован (PR #1517) и живёт в
   # history/plan-history.yaml.
   - id: kit-plans-own-releases

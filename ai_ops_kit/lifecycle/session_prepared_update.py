@@ -26,6 +26,23 @@ KIND = "prepared-session-update-snapshot"
 PREPARED_UPDATE_PROTOCOL = 1
 
 
+def _install_snapshot(root):
+    # Host-owned workspaces are not installation assets. Product tracking still
+    # fingerprints any tracked paths there; the installer may never write there.
+    return store.inventory(root, pending.INSTALL + ('.github',), exclude=store.HOST_WORKTREES)
+
+
+def _check_footprint(paths):
+    for name in paths:
+        if (not name or not Path(name).parts or name != Path(name).as_posix()
+                or Path(name).is_absolute() or '..' in Path(name).parts
+                or name == '.git' or name.startswith('.git/')):
+            raise ValueError('stock footprint outside the project')
+        if any(name == host or name.startswith(host + '/') or host.startswith(name + '/')
+               for host in store.HOST_WORKTREES):
+            raise ValueError('stock footprint overlaps host-owned worktrees')
+
+
 def _git_path(root, *args):
     path = Path(sessions.git(root, "rev-parse", *args))
     return (root / path).resolve() if not path.is_absolute() else path.resolve()
@@ -87,7 +104,7 @@ def capture(root, runtime, session, output):
         snapshot = {"kind": KIND, "schema_version": 1, "runtime": runtime, "session": session,
                     "path": path.relative_to(root).as_posix(), "task": store.read(path),
                     "context": context, "git": git_identity(root), "artifacts": artifacts,
-                    "files": pending.protected_files(root), "install": store.inventory(root, pending.INSTALL + (".github",))}
+                    "files": pending.protected_files(root), "install": _install_snapshot(root)}
         if (context != pending._context(root) or snapshot["git"] != git_identity(root)
                 or snapshot["files"] != pending.protected_files(root)):
             raise ValueError("state changed during capture")
@@ -125,7 +142,7 @@ def _snapshot(root, path, checksum):
 def _unchanged(root, saved):
     if (saved["context"] != pending._context(root) or saved["git"] != git_identity(root)
             or saved["files"] != pending.protected_files(root)
-            or saved["install"] != store.inventory(root, pending.INSTALL + (".github",))):
+            or saved["install"] != _install_snapshot(root)):
         raise ValueError("project, prepared state or installation changed after capture")
     path, task = _task(root, saved["runtime"], saved["session"])
     if store.read(path) != saved["task"]:
@@ -253,10 +270,7 @@ def _probe(root, source, directory, timeout, task, executable):
     description = store.document(directory / "process.stdout.log")
     if description["hook_changes"]:
         raise ValueError("new hook definitions/settings require separate approval before update")
-    for name in description["paths"]:
-        if (not name or Path(name).is_absolute() or ".." in Path(name).parts
-                or name == ".git" or name.startswith(".git/")):
-            raise ValueError("stock footprint outside the project")
+    _check_footprint(description['paths'])
     _check_driver(root, directory, description["merge_driver"])
     before_version = runtime_binding(root, task)["version"]
     versions = (before_version, description["version"])
@@ -309,6 +323,22 @@ def _updated_task(task, transaction):
     return new
 
 
+def _rollback_footprint(description, before, after):
+    """Не дублировать неизменные backup-архивы; полный intent остаётся источником."""
+    backup = '.ai/runtime/backups'
+    inside = lambda name: name == backup or name.startswith(backup + '/')
+    if any(backup.startswith(path + '/') for path in description['paths']):
+        # Более широкий prefix снова захватит пропущенные файлы при rollback.
+        # Не менять его смысл и не ослаблять исходную проверку.
+        return description, before, after
+    changed = {name for name in set(before) | set(after)
+               if inside(name) and before.get(name) != after.get(name)}
+    narrowed = copy.deepcopy(description)
+    narrowed['paths'] = [p for p in description['paths'] if not inside(p)] + sorted(changed)
+    keep = lambda name: not inside(name) or name in changed
+    return narrowed, {k:v for k,v in before.items() if keep(k)}, {k:v for k,v in after.items() if keep(k)}
+
+
 def apply(root, snapshot_path, snapshot_sha, source, revision, *, timeout=180):
     """One stock installer execution inside the exclusive disposition barrier."""
     root = sessions.project_root(root)
@@ -344,7 +374,9 @@ def apply(root, snapshot_path, snapshot_sha, source, revision, *, timeout=180):
             after = store.inventory(root, description["paths"])
             task_after = {"data": base64.b64encode(store.encoded(_updated_task(task, transaction))).decode(),
                           "mode": saved["task"]["mode"]}
-            plan = {**intent, "context": context, "install_after": after,
+            rollback_description, rollback_before, rollback_after = _rollback_footprint(description, install, after)
+            plan = {**intent, "description": rollback_description, "install_before": rollback_before,
+                    "context": context, "install_after": rollback_after,
                     "task": {"path": str(path.relative_to(root)), "before": saved["task"], "after": task_after}}
             plan_sha = store.create(directory / "plan.json", plan)
             journal.update(phase="applying", plan_sha256=plan_sha)

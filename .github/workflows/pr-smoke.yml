@@ -1,6 +1,6 @@
-# PR Smoke — быстрый CI для pull requests (v3.25.0 Verification Foundation)
-# Запускается на каждый PR, проверяет критический путь (~2 мин).
-# Полные проверки — в package-quality.yml на main/release.
+# PR Smoke — данные события PR и отдельная совместимость Windows.
+# Общие critical_path/unit/contracts уже исполняет package-quality на готовом PR.
+# Не повторять их здесь: tests/unit/test_ci_no_duplicate_smoke.py держит владельца набора.
 
 name: pr-smoke
 on:
@@ -10,6 +10,7 @@ on:
     branches: [ci/history-cutover-qualification]
   pull_request:
     branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
 
 # Lane A1: минимальные привилегии — workflow получает только чтение контента.
 permissions:
@@ -24,6 +25,7 @@ concurrency:
 # CI. Причина устранена в коде (validation/_bootstrap.py); CI видит окружение пользователя.
 jobs:
   smoke:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,26 +65,6 @@ jobs:
           DCO_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           DCO_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 -m pytest tests/contracts/test_dco_signed_off.py -q
-
-      - name: Pytest — critical path + contracts
-        run: |
-          python3 -m pytest tests/contracts/ -v -m critical_path --tb=short
-
-      - name: Pytest — critical modules (granular)
-        run: |
-          # Прополка (2026-08-25): монолитные `*_selftest` этих модулей заменены гранулярными
-          # тестами (одно поведение = один тест). Smoke-слой теперь гоняет сами гранулярные файлы —
-          # то же покрытие, но диагностируемое пофайлово и пофункционально. `-m "not slow"` держит
-          # smoke быстрым (тяжёлые агрегатные прогоны идут в отдельной slow-джобе selftests-a/m).
-          # Прежний `-k` по именам селфтестов после снятия монолитов осиротел бы (0 тестов, код 5).
-          python3 -m pytest -v --tb=short -m "not slow" \
-            tests/unit/test_orchestrator.py \
-            tests/unit/test_execution_pipeline.py \
-            tests/unit/test_preflight.py \
-            tests/unit/test_tool_broker.py \
-            tests/unit/test_gate_executor.py \
-            tests/unit/test_ai_ops_run.py \
-            tests/unit/test_ai_ops_cli.py
 
   # ПАРАЛЛЕЛЬНАЯ БЕЗОПАСНОСТЬ (parallel-safety-runs-in-ci). Отдельная джоба, а НЕ шаг в `smoke`,
   # СОЗНАТЕЛЬНО: по dp-002 новый гейт обкатывается non-blocking. Джоба уже РАБОТАЕТ в полную силу
@@ -127,6 +109,7 @@ jobs:
   # ОБЯЗАТЕЛЬНАЯ проверка merge (quality/required-contexts.yaml). Нестабильный тест не делает
   # платформу необязательной: он уходит в карантин со сроком (quality/windows-quarantine.yaml).
   windows-team-hook:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: windows-latest
     timeout-minutes: 25
     env:

@@ -1,0 +1,365 @@
+{
+  "kind": "lightweight-connection-measurements",
+  "schema_version": 1,
+  "source_revision": "e01c23ff4b8d7e261d2783f1e2495f1a056971fb",
+  "python": "3.12.16",
+  "platform": "darwin",
+  "scope": "local synthetic Git projects; init, local update, uninstall; no model, fetch, package installation or working child",
+  "ambient_codex_home_not_forwarded": true,
+  "profiles": {
+    "minimal": {
+      "init": {
+        "rc": 0,
+        "elapsed_seconds": 1.0876,
+        "stdout_sha256": "3e9d97faf1d4990d89c09c39442cb216d818a57f9435c73cb8b048bd97100dfd",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "after_init": {
+        "git_visible": {
+          "files": 269,
+          "bytes": 2076030
+        },
+        "git_visible_kit_added": {
+          "files": 266,
+          "bytes": 2071459
+        },
+        "worktree_physical_excluding_git": {
+          "files": 270,
+          "bytes": 2076050
+        },
+        "managed": {
+          "files": 231,
+          "bytes": 1927929
+        },
+        "runtime": {
+          "files": 2,
+          "bytes": 963
+        },
+        "generated": {
+          "files": 1,
+          "bytes": 391
+        },
+        "git_private_kit": {
+          "files": 1,
+          "bytes": 50516
+        },
+        "workflows": {
+          "files": 0,
+          "bytes": 0
+        },
+        "python_bytecode": [],
+        "engine_present": false
+      },
+      "engine_plan_refusal": {
+        "rc": 2,
+        "elapsed_seconds": 0.0628,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "174be760b9466884349431914982dfe00a1d45edadd798a6e50f3171e4a5a8ee",
+        "project_files_unchanged": true
+      },
+      "local_same_version_update": {
+        "rc": 0,
+        "elapsed_seconds": 2.5403,
+        "stdout_sha256": "2e44bad1c2de31d4d32e2cbc5e14e3db4371b5d1d457b079470a8cd598e14f0e",
+        "stderr_sha256": "a3d8fbfed68b37dbde9aaf3c52107bac0568ec33c4a57e159c28ac217bf30293"
+      },
+      "after_update": {
+        "git_visible": {
+          "files": 269,
+          "bytes": 2076030
+        },
+        "git_visible_kit_added": {
+          "files": 266,
+          "bytes": 2071459
+        },
+        "worktree_physical_excluding_git": {
+          "files": 538,
+          "bytes": 4165095
+        },
+        "managed": {
+          "files": 231,
+          "bytes": 1927929
+        },
+        "runtime": {
+          "files": 270,
+          "bytes": 2090008
+        },
+        "generated": {
+          "files": 1,
+          "bytes": 391
+        },
+        "git_private_kit": {
+          "files": 1,
+          "bytes": 50712
+        },
+        "workflows": {
+          "files": 0,
+          "bytes": 0
+        },
+        "python_bytecode": [],
+        "engine_present": false
+      },
+      "uninstall_preview": {
+        "rc": 0,
+        "elapsed_seconds": 0.121,
+        "stdout_sha256": "4f9e94af0afa09b2c1f4433532e703df6af869bbb369ae35cab48f4b9517689a",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "project_files_unchanged": true
+      },
+      "uninstall_apply": {
+        "rc": 0,
+        "elapsed_seconds": 0.2558,
+        "stdout_sha256": "f915c2153d1358661730e2258aa1414d8bdd46654c0b9690cedcc298db9c8463",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "preexisting_path_changes": [
+          ".git/config"
+        ],
+        "owner_and_core_git_except_config_preserved": true,
+        "retained_git_config_change": true
+      },
+      "after_uninstall": {
+        "git_visible": {
+          "files": 288,
+          "bytes": 2125632
+        },
+        "git_visible_kit_added": {
+          "files": 285,
+          "bytes": 2125545
+        },
+        "worktree_physical_excluding_git": {
+          "files": 289,
+          "bytes": 2125652
+        },
+        "managed": {
+          "files": 0,
+          "bytes": 0
+        },
+        "runtime": {
+          "files": 270,
+          "bytes": 2089045
+        },
+        "generated": {
+          "files": 0,
+          "bytes": 0
+        },
+        "git_private_kit": {
+          "files": 2,
+          "bytes": 50718
+        },
+        "workflows": {
+          "files": 0,
+          "bytes": 0
+        },
+        "python_bytecode": [],
+        "engine_present": false
+      }
+    },
+    "full": {
+      "init": {
+        "rc": 0,
+        "elapsed_seconds": 3.3803,
+        "stdout_sha256": "a8e256250740e8ae38a00d51846ea1d064f5fb352fccffb39eb1c5c7959b3610",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "after_init": {
+        "git_visible": {
+          "files": 810,
+          "bytes": 7436312
+        },
+        "git_visible_kit_added": {
+          "files": 807,
+          "bytes": 7431741
+        },
+        "worktree_physical_excluding_git": {
+          "files": 811,
+          "bytes": 7436332
+        },
+        "managed": {
+          "files": 715,
+          "bytes": 6986424
+        },
+        "runtime": {
+          "files": 3,
+          "bytes": 2171
+        },
+        "generated": {
+          "files": 30,
+          "bytes": 116428
+        },
+        "git_private_kit": {
+          "files": 1,
+          "bytes": 151080
+        },
+        "workflows": {
+          "files": 12,
+          "bytes": 123513
+        },
+        "python_bytecode": [],
+        "engine_present": true
+      },
+      "local_same_version_update": {
+        "rc": 0,
+        "elapsed_seconds": 6.8333,
+        "stdout_sha256": "2e44bad1c2de31d4d32e2cbc5e14e3db4371b5d1d457b079470a8cd598e14f0e",
+        "stderr_sha256": "a3d8fbfed68b37dbde9aaf3c52107bac0568ec33c4a57e159c28ac217bf30293"
+      },
+      "after_update": {
+        "git_visible": {
+          "files": 810,
+          "bytes": 7436312
+        },
+        "git_visible_kit_added": {
+          "files": 807,
+          "bytes": 7431741
+        },
+        "worktree_physical_excluding_git": {
+          "files": 1620,
+          "bytes": 14880689
+        },
+        "managed": {
+          "files": 715,
+          "bytes": 6986424
+        },
+        "runtime": {
+          "files": 812,
+          "bytes": 7446528
+        },
+        "generated": {
+          "files": 30,
+          "bytes": 116428
+        },
+        "git_private_kit": {
+          "files": 1,
+          "bytes": 151276
+        },
+        "workflows": {
+          "files": 12,
+          "bytes": 123513
+        },
+        "python_bytecode": [],
+        "engine_present": true
+      },
+      "uninstall_preview": {
+        "rc": 0,
+        "elapsed_seconds": 0.2296,
+        "stdout_sha256": "f1b370cb47b9dae410f5247f2c92bac559a02b96429d3657c539a0ac72de3574",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "project_files_unchanged": true
+      },
+      "uninstall_apply": {
+        "rc": 0,
+        "elapsed_seconds": 0.5933,
+        "stdout_sha256": "1fea2ad0c72ce1c7527a39ebab3933479f28041e3ab756eaea8568a66bd2d63c",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "preexisting_path_changes": [
+          ".git/config"
+        ],
+        "owner_and_core_git_except_config_preserved": true,
+        "retained_git_config_change": true
+      },
+      "after_uninstall": {
+        "git_visible": {
+          "files": 829,
+          "bytes": 7480941
+        },
+        "git_visible_kit_added": {
+          "files": 826,
+          "bytes": 7480854
+        },
+        "worktree_physical_excluding_git": {
+          "files": 830,
+          "bytes": 7480961
+        },
+        "managed": {
+          "files": 0,
+          "bytes": 0
+        },
+        "runtime": {
+          "files": 811,
+          "bytes": 7444357
+        },
+        "generated": {
+          "files": 0,
+          "bytes": 0
+        },
+        "git_private_kit": {
+          "files": 2,
+          "bytes": 151282
+        },
+        "workflows": {
+          "files": 0,
+          "bytes": 0
+        },
+        "python_bytecode": [],
+        "engine_present": false
+      }
+    }
+  },
+  "existing_standalone_architecture_audit": {
+    "rc": 0,
+    "elapsed_seconds": 0.0544,
+    "stdout_sha256": "9ab684ee7959352a46817acddfcd7ae0a055c4ec895df21b0318211f9fe7f2a2",
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "project_files_unchanged": true,
+    "output_kind": "ArchitectureBaseline",
+    "output_keys": [
+      "adr_and_drift",
+      "analyzer",
+      "api_surface",
+      "boundaries",
+      "data_and_migrations",
+      "dependencies",
+      "deployment",
+      "failure_modes",
+      "file_count",
+      "integrations",
+      "kind",
+      "module_map",
+      "observability",
+      "risks",
+      "root",
+      "schema_version",
+      "security_boundaries",
+      "sha"
+    ],
+    "acceptance_criteria_report": false
+  },
+  "external_checkout_tracked_source": {
+    "files": 3116,
+    "bytes": 31814881,
+    "download_bytes": null,
+    "runtime_environment_bytes": null,
+    "note": "pre-existing checkout; not a measured fresh download or minimal runtime package"
+  },
+  "unmeasured": [
+    "Windows execution",
+    "live agent context tokens",
+    "first user value time",
+    "cross-version update/rollback in this manual probe",
+    "network download",
+    "external-core product mode"
+  ],
+  "source_sha256": {
+    "installer/install_profile.py": "8b63d6bea692cf756cd583cfc09a05b607412cff8077579e060b724d9b384c65",
+    "installer/setup_ops.py": "2d8a0c739ab8b4eb70010cc9a6d0f2174f3f4e56f91ff64ced33ced5eb28f53c",
+    "installer/asset_ops.py": "8acab116bff36823e18337b7066f80f81176b899af48e846a0e7d4b588ec2e35",
+    "installer/delivery_ops.py": "804a05a50f584b4284d66d811e8b9612f3bb31106347ed4638f6e09262c09d69",
+    "installer/managed_state.py": "e8030434a67470006080ce5b77df6e3abb6e306502960e42bbd6dc38e2c40100",
+    "installer/update_ops.py": "86e9b50ed65015d44539eda3b9507df1b18c4ea2225fddb9481aaa6bce05b96d",
+    "installer/uninstall_ops.py": "f4f9d62780484916bde7fb885d2b71a83f8ad1ddf90c2ef8232c881bdd7ee778",
+    "ai_ops_kit/engops/architecture_baseline.py": "7d83dbacb3e48cba1c83cad78e1aad37fba990111cd45f50b791a1c3102ac898",
+    "templates/runtime/ai-ops-entry.sh": "11b7cb102af2cc7c61c66f4e0e899b70a2cdb9c95ccb931cd153424ec8f67b39",
+    "examples/child-config.example.yaml": "3c77c594dc41c9dc4ca6092ca241b293eda7749c8c804a8dad800bcdbd2a5cf7",
+    "manifest/ai-ops-manifest.yaml": "a13607965b9a7bc54fd8ae6709c3e9b4367624aeb4b6026625fefc88cf0dfd74"
+  },
+  "git_visibility_after_uninstall_issue": 1767,
+  "context_tokens": null,
+  "context_note": "No live agent session. File/byte counts are not instruction-token measurements.",
+  "measurement_boundaries": {
+    "checkout_and_python_environment": "already available; no download/env setup included",
+    "init_not_setup": true,
+    "updates": "same source version, local explicit allow-untagged, no release delivery",
+    "git_config": "documented retained merge-driver configuration, not restored by uninstall",
+    "preserved_documents": "project/custom and product documents retained; not treated as managed residue to delete"
+  }
+}
