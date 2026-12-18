@@ -239,6 +239,26 @@ def test_cli_subprocess_finishes_inside_timeout():
     assert payload["comparative_result"] is False
 
 
+def test_offline_report_is_clean_and_does_not_claim_comparative_result():
+    report = _series()
+    assert report["errors"] == []
+    assert report["clean"] is True
+    assert report["probes"] == 10
+    assert report["live_admitted"] is False
+    assert report["comparative_result"] is False
+    text = ev.format_report(report)
+    assert "не сравнительный результат" in text
+    assert "Живой запуск не допущен" in text
+
+
+def test_hidden_truth_lives_outside_writer_visible_tree():
+    writer = (PILOT / "corpus" / "writer-visible").resolve()
+    truth = (PILOT / "hidden-truth").resolve()
+    assert writer != truth
+    assert writer not in truth.parents
+    assert ev.isolation_errors(writer, truth) == []
+
+
 def test_evaluator_source_does_not_import_network_clients():
     assert ev.evaluator_network_errors(EVALUATE) == []
 

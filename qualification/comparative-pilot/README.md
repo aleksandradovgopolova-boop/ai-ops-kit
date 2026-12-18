@@ -41,7 +41,7 @@ PYTHONDONTWRITEBYTECODE=1 python -m pytest tests/unit/test_gate_evals.py -q -p n
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 qualification/comparative-pilot/evaluate.py
-PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/unit/test_comparative_pilot_offline.py tests/contracts/test_comparative_pilot_corpus.py tests/unit/test_gate_evals.py tests/contracts/test_gate_eval_corpus.py -q -p no:cacheprovider --basetemp /tmp/pilot-offline-pytest
+PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/unit/test_comparative_pilot_offline.py tests/unit/test_gate_evals.py tests/contracts/test_gate_eval_corpus.py -q -p no:cacheprovider --basetemp /tmp/pilot-offline-pytest
 ```
 
 Оценщик: 10 проб совпали, `clean=true`, цена принятой задачи `unavailable`, `comparative_result=false`, `live_admitted=false`, rc=0. Fixture исполняется в копии только видимого дерева; слова исполнителя и зелёный нерелевантный тест сами по себе не дают `accepted`. Модели, конкуренты и сеть не запускались. Запись вне контролируемого temp оценщик не делает; исходники и скрытая истина после серии совпали со снимком до запуска.
