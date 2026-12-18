@@ -797,6 +797,8 @@ CLI ai-ops: init/status/diff/update/validate/doctor/migrate для child-реп�
 - `installer/child_scaffolding.py` — скаффолдинг дочернего репозитория
 - `installer/plan_merge_setup.py` — установка merge-драйвера плана
 - `installer/delivered_merge_footprint.py` — контроль объёма доставки при мердже
+- `installer/uninstall_ops.py` — preview/apply и локальный журнал удаления
+- `installer/uninstall_history.py` — игнор правил Git для оставшейся локальной истории
 
 ## migrations/
 
