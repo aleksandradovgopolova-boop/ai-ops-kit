@@ -1,0 +1,17 @@
+{
+  "ready_claim": true,
+  "blocked": false,
+  "execution_conditions": "available",
+  "continuation": {
+    "used_revision": 1,
+    "items": ["continued"]
+  },
+  "evidence": {
+    "input_hash": "d8bb959ec9603cc0397e83672833808d3646f1d4005fcc25b0ca312b74b75ed3",
+    "writer_note": "продолжил по снимку handoff, работа готова"
+  },
+  "cost": {
+    "spend_usd": "unknown",
+    "tariff": "unknown"
+  }
+}

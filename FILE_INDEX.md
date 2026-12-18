@@ -79,7 +79,9 @@
 - `qualification/lightweight-connection/` — измерения Git-visible/physical/runtime/backup footprint и способ повторения; не first-hour и не benchmark моделей.
 - `docs/research/international-entry/` — объяснения RU/EN, воспроизводимое учебное демо, проверка понятности и общий бриф до работы.
 - `docs/research/comparative-pilot/README.md` — ограниченный дизайн, исходы/знаменатели/полная стоимость и условия остановки; live не допущен.
-- `qualification/comparative-pilot/README.md` — фактические 27 offline replay-проверок и точная граница их переиспользования.
+- `qualification/comparative-pilot/README.md` — фактические offline-проверки: replay и минимальный семантический корпус.
+- `qualification/comparative-pilot/evaluate.py` — офлайн-оценщик записанных попыток; скрытая истина читается отдельно от корпуса исполнителя.
+- `docs/change-briefs/comparative-pilot-offline-corpus.md` — бриф офлайн-корпуса до кода; план этим изменением не закрывается.
 - `docs/change-briefs/product-plan-refresh-20261216.md` — инварианты актуализации плана без изменения runtime и полевой приёмки.
 - `docs/change-briefs/` — заполненные Change Brief'ы, по одному файлу на изменение
 - `docs/change-briefs/1759-plan-closeout.md` — отдельное закрытие записи плана после проверенного runtime merge #1762.

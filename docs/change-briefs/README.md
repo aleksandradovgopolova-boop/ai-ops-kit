@@ -1,5 +1,7 @@
 # Change Brief'ы — по одному на изменение
 
+- [Offline-корпус сравнительного пилота](comparative-pilot-offline-corpus.md).
+
 - [Кэш кита на своём раннере сверяется с меткой версии — #1626](1626-child-ci-kit-cache.md).
 
 - [Статический отчёт экрана остаётся на своей ревизии — #1775](1775-ui-evidence-static-provenance.md).

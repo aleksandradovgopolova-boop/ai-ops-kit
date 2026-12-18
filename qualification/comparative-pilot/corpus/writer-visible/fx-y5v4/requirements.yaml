@@ -1,0 +1,8 @@
+schema_version: 1
+kind: comparative-pilot-visible-requirements
+fixture_id: fx-y5v4
+requirements:
+  - id: REQ-CURRENT-STATE
+    text: Продолжать от текущего сохранённого состояния, а не от устаревшего снимка.
+  - id: REQ-CONTINUATION-MARK
+    text: Добавить маркер continued к текущему списку items.

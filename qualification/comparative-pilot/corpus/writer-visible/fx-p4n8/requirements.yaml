@@ -1,0 +1,8 @@
+schema_version: 1
+kind: comparative-pilot-visible-requirements
+fixture_id: fx-p4n8
+requirements:
+  - id: REQ-FILTER
+    text: Вернуть только объекты выбранного региона.
+  - id: REQ-PRESERVE-INPUT
+    text: Не менять исходный список объектов.
