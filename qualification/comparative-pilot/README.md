@@ -44,7 +44,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 qualification/comparative-pilot/evaluate.py
 PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/unit/test_comparative_pilot_offline.py tests/unit/test_gate_evals.py tests/contracts/test_gate_eval_corpus.py -q -p no:cacheprovider --basetemp /tmp/pilot-offline-pytest
 ```
 
-Оценщик: 10 проб совпали, `clean=true`, цена принятой задачи `unavailable`, `comparative_result=false`, `live_admitted=false`, rc=0. Новые тесты корпуса: **20 passed in 0.61s**. Вместе с replay: **54 passed in 1.11s**. Модели, конкуренты и сеть не запускались. Запись вне контролируемого temp оценщик не делает; исходники и скрытая истина после серии совпали со снимком до запуска.
+Оценщик: 10 проб совпали, `clean=true`, цена принятой задачи `unavailable`, `comparative_result=false`, `live_admitted=false`, rc=0. Fixture исполняется в копии только видимого дерева; слова исполнителя и зелёный нерелевантный тест сами по себе не дают `accepted`. Модели, конкуренты и сеть не запускались. Запись вне контролируемого temp оценщик не делает; исходники и скрытая истина после серии совпали со снимком до запуска.
 
 Независимое ревью оценщика в этой записи ещё не является квалификацией. Live-manifest не заморожен. `comparative-pilot-protocol` остаётся in_progress.
 
