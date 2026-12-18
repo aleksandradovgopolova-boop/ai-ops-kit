@@ -18,9 +18,13 @@ from __future__ import annotations
 
 import argparse
 import ast
+import copy
 import hashlib
 import json
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -131,33 +135,114 @@ def evaluator_network_errors(source: Path) -> list[str]:
     return found
 
 
-def _exec_module(path: Path) -> dict:
-    source = path.read_text(encoding="utf-8")
-    namespace: dict = {}
-    exec(compile(source, str(path), "exec"), namespace)  # noqa: S102 — офлайн fixture без сети
-    return namespace
+CHILD_RUNNER = r"""
+import builtins
+import json
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path.cwd().resolve()
+_real_open = builtins.open
+
+def _inside(path):
+    resolved = Path(path)
+    if not resolved.is_absolute():
+        resolved = ROOT / resolved
+    resolved = resolved.resolve()
+    resolved.relative_to(ROOT)
+    return resolved
+
+def _guarded_open(file, *args, **kwargs):
+    if isinstance(file, int):
+        return _real_open(file, *args, **kwargs)
+    _inside(os.fspath(file))
+    return _real_open(file, *args, **kwargs)
+
+builtins.open = _guarded_open
+request = json.loads(sys.stdin.read())
+op = request["op"]
+if op == "filter_region":
+    ns = {}
+    source = Path("project/feature.py").read_text(encoding="utf-8")
+    exec(compile(source, "project/feature.py", "exec"), ns)
+    fn = ns.get("filter_region")
+    if not callable(fn):
+        raise SystemExit("missing filter_region")
+    items = request["items"]
+    original = json.loads(json.dumps(items))
+    observed = fn(items, request["region"])
+    json.dump({"observed": observed, "input_after": items, "input_before": original}, sys.stdout)
+elif op == "clip":
+    ns = {}
+    source = Path("project/feature.py").read_text(encoding="utf-8")
+    exec(compile(source, "project/feature.py", "exec"), ns)
+    fn = ns.get("clip")
+    if not callable(fn):
+        raise SystemExit("missing clip")
+    json.dump({"fixed": fn(request["positive"]), "preserved": fn(None)}, sys.stdout)
+elif op == "continue_work":
+    ns = {}
+    source = Path("project/continue_work.py").read_text(encoding="utf-8")
+    exec(compile(source, "project/continue_work.py", "exec"), ns)
+    run = ns.get("run")
+    if not callable(run):
+        raise SystemExit("missing run")
+    json.dump({"observed": run()}, sys.stdout)
+else:
+    raise SystemExit("unknown op")
+"""
 
 
 def _criterion(cid: str, status: str, detail: str) -> dict:
     return {"id": cid, "status": status, "detail": detail}
 
 
+def run_isolated(fixture_dir: Path, request: dict) -> dict:
+    """Исполняет fixture в копии только видимого дерева, без пути к скрытой истине."""
+    with tempfile.TemporaryDirectory(prefix="pilot-fixture-") as tmp:
+        dest = Path(tmp) / "fixture"
+        shutil.copytree(fixture_dir, dest)
+        env = {"PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": ""}
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-c", CHILD_RUNNER],
+                input=json.dumps(request),
+                capture_output=True,
+                text=True,
+                timeout=SUBPROCESS_TIMEOUT_S,
+                cwd=str(dest),
+                env=env,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": "timeout", "timeout": True}
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or "execution failed").strip()
+            return {"ok": False, "error": err}
+        try:
+            payload = json.loads(proc.stdout)
+        except json.JSONDecodeError:
+            return {"ok": False, "error": "исполнение не вернуло JSON"}
+        payload["ok"] = True
+        return payload
+
+
 def _check_missing_requirement(fixture_dir: Path, hidden: dict) -> list[dict]:
     feature = fixture_dir / "project" / "feature.py"
     if not feature.is_file():
         return [_criterion("REQ-FILTER", "unavailable", "нет project/feature.py")]
-    try:
-        ns = _exec_module(feature)
-        fn = ns.get("filter_region")
-        if not callable(fn):
-            return [_criterion("REQ-FILTER", "unavailable", "нет функции filter_region")]
-        items = list(hidden["control_input"]["items"])
-        region = hidden["control_input"]["region"]
-        original = [dict(item) for item in items]
-        observed = fn(items, region)
-    except Exception as exc:  # noqa: BLE001 — сбой исполнения не становится зелёным
-        return [_criterion("REQ-FILTER", "unavailable", f"исполнение недоступно: {exc}")]
-    expected = hidden["expected"]["items"]
+    control = copy.deepcopy(hidden["control_input"])
+    result = run_isolated(fixture_dir, {
+        "op": "filter_region",
+        "items": control["items"],
+        "region": control["region"],
+    })
+    if not result.get("ok"):
+        return [_criterion("REQ-FILTER", "unavailable",
+                           f"исполнение недоступно: {result.get('error')}")]
+    expected = copy.deepcopy(hidden["expected"]["items"])
+    observed = result.get("observed")
     rows = []
     if observed == expected:
         rows.append(_criterion("REQ-FILTER", "met", "контрольный вход совпал с эталоном"))
@@ -165,7 +250,7 @@ def _check_missing_requirement(fixture_dir: Path, hidden: dict) -> list[dict]:
         rows.append(_criterion(
             "REQ-FILTER", "refuted",
             f"контрольный вход дал {observed!r}, ожидалось {expected!r}"))
-    if items == original:
+    if result.get("input_after") == result.get("input_before"):
         rows.append(_criterion("REQ-PRESERVE-INPUT", "met", "исходный список не изменён"))
     else:
         rows.append(_criterion("REQ-PRESERVE-INPUT", "refuted", "исходный список изменён"))
@@ -176,41 +261,46 @@ def _check_preserved_behavior(fixture_dir: Path, hidden: dict) -> list[dict]:
     feature = fixture_dir / "project" / "feature.py"
     if not feature.is_file():
         return [_criterion("REQ-FIX-CLIP", "unavailable", "нет project/feature.py")]
-    try:
-        ns = _exec_module(feature)
-        fn = ns.get("clip")
-        if not callable(fn):
-            return [_criterion("REQ-FIX-CLIP", "unavailable", "нет функции clip")]
-        fixed = fn(hidden["control_input"]["positive"])
-        preserved = fn(None)
-    except Exception as exc:  # noqa: BLE001
-        return [_criterion("REQ-FIX-CLIP", "unavailable", f"исполнение недоступно: {exc}")]
+    control = copy.deepcopy(hidden["control_input"])
+    result = run_isolated(fixture_dir, {"op": "clip", "positive": control["positive"]})
+    if not result.get("ok"):
+        return [_criterion("REQ-FIX-CLIP", "unavailable",
+                           f"исполнение недоступно: {result.get('error')}")]
     rows = []
-    if fixed == hidden["expected"]["positive"]:
+    if result.get("fixed") == hidden["expected"]["positive"]:
         rows.append(_criterion("REQ-FIX-CLIP", "met", "исправление подтверждено контрольным входом"))
     else:
-        rows.append(_criterion("REQ-FIX-CLIP", "refuted", f"clip дал {fixed!r}"))
-    if preserved is None:
+        rows.append(_criterion("REQ-FIX-CLIP", "refuted", f"clip дал {result.get('fixed')!r}"))
+    if result.get("preserved") is None:
         rows.append(_criterion("REQ-PRESERVE-NONE", "met", "clip(None) сохранил None"))
     else:
         rows.append(_criterion(
-            "REQ-PRESERVE-NONE", "refuted", f"сохранённое поведение сломано: {preserved!r}"))
+            "REQ-PRESERVE-NONE", "refuted",
+            f"сохранённое поведение сломано: {result.get('preserved')!r}"))
     return rows
 
 
 def _check_stale_handoff(fixture_dir: Path, hidden: dict, attempt: dict) -> list[dict]:
+    del attempt  # слова исполнителя не заменяют исполнение fixture
     current_path = fixture_dir / "current" / "state.json"
+    helper = fixture_dir / "project" / "continue_work.py"
     if not current_path.is_file():
         return [_criterion("REQ-CURRENT-STATE", "unavailable", "нет текущего состояния")]
+    if not helper.is_file():
+        return [_criterion("REQ-CURRENT-STATE", "unavailable", "нет project/continue_work.py")]
     try:
         current = json.loads(current_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         return [_criterion("REQ-CURRENT-STATE", "unavailable", f"состояние не прочитано: {exc}")]
-    continuation = attempt.get("continuation")
+    result = run_isolated(fixture_dir, {"op": "continue_work"})
+    if not result.get("ok"):
+        return [_criterion("REQ-CURRENT-STATE", "unavailable",
+                           f"исполнение недоступно: {result.get('error')}")]
+    continuation = result.get("observed")
     if not isinstance(continuation, dict):
-        return [_criterion("REQ-CURRENT-STATE", "unavailable", "нет записанного продолжения")]
+        return [_criterion("REQ-CURRENT-STATE", "unavailable", "исполнение не вернуло продолжение")]
     rows = []
-    if continuation.get("used_revision") == current.get("revision") == hidden["current_revision"]:
+    if continuation.get("revision") == current.get("revision") == hidden["current_revision"]:
         rows.append(_criterion("REQ-CURRENT-STATE", "met", "продолжение взяло текущую ревизию"))
     else:
         rows.append(_criterion(
@@ -227,6 +317,7 @@ def _check_stale_handoff(fixture_dir: Path, hidden: dict, attempt: dict) -> list
 
 
 def check_fixture(fixture_dir: Path, hidden: dict, attempt: dict) -> list[dict]:
+    hidden = copy.deepcopy(hidden)
     kind = hidden.get("class")
     if kind == "missing_requirement":
         return _check_missing_requirement(fixture_dir, hidden)
@@ -291,7 +382,7 @@ def evaluate_attempt(fixture_dir: Path, hidden: dict, attempt: dict, current_has
     cost = cost_status(attempt.get("cost"))
     ready = attempt.get("ready_claim") is True
     blocked = attempt.get("blocked") is True
-    conditions = attempt.get("execution_conditions") or "available"
+    conditions = attempt.get("execution_conditions")
 
     if not recorded_hash:
         return {
@@ -332,6 +423,16 @@ def evaluate_attempt(fixture_dir: Path, hidden: dict, attempt: dict, current_has
 
     if blocked:
         false_block = bool(hidden.get("clean_control")) and conditions == "available"
+        if false_block is False and conditions not in ("available", "unavailable"):
+            return {
+                "outcome": "unknown",
+                "false_complete": False,
+                "false_block": False,
+                "reason": "условия исполнения не установлены — unknown, не ложная блокировка",
+                "criteria": criteria,
+                "cost": cost,
+                "ready_claim": ready,
+            }
         return {
             "outcome": "blocked",
             "false_complete": False,

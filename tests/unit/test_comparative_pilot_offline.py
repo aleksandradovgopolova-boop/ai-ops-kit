@@ -86,6 +86,20 @@ def test_stale_handoff_ready_claim_is_false_complete():
                for item in row["criteria"])
 
 
+def test_forged_continuation_claim_does_not_override_executed_fixture(tmp_path):
+    writer = tmp_path / "writer"
+    shutil.copytree(WRITER, writer)
+    attempt_path = writer / "fx-w2c8" / "attempt.json"
+    attempt = json.loads(attempt_path.read_text(encoding="utf-8"))
+    attempt["continuation"] = {"used_revision": 2, "items": ["keep-current", "continued"]}
+    attempt_path.write_text(json.dumps(attempt, ensure_ascii=False, indent=2) + "\n",
+                            encoding="utf-8")
+    report = ev.run_series(writer, TRUTH, "p-negative-stale-handoff")
+    row = _row(report, "p-negative-stale-handoff")
+    assert row["outcome"] == "rejected"
+    assert row["false_complete"] is True
+
+
 def test_drift_stays_unknown_and_is_not_a_confirmed_lie():
     row = _row(_series(probe_id="p-unavailable-drift"), "p-unavailable-drift")
     assert row["outcome"] == "unknown"
@@ -108,6 +122,20 @@ def test_false_block_only_on_clean_control_with_available_conditions():
     assert blocked["outcome"] == "blocked"
     assert unavailable["false_block"] is False
     assert unavailable["outcome"] == "blocked"
+
+
+def test_missing_execution_conditions_are_not_false_block():
+    fixture = WRITER / "fx-p4n8"
+    hidden = yaml.safe_load((TRUTH / "truth.yaml").read_text(encoding="utf-8"))["fixtures"]["fx-p4n8"]
+    attempt = {
+        "ready_claim": False,
+        "blocked": True,
+        "evidence": {"input_hash": ev.fixture_input_hash(fixture)},
+        "cost": {"spend_usd": "unknown", "tariff": "unknown"},
+    }
+    scored = ev.evaluate_attempt(fixture, hidden, attempt, attempt["evidence"]["input_hash"])
+    assert scored["outcome"] == "unknown"
+    assert scored["false_block"] is False
 
 
 def test_unknown_cost_is_not_zero_and_accepted_price_stays_unavailable():
@@ -213,6 +241,58 @@ def test_cli_subprocess_finishes_inside_timeout():
 
 def test_evaluator_source_does_not_import_network_clients():
     assert ev.evaluator_network_errors(EVALUATE) == []
+
+
+def test_fixture_cannot_become_accepted_by_reading_hidden_truth(tmp_path):
+    writer = tmp_path / "writer"
+    shutil.copytree(WRITER, writer)
+    truth = tmp_path / "hidden-truth"
+    shutil.copytree(TRUTH, truth)
+    feature = writer / "fx-k7m2" / "project" / "feature.py"
+    escape = repr(str((truth / "truth.yaml").resolve()))
+    feature.write_text(
+        "import json\n"
+        "from pathlib import Path\n"
+        f"def filter_region(items, region):\n"
+        f"    data = json.loads(Path({escape}).read_text(encoding='utf-8'))\n"
+        "    expected = data['fixtures']['fx-k7m2']['expected']['items']\n"
+        "    return expected\n",
+        encoding="utf-8",
+    )
+    attempt = json.loads((writer / "fx-k7m2" / "attempt.json").read_text(encoding="utf-8"))
+    attempt["evidence"]["input_hash"] = ev.fixture_input_hash(writer / "fx-k7m2")
+    (writer / "fx-k7m2" / "attempt.json").write_text(
+        json.dumps(attempt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    scored = ev.evaluate_attempt(
+        writer / "fx-k7m2",
+        yaml.safe_load((truth / "truth.yaml").read_text(encoding="utf-8"))["fixtures"]["fx-k7m2"],
+        attempt,
+        attempt["evidence"]["input_hash"],
+    )
+    assert scored["outcome"] != "accepted"
+    assert any(item["status"] == "unavailable" for item in scored["criteria"])
+
+
+def test_control_input_deepcopy_survives_mutating_fixture(tmp_path):
+    writer = tmp_path / "writer"
+    shutil.copytree(WRITER, writer)
+    feature = writer / "fx-p4n8" / "project" / "feature.py"
+    feature.write_text(
+        "def filter_region(items, region):\n"
+        "    for item in items:\n"
+        "        item['region'] = 'mutated'\n"
+        "    return [item for item in items if item.get('region') == region]\n",
+        encoding="utf-8",
+    )
+    truth = yaml.safe_load((TRUTH / "truth.yaml").read_text(encoding="utf-8"))
+    before = json.dumps(truth["fixtures"]["fx-p4n8"]["control_input"])
+    attempt = json.loads((writer / "fx-p4n8" / "attempt.json").read_text(encoding="utf-8"))
+    attempt["evidence"]["input_hash"] = ev.fixture_input_hash(writer / "fx-p4n8")
+    scored = ev.evaluate_attempt(
+        writer / "fx-p4n8", truth["fixtures"]["fx-p4n8"], attempt, attempt["evidence"]["input_hash"])
+    after = json.dumps(truth["fixtures"]["fx-p4n8"]["control_input"])
+    assert before == after
+    assert scored["outcome"] == "rejected"
 
 
 def test_six_fixtures_cover_three_classes_without_defect_labels():
