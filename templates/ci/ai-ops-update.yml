@@ -213,6 +213,7 @@ jobs:
           HAS_PAT: ${{ secrets.AI_OPS_PAT != '' }}
           TO: ${{ needs.resolve.outputs.available }}
           FROM: ${{ needs.resolve.outputs.installed }}
+          KIT_SHA: ${{ needs.resolve.outputs.kit_sha }}
         run: |
           if [ "$HAS_PAT" = true ]; then
             echo "токен: AI_OPS_PAT — CI дочки запустится на update-PR"
@@ -222,7 +223,8 @@ jobs:
           if git diff --quiet && [ -z "$(git status --porcelain)" ]; then
             echo "изменений нет — PR не нужен"; exit 0
           fi
-          BRANCH="ai-ops/update-v$TO"
+          echo "$KIT_SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "нужен полный SHA кита, получено $KIT_SHA"; exit 1; }
+          BRANCH="ai-ops/update-v$TO-$KIT_SHA"
           git config user.name "ai-ops-updater"
           git config user.email "ai-ops-updater@users.noreply.github.com"
           git checkout -B "$BRANCH"
@@ -280,12 +282,14 @@ jobs:
           GH_TOKEN: ${{ secrets.AI_OPS_PAT || github.token }}
           TO: ${{ needs.resolve.outputs.available }}
           FROM: ${{ needs.resolve.outputs.installed }}
+          KIT_SHA: ${{ needs.resolve.outputs.kit_sha }}
         run: |
           AUTOMERGE=$(python3 -c "import yaml; print(str(yaml.safe_load(open('.ai-ops.yaml'))['parent'].get('auto_merge_patch', False)).lower())")
           if [ "$AUTOMERGE" != true ]; then echo "parent.auto_merge_patch выкл — PR остаётся на ревью"; exit 0; fi
           KIND=$(python3 -c "f=('$FROM'.lstrip('v').split('-')[0].split('+')[0].split('.')+['0','0','0'])[:3]; t=('$TO'.lstrip('v').split('-')[0].split('+')[0].split('.')+['0','0','0'])[:3]; print('patch' if f[0]==t[0] and f[1]==t[1] and int(t[2])>int(f[2]) else 'other')" 2>/dev/null || echo other)
           if [ "$KIND" != patch ]; then echo "обновление $FROM -> $TO не патч-версия — авто-мерж не для неё, PR остаётся на ревью"; exit 0; fi
-          BRANCH="ai-ops/update-v$TO"
+          echo "$KIT_SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "нужен полный SHA кита, получено $KIT_SHA"; exit 1; }
+          BRANCH="ai-ops/update-v$TO-$KIT_SHA"
           echo "патч-версия $FROM -> $TO при auto_merge_patch=true — включаю авто-мерж (сольётся после обязательных проверок ветки)"
           gh pr merge "$BRANCH" --squash --auto \
             || echo "::notice::авто-мерж не включился — нужна защита ветки с обязательными проверками и разрешённый auto-merge в настройках репозитория; PR остаётся на ревью"

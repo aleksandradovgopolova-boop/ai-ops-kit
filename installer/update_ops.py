@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -214,6 +215,28 @@ def _deferred_security_text(wt, staged):
     return text if isinstance(text, str) and text else security_surface_section(wt, staged)
 
 
+def _kit_commit():
+    """Полный коммит источника обновления, если это собственный git-клон кита. -> str|None.
+
+    Пакет выпуска и копия внутри чужого репозитория HEAD кита не называют: тогда имя ветки
+    остаётся прежним, а занятая ветка по-прежнему останавливает подготовку.
+    """
+    pkg = _ao().PKG
+    top = _git_line(pkg, "rev-parse", "--show-toplevel")
+    if top is None or Path(top).resolve() != Path(pkg).resolve():
+        return None
+    head = _git_line(pkg, "rev-parse", "HEAD")
+    return head if head and re.fullmatch(r"[0-9a-f]{40}", head) else None
+
+
+def _deferred_branch_name(target):
+    """Имя ветки подготовки: версия и коммит кита, если коммит известен. -> str."""
+    sha = _kit_commit()
+    if sha:
+        return f"ai-ops/update-v{target}-{sha}"
+    return f"ai-ops/update-v{target}"
+
+
 def _deferred_update(inst, target, force=False, refresh_ci=False):
     """F-022: применить обновление в ОТДЕЛЬНОЙ ветке, не трогая рабочее дерево владельца. -> rc.
 
@@ -226,7 +249,7 @@ def _deferred_update(inst, target, force=False, refresh_ci=False):
     Само обновление не переписывается: тот же `cmd_update`, вызванный с `--in-place` и cwd =
     worktree. Две реализации разошлись бы, а `_ao().REPO_ROOT = Path.cwd()` делает подмену корня честной.
     """
-    branch = f"ai-ops/update-v{target}"
+    branch = _deferred_branch_name(target)
     # База берётся ИЗ РЕПОЗИТОРИЯ. Здесь стояло `main` в подсказке — и на дочке с веткой `master`
     # кит печатал команду, которая не работает. Ровно тот класс, что F-020/F-021: инструкция,
     # которую нельзя выполнить, хуже отсутствующей.
