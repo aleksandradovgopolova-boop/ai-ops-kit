@@ -2,6 +2,10 @@
 
 - [Offline-корпус сравнительного пилота](comparative-pilot-offline-corpus.md).
 
+- [Кэш кита на своём раннере сверяется с меткой версии — #1626](1626-child-ci-kit-cache.md).
+
+- [Статический отчёт экрана остаётся на своей ревизии — #1775](1775-ui-evidence-static-provenance.md).
+
 - [Проверки без повторов — #1776](1776-verification-without-duplicates.md).
 
 - [Целевой профиль установки — #1778](1778-init-target-profile-isolation.md).

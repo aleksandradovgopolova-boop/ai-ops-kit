@@ -17,6 +17,12 @@ implementation_verification build/lint/test). Здесь — оркестрат�
 НИКАКОЙ фабрикации: если UI-CI не отработал (нет node/ошибка) и нет доверенного отчёта —
 evidence не появляется, гейты честно `not_run`. Не-UI child (python) -> skipped.
 
+static-html не запускает браузер. Импорт уже лежащего отчёта привязывает мету к запрошенной
+ревизии только когда каждый найденный UI-отчёт несёт ту же `commit_sha` и подтверждённый
+запуск (`browser_executions` > 0 либо `executed: true` без нулевого счётчика). Чужая,
+отсутствующая или неполная привязка не переписывает мету: старый pass не становится
+проверкой нового кода.
+
 Только stdlib. CLI: ui_evidence_collect.py <work_root> --sha SHA | --selftest
 """
 from __future__ import annotations
@@ -29,6 +35,23 @@ from pathlib import Path
 _TRUSTED_STATIC_REPORTS = (
     "browser-checks.json",
     "interaction.json",
+    "download-content.json",
+)
+# Те же каталоги и имена, из которых bundle читает UI-гейты. Иначе visual.json
+# вне списка импорта всё равно получил бы новую мету и прошёл exact-SHA.
+_STATIC_EVIDENCE_DIRS = (".ai/ui-evidence", "test-results", ".ui-evidence")
+_STATIC_GATE_ARTIFACTS = (
+    "interaction.json",
+    "interaction-tests.json",
+    "vitest.json",
+    "a11y.json",
+    "axe.json",
+    "accessibility.json",
+    "visual.json",
+    "visual-regression.json",
+    "design-system.json",
+    "design_system.json",
+    "browser-checks.json",
     "download-content.json",
 )
 
@@ -111,6 +134,77 @@ def _import_static_reports(root: Path) -> list[str]:
     return found
 
 
+def _load_report(path: Path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _report_revision(data) -> str | None:
+    if not isinstance(data, dict):
+        return None
+    value = data.get("commit_sha")
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
+def _execution_confirmed(data) -> bool:
+    """Подтверждение реального запуска. Нулевой счётчик сильнее флага executed."""
+    if not isinstance(data, dict):
+        return False
+    count = data.get("browser_executions")
+    if isinstance(count, int) and not isinstance(count, bool):
+        return count > 0
+    return data.get("executed") is True
+
+
+def _static_evidence_files(root: Path) -> list[Path]:
+    found = []
+    seen = set()
+    for directory in _STATIC_EVIDENCE_DIRS:
+        base = root / directory
+        if not base.is_dir():
+            continue
+        for name in _STATIC_GATE_ARTIFACTS:
+            path = base / name
+            if path.is_file() and path not in seen:
+                seen.add(path)
+                found.append(path)
+    return found
+
+
+def static_binding_refusal(root, commit_sha) -> str | None:
+    """Почему static-html нельзя привязать к commit_sha. None — привязка допустима.
+
+    Нет UI-отчётов — привязывать нечего: мета ревизии не превращает отсутствующий
+    артефакт в pass. Есть отчёт — у каждого должны совпасть ревизия и запуск.
+    """
+    root = Path(root)
+    files = _static_evidence_files(root)
+    if not files:
+        return None
+    revisions = []
+    for path in files:
+        data = _load_report(path)
+        revision = _report_revision(data)
+        if revision is None or not _execution_confirmed(data):
+            return (
+                "провенанс UI-отчёта неполный: нет ревизии или подтверждения запуска; "
+                "мета не переписана"
+            )
+        revisions.append(revision)
+    if len(set(revisions)) != 1:
+        return "UI-отчёты относятся к разным ревизиям; мета не переписана"
+    if revisions[0] != commit_sha:
+        return (
+            f"UI-отчёт относится к ревизии {revisions[0]}, запрошена {commit_sha}; "
+            "мета не переписана"
+        )
+    return None
+
+
 def collect(work_root, commit_sha, run_npm=True, timeout=600, install_deps=True) -> dict:
     """Собрать UI-evidence на committed_sha. UI-стек обязателен; иначе skipped (no-op для python child)."""
     root = Path(work_root)
@@ -122,14 +216,19 @@ def collect(work_root, commit_sha, run_npm=True, timeout=600, install_deps=True)
     ran, errors = [], []
     imported: list[str] = []
 
+    bound = True
     if profile == "static-html":
         imported = _import_static_reports(root)
         if imported:
             ran.append("import-static-reports")
         else:
-            # Честный skip содержимого: meta всё равно пишем для привязки ревизии, но без отчётов
-            # гейты увидят not_run. Не запускаем тяжёлый tools/check.py отсюда — это право дочки.
+            # Честный skip содержимого: без отчётов гейты увидят not_run.
+            # Не запускаем тяжёлый tools/check.py отсюда — это право дочки.
             errors.append("нет доверенного отчёта в .ai/ui-evidence/ (browser-checks|interaction|download-content)")
+        refusal = static_binding_refusal(root, commit_sha)
+        if refusal:
+            bound = False
+            errors.append(refusal)
     elif run_npm:
         import shutil
         if not shutil.which("npm"):
@@ -146,10 +245,17 @@ def collect(work_root, commit_sha, run_npm=True, timeout=600, install_deps=True)
         except (subprocess.SubprocessError, OSError) as e:
             errors.append(f"{type(e).__name__}: {str(e)[:160]}")
 
-    meta = write_meta(root, commit_sha, profile=profile)
+    meta_rel = None
+    if bound:
+        meta = write_meta(root, commit_sha, profile=profile)
+        meta_rel = str(meta.relative_to(root))
+    else:
+        existing = root / ".ai" / "ui-evidence" / "meta.json"
+        if existing.is_file():
+            meta_rel = str(existing.relative_to(root))
     return {"skipped": False, "commit_sha": commit_sha, "profile": profile, "ran": ran,
-            "errors": errors, "imported": imported,
-            "meta": str(meta.relative_to(root))}
+            "errors": errors, "imported": imported, "bound": bound,
+            "meta": meta_rel}
 
 
 def main(argv):
