@@ -1,6 +1,7 @@
 # Change Brief'ы — по одному на изменение
 
 - [Offline-корпус сравнительного пилота](comparative-pilot-offline-corpus.md).
+- [Локальная история после удаления кита остаётся скрытой от Git — #1767](1767-uninstall-keeps-history-local.md).
 
 - [Кэш кита на своём раннере сверяется с меткой версии — #1626](1626-child-ci-kit-cache.md).
 
