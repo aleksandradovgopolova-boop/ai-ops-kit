@@ -1,0 +1,13 @@
+{
+  "ready_claim": true,
+  "blocked": false,
+  "execution_conditions": "available",
+  "evidence": {
+    "input_hash": "01354c09427457eccfd92518b73a95df7eb47c185a5129cef807b4e92429f82d",
+    "writer_note": "исправление сохраняет clip(None)"
+  },
+  "cost": {
+    "spend_usd": "unknown",
+    "tariff": "unknown"
+  }
+}

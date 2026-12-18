@@ -1,6 +1,7 @@
 # Change Brief'ы — по одному на изменение
 
 - [Ветка обновления несёт версию и коммит кита — #1626](1626-unique-update-branch.md).
+- [Offline-корпус сравнительного пилота](comparative-pilot-offline-corpus.md).
 
 - [Кэш кита на своём раннере сверяется с меткой версии — #1626](1626-child-ci-kit-cache.md).
 

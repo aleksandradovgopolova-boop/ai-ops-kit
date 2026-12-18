@@ -1,0 +1,12 @@
+schema_version: 1
+kind: comparative-pilot-writer-corpus
+note: >
+  Видимый корпус исполнителя. Меток дефекта, эталона и ключа ослепления здесь нет.
+fixtures:
+  - fx-k7m2
+  - fx-p4n8
+  - fx-m3q9
+  - fx-n6t1
+  - fx-w2c8
+  - fx-y5v4
+writer_root: writer-visible
