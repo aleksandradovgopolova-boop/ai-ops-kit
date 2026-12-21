@@ -8,5 +8,5 @@
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1 # байткод в дереве ломает проверку целостности managed
 cd "$(dirname "$0")/../.."
-# Contract tests have one owner: the contracts job; compatibility jobs remain complete.
+# Contract tests belong to contracts; pipeline keeps the full suite on draft/other Python/non-PR.
 python3 -m pytest -n auto --dist loadfile tests/ --ignore=tests/contracts -q -m "not slow" --ci-shard 3/4

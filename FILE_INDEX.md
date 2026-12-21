@@ -73,6 +73,9 @@
 - `docs/3.0-design.md` — дизайн 3.0: `ai-ops run` основным путём + сплит на 5 пакетов (план, запуск по явному решению)
 - `docs/dogfooding-metrics.md` — чеклист обкатки: как метрики (North Star/baseline) закрываются сами через `/ai-run`
 - `docs/research/product-strategy-bb-20261221.md` — актуальная очередь после сравнения с bb, проверенные источники и условия интеграции.
+- `docs/change-briefs/1626-pipeline-e2e-dedup.md` — обоснование снятия повторов pipeline-e2e на основном Python готового PR.
+- `qualification/CI-PIPELINE-DEDUP-2026-12-21.md` — 488 собранных / 481 реально исполненный повтор в прежнем CI, новый выбор и пределы сравнения.
+- `.github/ci-groups/pipeline-e2e.sh` — совместимостная маршрутизация: полный fallback и неизменная изолированная bootstrap-проба.
 - `docs/change-briefs/product-plan-bb-20261221.md` — бриф изменения приоритетов без нового runtime.
 - `docs/research/product-strategy-20261216.md` — разбор двух рекомендаций, очередь проверяемых сценариев и границы конкурентного пилота.
 - `docs/research/verification-entry/README.md` — контракт первого отчёта до установки, переиспользование проверок и границы приёмки; бриф — `CHANGE-BRIEF.md` рядом.
@@ -85,6 +88,8 @@
 - `qualification/comparative-pilot/evaluate.py` — офлайн-оценщик записанных попыток; скрытая истина читается отдельно от корпуса исполнителя.
 - `docs/change-briefs/comparative-pilot-offline-corpus.md` — бриф офлайн-корпуса до кода; план этим изменением не закрывается.
 - `docs/change-briefs/product-plan-refresh-20261216.md` — инварианты актуализации плана без изменения runtime и полевой приёмки.
+- `ai_ops_kit/cli/result_audit.py` — экспериментальный внешний отчёт по критериям, без исполнения проекта и независимой приёмки.
+- `docs/change-briefs/1404-external-result-audit.md` — первый срез внешнего отчёта и сохранность проекта.
 - `docs/change-briefs/` — заполненные Change Brief'ы, по одному файлу на изменение
 - `docs/change-briefs/1759-plan-closeout.md` — отдельное закрытие записи плана после проверенного runtime merge #1762.
 - `docs/change-briefs/1759-read-only-setup-preview.md` — ранняя read-only ветка setup, сохранность Git/файлов и cleanup при отмене.

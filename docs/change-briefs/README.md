@@ -1,5 +1,8 @@
 # Change Brief'ы — по одному на изменение
 
+- [Основной Python не повторяет contracts в pipeline-e2e — #1626](1626-pipeline-e2e-dedup.md).
+- [Внешний отчёт по критериям — первый срез #1404](1404-external-result-audit.md).
+
 - [Очередь работ после сравнения с bb — 21.12.2026](product-plan-bb-20261221.md).
 
 - [Ветка обновления несёт версию и коммит кита — #1626](1626-unique-update-branch.md).
