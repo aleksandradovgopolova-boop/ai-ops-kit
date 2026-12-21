@@ -12,6 +12,8 @@ from ai_ops_kit.cli import project_session as cli
 from ai_ops_kit.cli import project_session_completion as completion
 from ai_ops_kit.engine import acceptance_verify
 from ai_ops_kit.lifecycle import project_session as sessions
+from ai_ops_kit.lifecycle.project_session import run_process as actual_run_process
+from ai_ops_kit.cli.project_session_completion import finalize as actual_finalize, reconcile as actual_reconcile, response as actual_response
 
 
 @pytest.fixture
@@ -195,3 +197,85 @@ def test_non_posix_checkpoint_refuses_before_any_snapshot(native, monkeypatch):
     with pytest.raises(ValueError, match="POSIX"):
         cli.checkpoint(root, "codex", "complete")
     assert inventory(root) == before
+
+
+def test_real_finalize_waiting_for_reviews_records_full_pending_checkpoint(native, monkeypatch, capsys):
+    root, _, args = native
+    # Exercise the real verification worker; no review/provider result is fabricated.
+    with monkeypatch.context() as live:
+        live.setattr(sessions, "run_process", actual_run_process)
+        live.setattr(cli, "agent_response", actual_response)
+        live.setattr(completion, "finalize", actual_finalize)
+        live.setattr(completion, "reconcile", actual_reconcile)
+        assert cli.main(["finalize", *args]) == 1
+    task = sessions.load(root, "codex", "complete")
+    path = root / task["verification"]["report"]
+    report = json.loads(path.read_text())
+    assert task["verification"]["phase"] == "finished"
+    assert report["pipeline"] is None and report["missing"]
+    assert report["ready_for_pr"] is False
+    before = inventory(root)
+    assert cli.main(["checkpoint", *args, "--stage", "PhaseA"]) == 1
+    result = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert result["progress_recorded"] is True and result["accepted"] is False and result["ready"] is False
+    assert result["verification_status"] == "pending"
+    assert result["missing"] == report["missing"]
+    assert result["evidence"] == {"path": path.relative_to(root).as_posix(), "sha256": sessions.digest(path.read_bytes())}
+    assert [(c["id"], c["status"]) for c in result["acceptance_criteria"]["criteria"]] == [("AC-1", "pending"), ("AC-2", "pending")]
+    assert sessions.load(root, "codex", "complete") == task
+    after = inventory(root)
+    assert {name: after[name] for name in before} == before
+    assert set(after) - set(before) == {result["path"]}
+
+
+@pytest.mark.parametrize("leaf", ["preparation.lock", "requests.lock"])
+def test_lock_swap_at_open_refuses_without_creating_external_witness(native, monkeypatch, tmp_path, leaf):
+    import os
+    root, _, _ = native
+    witness = tmp_path / "external-witness"
+    actual_open, swapped = os.open, []
+    def swap(path, *args, **kwargs):
+        if path == leaf and "dir_fd" in kwargs and not swapped:
+            swapped.append(True)
+            os.unlink(path, dir_fd=kwargs["dir_fd"])
+            os.symlink(witness, path, dir_fd=kwargs["dir_fd"])
+        return actual_open(path, *args, **kwargs)
+    monkeypatch.setattr(os, "open", swap)
+    with pytest.raises(OSError):
+        cli.checkpoint(root, "codex", "complete")
+    assert swapped and not witness.exists()
+    assert (sessions.session_dir(root, "codex", "complete") / leaf).is_symlink()
+    assert not list(sessions.session_dir(root, "codex", "complete").glob("*.progress/*.json"))
+
+
+@pytest.mark.parametrize("kind", ["symlink", "hardlink", "fifo"])
+def test_shared_posix_lock_refuses_nonprivate_or_nonregular_inode(tmp_path, kind):
+    import os
+    store = sessions.session_migration_store
+    target, path = tmp_path / "target", tmp_path / "lock"
+    target.write_text("original")
+    if kind == "symlink":
+        path.symlink_to(target)
+    elif kind == "hardlink":
+        os.link(target, path)
+    else:
+        os.mkfifo(path)
+    with pytest.raises((OSError, ValueError)):
+        with store.posix_lock(path, exclusive=True, busy="busy"):
+            pytest.fail("unsafe lock acquired")
+    assert target.read_text() == "original"
+
+
+def test_shared_posix_lock_preserves_nonblocking_shared_exclusive_protocol(tmp_path):
+    store = sessions.session_migration_store
+    path = tmp_path / "lock"
+    with store.posix_lock(path, exclusive=False, busy="busy"):
+        with store.posix_lock(path, exclusive=False, busy="busy"):
+            assert path.is_file()
+        with pytest.raises(ValueError, match="busy"):
+            with store.posix_lock(path, exclusive=True, busy="busy"):
+                pytest.fail("exclusive writer bypassed shared lock")
+    with store.posix_lock(path, exclusive=True, busy="busy"):
+        with pytest.raises(ValueError, match="busy"):
+            with store.posix_lock(path, exclusive=False, busy="busy"):
+                pytest.fail("reader bypassed exclusive writer")

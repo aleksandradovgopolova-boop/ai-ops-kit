@@ -475,7 +475,6 @@ def _blocked_read(action, event=None):
         os._exit(0 if hook else 2)
 
 
-
 def checkpoint(root, runtime, session, stage=None):
     """Снимок прогресса, не приёмка: не меняет задачу, claim или полные gates."""
     import re
@@ -487,14 +486,11 @@ def checkpoint(root, runtime, session, stage=None):
     if not all(hasattr(os, name) for name in ("O_DIRECTORY", "O_NOFOLLOW")):
         raise ValueError("checkpoint требует POSIX safe IO; задача сохранена без изменений")
     root, directory = Path(root), sessions.session_dir(root, runtime, session)
-
     def safe(path):
         if Path(path).absolute() != Path(path).resolve():
             raise ValueError("симлинк во входах checkpoint")
-
-    for path in (directory, directory / "preparation.lock", directory / "requests.lock"):
-        safe(path)
-    with store.barrier(root), sessions.session_lock(directory / "preparation"), sessions.session_lock(directory / "requests"):
+    with store.barrier(root), store.posix_lock(directory / "preparation.lock", exclusive=True, busy="preparation busy"), \
+            store.posix_lock(directory / "requests.lock", exclusive=True, busy="requests busy"):
         def inputs():
             safe(directory)
             active = store.read(directory / "active.json")
@@ -511,13 +507,12 @@ def checkpoint(root, runtime, session, stage=None):
             project_session_resume.check(root, task, before_read=safe)
             current = sessions.binding(root, "session-" + request, before_read=safe)
             return task, current, completion.scope(task, current, before_read=safe), active, original, claim
-
         before = inputs()
         task, current, full_scope = before[:3]
         _, criteria, problem = acceptance_verify.criteria_from_spec(root, "session-" + task["request_id"])
         if problem or not criteria:
             raise ValueError("полная исходная спецификация не подтверждена: " + str(problem))
-        state, evidence, matrix = "pending", None, None
+        state, evidence, matrix, missing = "pending", None, None, []
         verification = task.get("verification") or {}
         if verification.get("phase") == "finished" and verification.get("sha256"):
             relative = verification["report"]
@@ -536,14 +531,17 @@ def checkpoint(root, runtime, session, stage=None):
                 for name, checksum in report["files"].items():
                     fresh = sessions.digest(store.raw(store.read(sessions.within(root, name)))) == checksum and fresh
                 state = "reported" if fresh else "stale"
-                if fresh:
+                if (fresh and report.get("pipeline") is None and isinstance(report.get("missing"), list) and report["missing"]
+                        and all(isinstance(g, str) and g for g in report["missing"]) and report.get("ready_for_pr") is False):
+                    state, missing = "pending", report["missing"]
+                elif fresh:
                     matrix = (report.get("pipeline") or {}).get("acceptance_criteria")
                     if (not isinstance(matrix, dict) or [(c["id"], c["text"]) for c in matrix["criteria"]] != [(c["id"], c["text"]) for c in criteria]
                             or any(c["status"] not in ("met", "unmet", "undetermined") for c in matrix["criteria"])):
                         raise ValueError("матрица отчёта не покрывает полную исходную спецификацию")
         snapshot = {"kind": "native-progress-checkpoint", "progress_recorded": True, "accepted": False, "ready": False,
                     "stage": stage, "request_id": task["request_id"], "request_sha256": sessions.digest(store.raw(before[4])),
-                    "binding": current, "scope": full_scope, "evidence": evidence, "verification_status": state,
+                    "binding": current, "scope": full_scope, "evidence": evidence, "verification_status": state, "missing": missing,
                     "acceptance_criteria": matrix or {"criteria": [dict(c, status=state) for c in criteria]},
                     "next_step": "Продолжи полную исходную задачу; checkpoint не заменяет finalize и независимую приёмку."}
         if inputs() != before or (evidence and sessions.digest(store.raw(store.read(root / evidence["path"]))) != evidence["sha256"]):
@@ -555,7 +553,6 @@ def checkpoint(root, runtime, session, stage=None):
             if store.document(path) != snapshot:
                 raise ValueError("существующий checkpoint повреждён") from None
         return dict(snapshot, path=path.relative_to(root).as_posix())
-
 
 def entrypoint():
     for stream in (sys.stdout, sys.stderr):

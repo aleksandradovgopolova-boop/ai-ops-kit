@@ -25,3 +25,10 @@ fail-closed при подмене/чужом report/симлинке/дрейф�
 
 Не входит: формальная частичная приёмка, новый producer, новые reviewer verdicts/trust seal,
 изменение полной спецификации/gates, новая installed capability/module, релиз/поставка.
+
+Уточнение после независимого review: штатный finished report может иметь pipeline=null,
+когда независимые review ещё отсутствуют; такой свежий исход сохраняется как полная
+pending-матрица с исходными missing-блокерами. Lock acquisition использует общий POSIX
+fd-lock, извлечённый из существующего migration barrier: O_NOFOLLOW/регулярный single-link
+inode/неблокирующий flock. Предварительная проверка пути не заменяет защиту при open.
+Windows-ветка barrier и проверка incomplete остаются прежними.
