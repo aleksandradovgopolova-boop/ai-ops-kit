@@ -38,7 +38,7 @@ jobs:
   feature-catalog:
     permissions:
       contents: write   # на push в main коммитит обновлённый docs/feature-catalog.md; на PR не пишет
-    runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: {fetch-depth: 0}   # нужна история для git diff и коммита обновления на push
@@ -60,12 +60,12 @@ jobs:
           echo "path=$FOUND" >> "$GITHUB_OUTPUT"
       # Python и pyyaml ставим только на раннерах GitHub (на своём раннере — PEP 668, см. ai-ops-validate.yml).
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        if: ${{ !vars.CI_RUNNER_LINUX && steps.reg.outputs.path != '' }}
+        if: ${{ !vars.CI_RUNNER_PORTABLE && !vars.CI_RUNNER_LINUX && steps.reg.outputs.path != '' }}
         with: {python-version: "3.12"}
       - run: pip install pyyaml
-        if: ${{ !vars.CI_RUNNER_LINUX && steps.reg.outputs.path != '' }}
+        if: ${{ !vars.CI_RUNNER_PORTABLE && !vars.CI_RUNNER_LINUX && steps.reg.outputs.path != '' }}
       - name: Проверить python и pyyaml (свой раннер)
-        if: ${{ vars.CI_RUNNER_LINUX && steps.reg.outputs.path != '' }}
+        if: ${{ (vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_LINUX) && steps.reg.outputs.path != '' }}
         run: |
           python3 -c 'import sys, yaml; print("python", sys.version.split()[0], "· pyyaml", yaml.__version__)' \
             || { echo "на раннере '${{ vars.CI_RUNNER_LINUX }}' нет python3 с pyyaml — поставьте их на машину раннера (кит ставить их в системный python не будет: PEP 668)"; exit 1; }

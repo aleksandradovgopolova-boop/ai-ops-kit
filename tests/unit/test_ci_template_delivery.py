@@ -487,3 +487,45 @@ def test_storybook_preview_caches_npm_only_with_lockfile():
     tpl = (KIT / "templates" / "ci" / "ai-ops-storybook-preview.yml").read_text(encoding="utf-8")
     assert "actions/cache@" in tpl, "нет кэша npm — установка зависимостей не ускоряется"
     assert "hashFiles('**/package-lock.json'" in tpl, "кэш npm должен включаться только при lock-файле"
+
+
+def test_portable_selector_is_delivered_only_to_its_six_stock_workflows(tmp_path):
+    inst = _installer(tmp_path)
+    served = tmp_path / "served"
+    (served / ".github/workflows").mkdir(parents=True)
+    (served / ".ai/runtime").mkdir(parents=True)
+    assert not list((served / ".github/workflows").iterdir())
+    inst._ci_setup().sync_ci_workflows(served)
+    actual = {p.name: p.read_bytes() for p in (served / ".github/workflows").glob("*.yml")}
+    selected = {name for name, raw in actual.items() if b"vars.CI_RUNNER_PORTABLE" in raw}
+    assert selected == {"ai-ops-codeql.yml", "ai-ops-feature-catalog.yml", "ai-ops-feature-coverage.yml",
+                        "ai-ops-lint.yml", "ai-ops-secret-scan.yml", "ai-ops-validate.yml"}
+    for name in selected:
+        assert actual[name] == (KIT / "templates/ci" / name).read_bytes()
+    inst._ci_setup().sync_ci_workflows(served)
+    assert {p.name: p.read_bytes() for p in (served / ".github/workflows").glob("*.yml")} == actual
+
+
+@pytest.mark.parametrize("workflow", ["ai-ops-feature-catalog.yml", "ai-ops-feature-coverage.yml",
+                                     "ai-ops-lint.yml", "ai-ops-validate.yml"])
+def test_portable_missing_python_prerequisite_really_fails_closed(tmp_path, workflow):
+    import os
+    import subprocess
+    import yaml
+    doc = yaml.safe_load((KIT / "templates/ci" / workflow).read_text(encoding="utf-8"))
+    job = next(iter(doc["jobs"].values()))
+    step = next(s for s in job["steps"] if s.get("name", "").startswith("Проверить python и pyyaml"))
+    assert "vars.CI_RUNNER_PORTABLE" in step["if"]
+    assert not step.get("continue-on-error")
+    witness = tmp_path / "python-was-called"
+    binary = tmp_path / "bin"
+    binary.mkdir()
+    python = binary / "python3"
+    python.write_text('#!/bin/sh\nprintf called > "$PREREQUISITE_WITNESS"\nexit 17\n', encoding="utf-8")
+    python.chmod(0o755)
+    run = step["run"].replace("${{ vars.CI_RUNNER_LINUX }}", "existing-linux-label")
+    result = subprocess.run(["bash", "-c", run], cwd=tmp_path,
+                            env=dict(os.environ, PATH=str(binary) + os.pathsep + os.environ["PATH"],
+                                     PREREQUISITE_WITNESS=str(witness)), capture_output=True, text=True, timeout=10)
+    assert witness.read_text() == "called"
+    assert result.returncode == 1 and "нет python3 с pyyaml" in result.stdout

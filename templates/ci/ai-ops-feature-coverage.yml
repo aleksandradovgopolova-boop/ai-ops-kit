@@ -38,7 +38,7 @@ jobs:
     # Раннер выбирается ПЕРЕМЕННОЙ, а не зашит. `ubuntu-latest` существует только у GitHub: в
     # организации со своими раннерами джоба с этим ярлыком просто висит в очереди. Задайте
     # `vars.CI_RUNNER_LINUX` — и кит поедет на вашей машине (обкатано на self-hosted стенде).
-    runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: {fetch-depth: 0}
@@ -46,12 +46,12 @@ jobs:
       # по пути раннеров GitHub, которого там нет, а `pip install` в системный python Ubuntu 24.04
       # запрещён (PEP 668). На своём раннере предустановку не молчим, а ПРОВЕРЯЕМ (см. ai-ops-validate).
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        if: ${{ !vars.CI_RUNNER_LINUX }}
+        if: ${{ !vars.CI_RUNNER_PORTABLE && !vars.CI_RUNNER_LINUX }}
         with: {python-version: "3.12"}
       - run: pip install pyyaml
-        if: ${{ !vars.CI_RUNNER_LINUX }}
+        if: ${{ !vars.CI_RUNNER_PORTABLE && !vars.CI_RUNNER_LINUX }}
       - name: Проверить python и pyyaml (свой раннер)
-        if: ${{ vars.CI_RUNNER_LINUX }}
+        if: ${{ vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_LINUX }}
         run: |
           python3 -c 'import sys, yaml; print("python", sys.version.split()[0], "· pyyaml", yaml.__version__)' \
             || { echo "на раннере '${{ vars.CI_RUNNER_LINUX }}' нет python3 с pyyaml — поставьте их на машину раннера (кит ставить их в системный python не будет: PEP 668)"; exit 1; }
