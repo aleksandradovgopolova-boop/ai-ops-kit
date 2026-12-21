@@ -74,17 +74,17 @@ def _model_producer(action):
     """Декларация native publisher-а — не подтверждение внешней системной квитанции."""
     from ai_ops_kit.shared import ai_route
     runtime = action["scope"].get("writer_session", "").partition(":")[0]
-    declared = {}
+    declared, diagnostic = {}, {}
     try:
         runtimes = ai_route.load("runtimes.yaml")
         entry = runtimes["runtimes"].get(runtime, {})
         declared = entry.get("capabilities", {}).get("observed_model_review_producer", {})
-    except (OSError, UnicodeError, KeyError, TypeError, AttributeError, RecursionError, yaml.YAMLError):
-        pass
+    except (OSError, UnicodeError, KeyError, TypeError, AttributeError, RecursionError, yaml.YAMLError) as exc:
+        diagnostic = {"diagnostic_error": type(exc).__name__}
     unsupported = isinstance(declared, dict) and declared.get("status") == "unsupported" and declared.get("value") is False
     return {"status": "unsupported" if unsupported else "unknown", "transport": "existing-host-receipt-only",
             "registry": "registry/runtimes.yaml", "runtime": runtime,
-            "capability": "observed_model_review_producer", "native_dispatch": False}
+            "capability": "observed_model_review_producer", "native_dispatch": False, **diagnostic}
 
 
 def _progress_checkpoint(action):

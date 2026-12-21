@@ -61,6 +61,7 @@ def test_unreadable_registry_is_unknown_not_an_available_producer(tmp_path, monk
     result = resume.specialist_route(tmp_path, handoff())
     assert result['model_jobs'][0]['producer']['status'] == 'unknown'
     assert result['integration_blockers']
+    assert result['model_jobs'][0]['producer']['diagnostic_error'] == 'OSError'
 
 
 def test_existing_external_receipt_still_reaches_inspection(tmp_path, monkeypatch):
@@ -153,8 +154,9 @@ def test_checkpoint_discovery_never_returns_a_foreign_command(tmp_path, monkeypa
     assert 'progress_checkpoint' not in resume.specialist_route(tmp_path, action)
 
 
-@pytest.mark.parametrize('raw', [b'\xffinvalid-utf8', ('x: ' + '[' * 1500 + '0' + ']' * 1500).encode()])
-def test_invalid_registry_does_not_hide_existing_external_receipt(tmp_path, monkeypatch, raw):
+@pytest.mark.parametrize('raw,error', [(b'\xffinvalid-utf8', 'UnicodeDecodeError'),
+    (('x: ' + '[' * 1500 + '0' + ']' * 1500).encode(), 'RecursionError')])
+def test_invalid_registry_does_not_hide_existing_external_receipt(tmp_path, monkeypatch, raw, error):
     registry = tmp_path / 'registry'
     registry.mkdir()
     (registry / 'runtimes.yaml').write_bytes(raw)
@@ -166,6 +168,7 @@ def test_invalid_registry_does_not_hide_existing_external_receipt(tmp_path, monk
     monkeypatch.setattr(resume, 'pending_identity', lambda *a: {'model': ['fresh-synthetic-input']})
     result = resume.specialist_route(root, handoff())
     assert result['model_jobs'][0]['producer']['status'] == 'unknown'
+    assert result['model_jobs'][0]['producer']['diagnostic_error'] == error
     assert result['model_jobs'][0]['receipt_status'] == 'available'
     assert result['model_jobs'][0]['status'] == 'inspect_evidence'
     assert result['integration_blockers'] == []
