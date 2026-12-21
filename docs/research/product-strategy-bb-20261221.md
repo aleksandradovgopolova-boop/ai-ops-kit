@@ -57,7 +57,7 @@ Git worktree тоже не является песочницей безопас�
 
 - #1777 убрал 385 повторных исполнений smoke и push-триггеры nightly-coverage/nightly-quality.
   Повторять эту работу или возвращать nightly на каждый merge не нужно.
-- [Замер 17.12](../../qualification/KIT-LEAN-CHECKS-MEASUREMENT-2026-12-17.md) нашёл остаток
+- [Замер 17.12](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/6f5c60569bac233ae077bfaf2b76366ba9caae87/qualification/KIT-LEAN-CHECKS-MEASUREMENT-2026-12-17.md) нашёл остаток
   pipeline-e2e (3.12), но считает коллекцию, а не доказанную экономию времени. 3.13, Windows,
   macOS, AST, typing и container отличаются условиями; удалять их по одинаковым node id нельзя.
 - #1784 улучшил проверенный кеш закреплённой копии на персональном раннере; #1785 исправил
