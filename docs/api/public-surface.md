@@ -93,6 +93,28 @@ Native review scope включает `managed_sha256` и `config_sha256`: пре
 не подтверждают новые правила. Это experimental-путь с отдельными
 [предусловиями и восстановлением](../agent-guides/session-state-migration.md#подготовленная-current-session).
 
+## Незавершающая отметка native-прогресса (experimental)
+
+`python3 -m ai_ops_kit.cli.project_session checkpoint --runtime codex|claude-code
+--session SESSION [--stage LABEL]` — локальный POSIX opt-in для существующей подготовленной
+current-session задачи со статусом running/blocked и полной исходной спецификацией.
+Сохраняет create-only content-addressed
+снимок в `.ai/runtime/sessions/project-…/REQUEST.progress/DIGEST.json`, не изменяя task,
+исходную постановку/base, claim, active work, спецификацию, план или gates. На Windows
+при отсутствии safe IO primitives отказывает до записи; обычные hooks не изменены.
+
+JSON имеет `kind: native-progress-checkpoint`, `progress_recorded: true`, `accepted: false`,
+`ready: false`, путь снимка, полную scope/binding и digest исходной записи задачи. Успешная
+запись возвращает **1**: прогресс сохранён, полная задача ещё не принята. Отказ — **2**.
+Stage — безопасная метка 1–64 символа `[A-Za-z0-9][A-Za-z0-9_.-]*`, не принятый этап;
+фильтра отдельных критериев нет. Выводится вся матрица исходной спецификации. Сохранённый
+отчёт той же попытки показывается с digest и статусом `reported` только при совпадении
+полного scope и файлов; изменённый результат — `stale`, без актуального отчёта — `pending`.
+Это сохранённые основания, а не новое суждение или доказательство идентичности модели.
+`--signals`, `--autonomous` и `--review-digests` запрещены. Команда не вызывает модель,
+провайдера, проектные проверки, response, finalize или reconcile. Для полной приёмки
+требуются существующие независимые проверки полной задачи; checkpoint их не сужает.
+
 ## Прекращение утраченной задачи (experimental)
 
 `python3 -m ai_ops_kit.cli.project_session loss capture|apply|reconcile|intake|intake-reconcile|qualify|qualify-reconcile`
