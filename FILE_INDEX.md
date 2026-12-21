@@ -933,6 +933,7 @@ workflow (release.yml: VERSION в main -> тег + Release; идемпотент
 - `ai_ops_kit/cli/project_session_resume.py` — ограниченный read-only worker prepared CLI resume; `docs/change-briefs/1434-runtime-recovery-delivery.md` и `1434-resume-read-deadline.md` — границы поставки и deadline.
 - `docs/change-briefs/1434-host-producer-boundary.md` — явный интеграционный блокер при отсутствии native producer модельной квитанции.
 - `docs/change-briefs/1434-nonterminal-checkpoint.md` — сохранение полной матрицы прогресса без приёмки; безопасные блокировки общей POSIX-реализации.
+- `docs/change-briefs/1626-console-source-paths.md`, `1786-child-console-source-consistency.md` — выбранные владельцем источники дочернего пульта и сохранение семантического текста метрик.
 - `docs/change-briefs/1434-hook-read-deadlines.md` — ограниченные read-only фазы проектных hooks до durable-записи.
 
 - `ai_ops_kit/devtools/fleet_rehearsal.py` — предрелизная репетиция установки и отката на закреплённых дочках.

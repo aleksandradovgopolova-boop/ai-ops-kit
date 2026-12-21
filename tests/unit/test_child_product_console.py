@@ -27,6 +27,70 @@ def test_standalone_uses_child_sources(tmp_path):
     assert len(data["spine"]) == 8
 
 
+def test_child_metrics_document_supplies_north_star_without_kit_decision(tmp_path):
+    metrics = tmp_path / ".ai/project/context/product/ProductMetrics.md"
+    metrics.parent.mkdir(parents=True)
+    metrics.write_text(
+        "# Метрики\n\n## North star\n\n**Доля заказов в срок.**\nБез измерения.\n\n## Outcome metrics\n\n- **Срок** — пока не измерен.\n",
+        encoding="utf-8")
+    data = build_data.build(tmp_path, standalone=True)
+    assert data["north_star"] == "Доля заказов в срок."
+    assert data["metrics"]["north_star_defined"] is True
+    assert data["metrics"]["outcomes_filled"] is True
+    assert data["modals"]["metrics"]["path"] == ".ai/project/context/product/ProductMetrics.md"
+    assert data["modals"]["metrics"]["lead"] == "Доля заказов в срок."
+    bodies = " ".join(section.get("body", "") for section in data["modals"]["metrics"]["sections"])
+    assert "Доля заказов в срок." in bodies and "**" not in bodies
+
+
+def test_child_north_star_when_metrics_section_is_last(tmp_path):
+    metrics = tmp_path / ".ai/project/context/product/ProductMetrics.md"
+    metrics.parent.mkdir(parents=True)
+    metrics.write_text(
+        "# Метрики\n\n## Outcome metrics\n\n- **Срок** — пока не измерен.\n\n## North star\n\n**Доля заказов в срок.**\nБез измерения.\n",
+        encoding="utf-8")
+    assert build_data.child_console(tmp_path, None) == 0
+    data = snapshot(tmp_path / "product-console.html")
+    assert data["north_star"] == "Доля заказов в срок."
+    assert data["modals"]["metrics"]["lead"] == "Доля заказов в срок."
+    assert data["metrics"]["outcomes_filled"] is True
+    assert data["metrics"]["observations"] is None
+
+
+def test_configured_console_path_is_used_and_missing_path_is_not_replaced(tmp_path):
+    (tmp_path / ".ai-ops.yaml").write_text(
+        "product_console:\n  metrics: docs/metrics.md\n  vision: docs/vision.md\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/metrics.md").write_text(
+        "# Метрики\n\n## North star\n\n**Свой показатель.**\n\n## Дальше\n", encoding="utf-8")
+    fallback = tmp_path / ".ai/project/context/product/ProductMetrics.md"
+    fallback.parent.mkdir(parents=True)
+    fallback.write_text("# Метрики\n\n## North star\n\n**Чужой показатель.**\n\n## Дальше\n", encoding="utf-8")
+    data = build_data.build(tmp_path, standalone=True)
+    metrics = next(item for item in data["spine"] if item["key"] == "metrics")
+    vision = next(item for item in data["spine"] if item["key"] == "vision")
+    assert metrics["path"] == "docs/metrics.md"
+    assert data["north_star"] == "Свой показатель."
+    assert vision["state"] == "missing" and vision["path"] is None
+
+
+def test_console_path_outside_project_does_not_replace_previous_page(tmp_path):
+    page = tmp_path / "product-console.html"
+    assert build_data.child_console(tmp_path, None) == 0
+    before = page.read_bytes()
+    (tmp_path / ".ai-ops.yaml").write_text("product_console:\n  metrics: ../outside.md\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="внутри проекта"):
+        build_data.child_console(tmp_path, None)
+    assert page.read_bytes() == before
+
+
+def test_kit_console_keeps_its_north_star_without_child_paths():
+    root = Path(__file__).resolve().parents[2]
+    data = build_data.build(root)
+    assert data["north_star"] == build_data.north_star(root)
+    assert data["north_star"]
+
+
 def test_migration_preserves_previous_bytes_and_refuses_edited_page(tmp_path):
     page = tmp_path / "product-console.html"
     original = b"previous console"
@@ -622,3 +686,61 @@ def test_public_transport_rejects_boolean_count(monkeypatch):
     monkeypatch.setattr(urllib.request,'urlopen',lambda *_args,**_kwargs:io.BytesIO(b'{"total_count":true,"workflow_runs":[{}]}'))
     with pytest.raises(ValueError,match='число'):
         build_data.public_github('repos/owner/child/actions/runs','workflow_runs')
+
+
+@pytest.mark.parametrize("metrics_config", ["", "product_console:\n  metrics: docs/absent-metrics.md\n"])
+def test_child_without_own_north_star_does_not_inherit_kit_decision(tmp_path, metrics_config):
+    (tmp_path / ".ai-ops.yaml").write_text(metrics_config, encoding="utf-8")
+    decisions = tmp_path / "decisions/registry.yaml"
+    decisions.parent.mkdir()
+    decisions.write_text("principles:\n  - id: dp-005\n    principle: Old inherited Kit star\n", encoding="utf-8")
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    data = build_data.build(tmp_path, standalone=True)
+    assert data["north_star"] is None and data["metrics"]["north_star_defined"] is False
+    row = next(item for item in data["spine"] if item["key"] == "metrics")
+    assert row["state"] == "missing" and row["path"] is None
+    assert data["modals"]["metrics"]["lead"] == "Источник пока отсутствует."
+    assert all(p.read_bytes() == original for p, original in before.items())
+    assert build_data.north_star(tmp_path) == "Old inherited Kit star"
+
+
+@pytest.mark.parametrize("relative", ["PRODUCT_PASSPORT.md", "context/product/PRODUCT_PASSPORT.md"])
+def test_selected_default_child_passport_reaches_spine_and_owner_sections(tmp_path, relative):
+    path = tmp_path / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    original = "# Passport\n\n## Owner и команда\nActual owner\n"
+    path.write_text(original, encoding="utf-8")
+    assert build_data.child_console(tmp_path, None) == 0
+    data = snapshot(tmp_path / "product-console.html")
+    row = next(item for item in data["spine"] if item["key"] == "passport")
+    assert row["path"] == relative and row["state"] == "filled"
+    owner = next(section for section in data["passport_sections"] if section["name"] == "Owner и команда")
+    assert owner["source"] == row["path"] and owner["value"] == "Actual owner" and owner["state"] == "authored"
+    # Existing frontend builds this modal from spine + passport_sections; no missing override.
+    assert "passport" not in data["modals"]
+    assert path.read_text(encoding="utf-8") == original
+
+
+def test_child_metrics_modal_preserves_semantic_underscores_in_generated_page(tmp_path):
+    path = tmp_path / ".ai/project/context/product/ProductMetrics.md"
+    path.parent.mkdir(parents=True)
+    original = ("# Metrics\n\n## North star\n\n**Retained share.**\n"
+                "Formula: retained_users / total_users; read metrics/week_1.md and `event_name`.\n\n"
+                "## Outcome metrics\n\n- **Retention** not measured; _review later_.\n")
+    path.write_text(original, encoding="utf-8")
+    assert build_data.child_console(tmp_path, None) == 0
+    data = snapshot(tmp_path / "product-console.html")
+    bodies = "\n".join(section.get("body", "") for section in data["modals"]["metrics"]["sections"])
+    assert "Formula: retained_users / total_users; read metrics/week_1.md and event_name." in bodies
+    assert "Retained share." in bodies and "Retention" in bodies and "review later" in bodies
+    assert "**" not in bodies and "`" not in bodies and "_review later_" not in bodies
+    assert path.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("**Read** `_event_name_` in metrics/week_1.md", "Read _event_name_ in metrics/week_1.md"),
+    ("retained_users / total_users * 100; a*b*c", "retained_users / total_users * 100; a*b*c"),
+    ("__Review__ and _later_; incomplete_marker", "Review and later; incomplete_marker"),
+])
+def test_console_plain_text_removes_pairs_without_rewriting_code_or_formulas(text, expected):
+    assert build_data._demd(text) == expected

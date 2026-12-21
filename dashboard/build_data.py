@@ -89,6 +89,46 @@ def _read(root: Path, rel: str) -> str:
     return p.read_text(encoding="utf-8") if p.exists() else ""
 
 
+def console_paths(root: Path):
+    """Необязательные пути пульта из `.ai-ops.yaml`. Нет ключа — пустой словарь."""
+    text = _read(root, ".ai-ops.yaml")
+    if not text.strip():
+        return {}
+    if not yaml:
+        return {}
+    try:
+        doc = yaml.safe_load(text) or {}
+    except Exception as exc:  # noqa: BLE001 — битые настройки не должны молча собрать пульт
+        raise ValueError("product_console: настройки проекта не читаются") from exc
+    if not isinstance(doc, dict) or "product_console" not in doc:
+        return {}
+    raw = doc.get("product_console")
+    if not isinstance(raw, dict) or set(raw) - {"vision", "metrics", "passport"}:
+        raise ValueError("product_console: допустимы vision, metrics и passport")
+    paths = {}
+    for key, value in raw.items():
+        if (not isinstance(value, str) or not value.strip() or value.startswith("/")
+                or ".." in Path(value).parts):
+            raise ValueError("product_console: путь должен оставаться внутри проекта")
+        local_source(root, value)
+        paths[key] = value
+    return paths
+
+
+def source_rel(root: Path, key: str, standalone: bool):
+    """Настроенный путь или первый известный файл. Настроенный отсутствующий путь не подменяется."""
+    configured = console_paths(root).get(key)
+    if configured:
+        return configured
+    defaults = {
+        "vision": ("VISION.md", ".ai/project/context/product/ProductVision.md"),
+        "metrics": ("context/product/ProductMetrics.md", ".ai/project/context/product/ProductMetrics.md"),
+        "passport": (PASSPORT_PATH, "PRODUCT_PASSPORT.md", "context/product/PRODUCT_PASSPORT.md"),
+    }[key]
+    choices = defaults if standalone else defaults[:1]
+    return next((rel for rel in choices if local_source(root, rel).is_file()), choices[0])
+
+
 def _first(pattern, text, cast=str, default=None):
     m = re.search(pattern, text, re.MULTILINE)
     return cast(m.group(1)) if m else default
@@ -160,6 +200,13 @@ def product_tagline(root: Path):
     return {"tagline": tagline, "subtitle": subtitle or None}
 
 
+def _console_north_star(root: Path, standalone: bool):
+    """North Star кита — dp-005; у дочки только её выбранный документ метрик."""
+    if standalone:
+        return (_metrics_detail(root, standalone=True) or {}).get("north_star")
+    return north_star(root)
+
+
 def north_star(root: Path):
     text = _read(root, "decisions/registry.yaml")
     if yaml:
@@ -197,8 +244,9 @@ def _north_star_lines(text: str):
     return None
 
 
-def passport(root: Path, *, authored_only=False):
+def passport(root: Path, *, authored_only=False, path=None):
     """Поля владельца берём из паспорта, машинные разделы обновляем при сборке."""
+    path = path or PASSPORT_PATH
     try:
         from ai_ops_kit.planning import passport_generator as generator
     except ImportError:
@@ -209,7 +257,7 @@ def passport(root: Path, *, authored_only=False):
         print(f"[build_data] машинные разделы паспорта недоступны ({type(exc).__name__})", file=sys.stderr)
         raw = {}
     try:
-        document = _read(root, PASSPORT_PATH)
+        document = _read(root, path)
     except (OSError, UnicodeError):
         document = ""
     visible = re.sub(r"<!--.*?-->", "", document, flags=re.DOTALL)
@@ -218,7 +266,7 @@ def passport(root: Path, *, authored_only=False):
     for name in (authored if authored_only else generator.OWNER_SECTIONS):
         body = authored.get(name, "").strip()
         filled = bool(body) and not re.match(r"^[_*]*(?:неизвестно|unknown)\b", body, re.I)
-        raw[name] = {"source": PASSPORT_PATH, "state": "authored" if filled else "unknown",
+        raw[name] = {"source": path, "state": "authored" if filled else "unknown",
                      "value": " ".join(body.split()) if filled else
                               ("Раздел не заполнен в паспорте." if document else "Файл паспорта недоступен.")}
     return [{"name": name, "label": PASSPORT_LABELS.get(name, name), **data}
@@ -562,9 +610,9 @@ def roadmap(root: Path, path="ROADMAP.md"):
     return out
 
 
-def product_metrics_status(root: Path):
+def product_metrics_status(root: Path, *, standalone=False):
     """Заполнен ли каталог метрик продукта, или это пустой шаблон."""
-    t = _read(root, "context/product/ProductMetrics.md")
+    t = _read(root, source_rel(root, "metrics", standalone))
     body = re.sub(r"^---.*?---", "", t, flags=re.DOTALL)          # срезать front-matter
     body = re.sub(r"^#.*$", "", body, flags=re.MULTILINE)         # срезать заголовки
     filled = bool(body.strip())
@@ -965,12 +1013,23 @@ def contours(root: Path):
 
 def _demd(s):
     """Снять markdown-разметку жирного/курсива — текст в модалке показывается как есть."""
-    return re.sub(r"[*_`]{1,2}", "", s) if s else s
+    if not s:
+        return s
+    def prose(text):
+        for marker in ("**", "__", "*", "_"):
+            pair = re.escape(marker)
+            text = re.sub(r"(?<![\w\\])" + pair + r"(?=\S)(.+?)(?<=\S)" + pair + r"(?!\w)", r"\1", text, flags=re.S)
+        return text
+    parts, offset = [], 0
+    for code in re.finditer(r"(`+)(.*?)\1", s, re.S):
+        parts.extend((prose(s[offset:code.start()]), code.group(2)))
+        offset = code.end()
+    return "".join(parts) + prose(s[offset:])
 
 
-def _vision_detail(root: Path):
-    """Содержимое модалки «Видение»: вступление + принципы из VISION.md."""
-    t = _read(root, "VISION.md")
+def _vision_detail(root: Path, *, standalone=False):
+    """Содержимое модалки «Видение»: вступление + принципы из найденного документа."""
+    t = _read(root, source_rel(root, "vision", standalone))
     if not t:
         return None
     intro = None
@@ -989,13 +1048,13 @@ def _vision_detail(root: Path):
     return {"intro": intro, "principles": principles}
 
 
-def _metrics_detail(root: Path):
+def _metrics_detail(root: Path, *, standalone=False):
     """Содержимое модалки «Метрики продукта» из ProductMetrics.md."""
-    t = _read(root, "context/product/ProductMetrics.md")
+    t = _read(root, source_rel(root, "metrics", standalone))
     if not t:
         return None
     ns = None
-    m = re.search(r"^## North star\n+\*\*(.+?)\*\*\s*(.*?)(?=\n##\s)", t, re.DOTALL | re.MULTILINE)
+    m = re.search(r"^## North star\n+\*\*(.+?)\*\*\s*(.*?)(?=\n##\s|\Z)", t, re.DOTALL | re.MULTILINE)
     if m:
         ns = _demd(re.split(r"(?<=[.])\s", " ".join((m.group(1) + " " + m.group(2)).split()))[0])
     note = None
@@ -1004,7 +1063,7 @@ def _metrics_detail(root: Path):
         note = " ".join(re.sub(r"^>\s?", "", bm.group(1), flags=re.MULTILINE).split())
         note = note.replace("**", "")  # снять markdown-жирный — в модалке текст показывается как есть
     outcomes = []
-    om = re.search(r"^## Outcome metrics\n(.*?)(?=\n##\s)", t, re.DOTALL | re.MULTILINE)
+    om = re.search(r"^## Outcome metrics\n(.*?)(?=\n##\s|\Z)", t, re.DOTALL | re.MULTILINE)
     if om:
         for b in re.finditer(r"^-\s+\*\*(.+?)\*\*\s*(.*?)(?=\n-\s|\Z)",
                              om.group(1), re.DOTALL | re.MULTILINE):
@@ -1027,12 +1086,12 @@ def build_modals(root: Path, *, roadmap_data, goals_data, waiting, capmap, obs, 
 
     modals = {}
 
-    vis = _vision_detail(root)
+    vis = _vision_detail(root, standalone=standalone)
     if vis:
         secs = []
         if vis["principles"]:
             secs.append({"h": "Принципы", "list": vis["principles"]})
-        modals["vision"] = {"title": "Видение", "path": "VISION.md",
+        modals["vision"] = {"title": "Видение", "path": source_rel(root, "vision", standalone),
                             "lead": vis["intro"], "sections": secs}
 
     cm = capmap or {}
@@ -1073,7 +1132,7 @@ def build_modals(root: Path, *, roadmap_data, goals_data, waiting, capmap, obs, 
                 f"{g.get('active',0)} в работе · {g.get('paused',0)} на паузе.",
         "sections": bsec}
 
-    md = _metrics_detail(root)
+    md = _metrics_detail(root, standalone=standalone)
     agg = (obs or {}).get("aggregate") if obs else None
     msec = []
     if md and md.get("outcomes"):
@@ -1097,7 +1156,7 @@ def build_modals(root: Path, *, roadmap_data, goals_data, waiting, capmap, obs, 
                                f"Польза / помощь: {row['feedback']}"} for row in field["rows"]]})
         msec.append({"h": "Границы полевого результата", "list": [{"name": field["note"]}]})
     modals["metrics"] = {
-        "title": "Метрики продукта", "path": "context/product/ProductMetrics.md",
+        "title": "Метрики продукта", "path": source_rel(root, "metrics", standalone),
         "lead": (md or {}).get("north_star"),
         "note": (obs or {}).get("honest_note") if standalone else ("TTVO: отдельная малая выборка полигонов, сентябрь 2026. "
                  "Принятые работы в реальных дочках показаны отдельно. "
@@ -1108,14 +1167,16 @@ def build_modals(root: Path, *, roadmap_data, goals_data, waiting, capmap, obs, 
     return modals
 
 
-def build_spine(root: Path, metrics_filled: bool, passport_sections=None):
+def build_spine(root: Path, metrics_filled: bool, passport_sections=None, *, standalone=False):
     out = []
     for key, title, desc, path in SPINE:
+        if standalone and key in ("vision", "metrics", "passport"):
+            path = source_rel(root, key, standalone=True)
         exists = (root / path).exists()
         if key == "capability":
             state = "generated"
         elif key == "passport" and (root / path).is_file():
-            owner_states = [row["state"] for row in passport_sections or [] if row.get("source") == PASSPORT_PATH]
+            owner_states = [row["state"] for row in passport_sections or [] if row.get("source") == path]
             state = "filled" if owner_states and all(s == "authored" for s in owner_states) else "template"
         elif key == "metrics":
             state = "filled" if metrics_filled else "template"
@@ -1188,8 +1249,10 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
     plan = _plan(root, action.get("source"))
     if standalone and (action["state"] != "known" or delivery_plan.is_template(plan)):
         plan = None
-    psections = passport(root, authored_only=True) if standalone else passport(root)
-    pm = product_metrics_status(root)
+    passport_path = source_rel(root, "passport", standalone)
+    psections = (passport(root, authored_only=True, path=passport_path) if standalone
+                 else passport(root))
+    pm = product_metrics_status(root, standalone=standalone)
     capmap = capability_map(root)
     road = roadmap(root) if not standalone else roadmap(root, road_path)
     road_text = _read(root, road_path)
@@ -1223,15 +1286,15 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
         "version": version(root),
         "channel": channel(root),
         "maturity": _maturity_from_passport(psections),
-        "north_star": north_star(root),
+        "north_star": _console_north_star(root, standalone),
         "product_name": product_name(root),
         "product_description": None if standalone else "AI Ops Kit — напарник продуктовой команды: помогает выполнять задачи, проверять результат и сохранять принятые решения.",
         "product_tagline": product_tagline(root),
-        "spine": build_spine(root, pm["outcomes_filled"], psections),
+        "spine": build_spine(root, pm["outcomes_filled"], psections, standalone=standalone),
         "capability_map": capmap,
         "discovery": discovery(root),
         "metrics": {
-            "north_star_defined": bool(north_star(root)),
+            "north_star_defined": bool(_console_north_star(root, standalone)),
             "outcomes_filled": pm["outcomes_filled"],
             "observations": obs,
             "health": health,
@@ -1294,8 +1357,10 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
                         "Карта найдена. Сводка по состояниям недоступна." if nonempty else "Карта пока пуста.")}
             modal = data["modals"].get(key)
             child_doc = {"vision": "ProductVision", "metrics": "ProductMetrics"}.get(key)
-            if child_doc and not local_source(root, item["path"]).is_file():
-                path = f".ai/project/context/product/{child_doc}.md"
+            configured = console_paths(root).get(key) if child_doc else None
+            default_path = next(path for entry, _, _, path in SPINE if entry == key)
+            if child_doc and (configured or item["path"] != default_path or not local_source(root, item["path"]).is_file()):
+                path = configured or source_rel(root, key, True)
                 if local_source(root, path).is_file():
                     text = _read(root, path)
                     item["path"] = path
@@ -1306,7 +1371,7 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
                         item["desc"] = "Есть подтверждённые сведения; документ черновой"
                     previous = modal if key == "metrics" and modal else {}
                     modal = data["modals"][key] = {**previous, "title": item["title"], "sections": [
-                        {"h": heading.strip(), "body": content.strip()}
+                        {"h": _demd(heading.strip()), "body": _demd(content.strip())}
                         for heading, content in re.findall(r"^## +([^\n]+)\n(.*?)(?=^## |\Z)", body, re.M | re.S)
                         if content.strip()] + previous.get("sections", [])}
             if key == "backlog" and not plan and modal:
