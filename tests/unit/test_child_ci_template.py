@@ -147,6 +147,16 @@ def test_runner_is_chosen_by_variable_not_hardcoded(tpl):
             f"{tpl.name}:{name} — нет запасного значения: у большинства раннеры GitHub")
 
 
+def _positive_runner_prerequisite_condition(condition):
+    """Положительный runner selector и существующий guard применимости артефакта."""
+    variable = r"vars\.CI_RUNNER(?:_PORTABLE|_LINUX)?"
+    choice = variable + r"(?:\s*\|\|\s*" + variable + r")*"
+    selected = r"(?:" + choice + r"|\(\s*" + choice + r"\s*\))"
+    applicable = r"(?:steps\.reg\.outputs\.path\s*!=\s*''|steps\.changed\.outputs\.applicable\s*==\s*'true')"
+    artifact = r"(?:\s*&&\s*" + applicable + r")?"
+    return re.fullmatch(r"\$\{\{\s*" + selected + artifact + r"\s*\}\}", condition.strip()) is not None
+
+
 @pytest.mark.unit
 @pytest.mark.parametrize("tpl", _templates(), ids=lambda p: p.name)
 def test_python_setup_only_on_github_runners(tpl):
@@ -164,7 +174,7 @@ def test_python_setup_only_on_github_runners(tpl):
                 f"{tpl.name}:{name} — установка python не ограничена раннерами GitHub "
                 f"(шаг: {s.get('uses') or s.get('run')})")
         if installs:
-            checks = [s for s in steps if str(s.get("if", "")).strip().startswith("${{ vars.")]
+            checks = [s for s in steps if _positive_runner_prerequisite_condition(str(s.get("if", "")))]
             assert checks, (f"{tpl.name}:{name} — на своём раннере предустановка не проверяется: "
                             f"падение случится глубже и невнятнее")
             joined = " ".join(str(s.get("run", "")) for s in checks)
@@ -509,3 +519,41 @@ def test_recorder_applicable_feature_reaches_real_record_step(tmp_path):
                             text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
     assert receipt.read_text(encoding="utf-8").splitlines() == ["-m ai_ops_kit.lifecycle.run_report features/a --record"]
+
+
+
+def _python_prerequisite_workflow(tmp_path, condition, command):
+    import yaml
+    steps = [{"uses": "actions/setup-python@v5", "if": "${{ !vars.CI_RUNNER_LINUX }}"}]
+    if condition is not None:
+        steps.append({"if": condition, "run": command})
+    path = tmp_path / "prerequisite.yml"
+    path.write_text(yaml.safe_dump({"jobs": {"fixture": {"steps": steps}}}), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("condition", [
+    "${{ vars.CI_RUNNER_LINUX }}",
+    "${{ vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_LINUX }}",
+    "${{ vars.CI_RUNNER_LINUX && steps.changed.outputs.applicable == 'true' }}",
+    "${{ (vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_LINUX) && steps.reg.outputs.path != '' }}",
+])
+def test_python_setup_contract_accepts_positive_plain_and_grouped_runner_guards(tmp_path, condition):
+    tpl = _python_prerequisite_workflow(tmp_path, condition, "python3 -c 'import sys, yaml'")
+    assert tpl.is_file()
+    test_python_setup_only_on_github_runners(tpl)
+
+
+@pytest.mark.parametrize("condition,command,message", [
+    (None, "", "предустановка не проверяется"),
+    ("${{ vars.CI_RUNNER_LINUX }}", "python3 -c 'import sys'", "проверка не смотрит на pyyaml"),
+    ("${{ !vars.CI_RUNNER_LINUX }}", "python3 -c 'import yaml'", "предустановка не проверяется"),
+    ("${{ vars.UNRELATED }}", "python3 -c 'import yaml'", "предустановка не проверяется"),
+    ("${{ (vars.CI_RUNNER_PORTABLE || true) }}", "python3 -c 'import yaml'", "предустановка не проверяется"),
+    ("${{ (vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_LINUX) && false }}", "python3 -c 'import yaml'", "предустановка не проверяется"),
+])
+def test_python_setup_contract_rejects_missing_or_unrelated_prerequisite(tmp_path, condition, command, message):
+    tpl = _python_prerequisite_workflow(tmp_path, condition, command)
+    assert tpl.is_file()
+    with pytest.raises(AssertionError, match=message):
+        test_python_setup_only_on_github_runners(tpl)
