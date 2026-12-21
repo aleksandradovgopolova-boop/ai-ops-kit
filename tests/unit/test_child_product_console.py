@@ -286,6 +286,7 @@ def test_optional_shared_pages_refresh(tmp_path, prior, valid):
     snippet = re.search(r"```yaml\n(- name: Обновить снимок пульта\n.*?)\n```", guide, re.S)
     step, = yaml.safe_load(snippet[1])
     assert step["continue-on-error"] is True
+    assert step["timeout-minutes"] == 1
     managed = tmp_path / ".ai/managed"
     managed.mkdir(parents=True)
     (managed / "dashboard").symlink_to(kit / "dashboard", target_is_directory=True)
