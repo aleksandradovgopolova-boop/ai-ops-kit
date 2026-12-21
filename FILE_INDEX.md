@@ -88,6 +88,8 @@
 - `qualification/comparative-pilot/evaluate.py` — офлайн-оценщик записанных попыток; скрытая истина читается отдельно от корпуса исполнителя.
 - `docs/change-briefs/comparative-pilot-offline-corpus.md` — бриф офлайн-корпуса до кода; план этим изменением не закрывается.
 - `docs/change-briefs/product-plan-refresh-20261216.md` — инварианты актуализации плана без изменения runtime и полевой приёмки.
+- `ai_ops_kit/cli/result_audit.py` — экспериментальный внешний отчёт по критериям, без исполнения проекта и независимой приёмки.
+- `docs/change-briefs/1404-external-result-audit.md` — первый срез внешнего отчёта и сохранность проекта.
 - `docs/change-briefs/` — заполненные Change Brief'ы, по одному файлу на изменение
 - `docs/change-briefs/1759-plan-closeout.md` — отдельное закрытие записи плана после проверенного runtime merge #1762.
 - `docs/change-briefs/1759-read-only-setup-preview.md` — ранняя read-only ветка setup, сохранность Git/файлов и cleanup при отмене.

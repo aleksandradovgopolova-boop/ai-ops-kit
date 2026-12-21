@@ -314,6 +314,15 @@ def cmd_audit(argv):
     ДЕТЕРМИНИРОВАННЫЙ снимок архитектуры на текущем SHA (12 осей); полный AI-review — отдельно
     (гейт architecture_review при архитектурных сигналах). НИЧЕГО не меняет."""
     sub = argv[2] if len(argv) > 2 else ""
+    if sub == "result":
+        source = Path(_ao().PKG).resolve()
+        if not (source / "ai_ops_kit" / "cli" / "result_audit.py").is_file():
+            print("audit result требует внешний полный checkout Кита; минимальная установка не расширяется")
+            return 2
+        # Внешний аудит не импортирует код проверяемой .ai/managed.
+        sys.path.insert(0, str(source))
+        from ai_ops_kit.cli import result_audit
+        return result_audit.main([str(_ao().REPO_ROOT), *argv[3:]])
     # `ai-ops audit product` (PR-21): периодический read-only снимок продуктовой операционки дочки —
     # артефакты слоя, tech, delivery, backlog, риски — одним машиночитаемым отчётом. НИЧЕГО не меняет.
     if sub == "product":
@@ -325,7 +334,7 @@ def cmd_audit(argv):
         from ai_ops_kit.intelligence import product_audit
         return product_audit.main([str(_ao().REPO_ROOT), *[a for a in argv[3:] if a.startswith("--")]])
     if sub != "architecture":
-        print("usage: ai-ops audit architecture|product [--json]"); return 2
+        print("usage: ai-ops audit architecture|product|result [--json]"); return 2
     for _root in (_ao().AI_DIR / "managed", _ao().PKG):
         if (_root / "ai_ops_kit" / "engops" / "architecture_baseline.py").is_file() and str(_root) not in sys.path:
             sys.path.insert(0, str(_root))
