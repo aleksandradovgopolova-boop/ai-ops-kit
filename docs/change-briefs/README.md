@@ -252,3 +252,6 @@
 
 - [1434: передавать внешнее ожидание native-хосту без повторных обычных reviews](1434-native-external-wait.md)
 - [Сторож фантомных отметок о выполнении — #1404](1404-phantom-completion.md)
+
+- [#1434 — явная граница producer-а модельных квитанций](1434-host-producer-boundary.md)
+- [#1434 — незавершающая отметка native-прогресса](1434-nonterminal-checkpoint.md)
