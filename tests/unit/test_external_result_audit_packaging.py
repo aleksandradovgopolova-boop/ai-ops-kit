@@ -1,16 +1,19 @@
 """Внешний отчёт не увеличивает child runtime: реальные init full/minimal."""
 from __future__ import annotations
 
+import builtins
 import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from _installer_helpers import _make_child_repo, _run_cli
+from installer import aux_commands
 
 KIT = Path(__file__).resolve().parents[2]
 MODULE = "ai_ops_kit/cli/result_audit.py"
@@ -63,6 +66,29 @@ def test_child_without_external_checkout_returns_machine_refusal(real_child):
     report = json.loads(run.stdout)
     assert report["kind"] == "external-result-audit" and report["ready"] is False
     assert "external Kit checkout" in report["error"]
+
+
+def test_managed_source_guard_refuses_before_any_import_or_path_change(real_child, monkeypatch, capsys):
+    child, _, _, _ = real_child
+    managed = child / ".ai/managed"
+    assert managed.is_dir() and not (managed / MODULE).exists()
+    monkeypatch.setattr(aux_commands, "_ao", lambda: SimpleNamespace(PKG=managed, REPO_ROOT=child))
+    original_import = builtins.__import__
+    attempts = []
+    def guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if name == "ai_ops_kit.cli.result_audit" or (
+                name == "ai_ops_kit.cli" and "result_audit" in (fromlist or ())):
+            attempts.append((name, fromlist))
+            raise AssertionError("unavailable parent-only result_audit was imported")
+        return original_import(name, globals, locals, fromlist, level)
+    monkeypatch.setattr(builtins, "__import__", guarded_import)
+    before = list(sys.path)
+    code = aux_commands.cmd_audit(["ai-ops", "audit", "result", "--json"])
+    report = json.loads(capsys.readouterr().out)
+    assert code == 2 and report["kind"] == "external-result-audit"
+    assert report["ready"] is False and "checkout" in report["error"]
+    assert not attempts
+    assert sys.path == before
 
 
 def test_explicit_external_checkout_still_reports_real_installed_project(real_child):
