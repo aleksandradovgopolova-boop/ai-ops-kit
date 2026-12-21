@@ -99,6 +99,17 @@ def _observed_workflows(root):
             "unreadable_reports": unreadable, "invalid_reports": invalid, "truncated": len(paths) > 1000}
 
 
+def _deferred_branch_ok(branch, target):
+    """Прежнее имя ветки или имя с полным коммитом кита той же версии. -> bool."""
+    if not isinstance(branch, str) or not isinstance(target, str):
+        return False
+    legacy = f"ai-ops/update-v{target}"
+    if branch == legacy:
+        return True
+    prefix = legacy + "-"
+    return branch.startswith(prefix) and bool(re.fullmatch(r"[0-9a-f]{40}", branch[len(prefix):]))
+
+
 def _local_candidate(root, installed):
     """Сверить последний deferred update с локальной веткой и её родителем."""
     unknown = {"state": "unknown"}
@@ -113,7 +124,7 @@ def _local_candidate(root, installed):
                 or report.get("from_version") != installed or report.get("update_policy") != "pr"
                 or report.get("applied_in_place") is not False or "report_read_error" in report
                 or not installed_evidence._evidence_version(target) or len(target) > 100
-                or branch != f"ai-ops/update-v{target}"):
+                or not _deferred_branch_ok(branch, target)):
             return unknown
         base, head = report.get("candidate_base"), report.get("candidate_head")
         if not all(isinstance(oid, str) and re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", oid)

@@ -295,6 +295,25 @@ def windows_lock(path, *, exclusive, busy):
 
 
 @contextlib.contextmanager
+def posix_lock(path, *, exclusive, busy):
+    """Descriptor-relative, nonblocking lock shared by migration and native checkpoint."""
+    import fcntl
+    with parent(path, create=True) as (directory, name):
+        fd = os.open(name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=directory)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("unsafe migration writer lock")
+            try:
+                fcntl.flock(fd, (fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH) | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise ValueError(busy) from None
+            yield
+        finally:
+            os.close(fd)
+
+
+@contextlib.contextmanager
 def barrier(root, *, exclusive=False, recovery=False):
     path = Path(root) / AREA / "writer.lock"
     if os.name == "nt":
@@ -303,22 +322,10 @@ def barrier(root, *, exclusive=False, recovery=False):
                 incomplete(root)
             yield
         return
-    import fcntl
-    with parent(path, create=True) as (directory, name):
-        fd = os.open(name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=directory)
-        try:
-            info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                raise ValueError("unsafe migration writer lock")
-            try:
-                fcntl.flock(fd, (fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH) | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise ValueError("state migration/writer busy; no request was restarted") from None
-            if not recovery:
-                incomplete(root)
-            yield
-        finally:
-            os.close(fd)
+    with posix_lock(path, exclusive=exclusive, busy="state migration/writer busy; no request was restarted"):
+        if not recovery:
+            incomplete(root)
+        yield
 
 
 def guarded(function):

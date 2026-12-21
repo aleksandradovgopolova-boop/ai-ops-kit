@@ -140,6 +140,9 @@ def test_policy_pr_prepares_a_branch_with_the_change(prepared_update_copy):
     branches = _branches(child)
     assert branches, f"ветка обновления не создана:\n{r.stdout[-500:]}"
     branch = branches[0]
+    target = (KIT / "VERSION").read_text(encoding="utf-8").strip()
+    head = _git(KIT, "rev-parse", "HEAD").stdout.strip()
+    assert branch == f"ai-ops/update-v{target}-{head}", branch
     shown = _git(child, "show", f"{branch}:.ai-ops.yaml").stdout
     assert "installed_version: 3.0.0" not in shown, "в ветке осталась старая версия"
 
@@ -228,6 +231,65 @@ def test_existing_branch_is_not_silently_extended(prepared_update_copy):
     assert again.returncode != 0, "вторая подготовка прошла молча"
     assert branch in again.stdout and "уже существует" in again.stdout, again.stdout[-400:]
     assert (child / ".ai-ops.yaml").read_text(encoding="utf-8") == before
+
+
+@pytest.mark.slow
+def test_legacy_update_branch_does_not_block_a_new_prepare(child):
+    """Занятая ветка прежнего имени не место для дозаписи и не стопор новой подготовки."""
+    _policy(child, "pr")
+    target = (KIT / "VERSION").read_text(encoding="utf-8").strip()
+    legacy = f"ai-ops/update-v{target}"
+    assert _git(child, "branch", legacy).returncode == 0
+    legacy_sha = _git(child, "rev-parse", legacy).stdout.strip()
+    before = (child / ".ai-ops.yaml").read_text(encoding="utf-8")
+
+    result = _run(child, "update")
+    assert result.returncode == 0, result.stdout[-500:] + result.stderr[-500:]
+    head = _git(KIT, "rev-parse", "HEAD").stdout.strip()
+    prepared = f"ai-ops/update-v{target}-{head}"
+    assert prepared in _branches(child), _branches(child)
+    assert _report(child)["deferred_to_branch"] == prepared
+    assert _git(child, "rev-parse", legacy).stdout.strip() == legacy_sha, (
+        "кит дописал обновление в занятую ветку прежнего имени")
+    assert (child / ".ai-ops.yaml").read_text(encoding="utf-8") == before
+    assert _git(child, "status", "--porcelain").stdout.strip() == ""
+
+
+@pytest.mark.unit
+def test_ci_template_names_update_branch_by_version_and_kit_commit():
+    """Иначе два обновления одной версии снова делят одну ветку."""
+    text = (KIT / "templates" / "ci" / "ai-ops-update.yml").read_text(encoding="utf-8")
+    assert 'BRANCH="ai-ops/update-v$TO"' not in text
+    assert text.count('BRANCH="ai-ops/update-v$TO-$KIT_SHA"') == 2
+    assert text.count("needs.resolve.outputs.kit_sha") >= 2
+    assert "^[0-9a-f]{40}$" in text
+
+
+@pytest.mark.unit
+def test_update_pr_step_refuses_without_full_kit_sha(tmp_path):
+    """Без полного коммита кита ветка снова получила бы имя только по версии."""
+    import yaml
+    doc = yaml.safe_load((KIT / "templates" / "ci" / "ai-ops-update.yml").read_text(encoding="utf-8"))
+    script = next(s for s in doc["jobs"]["update"]["steps"]
+                  if s.get("name") == "Открыть PR с обновлением")["run"]
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    log = tmp_path / "calls.log"
+    (stubs / "git").write_text('#!/bin/sh\necho "git $*" >> "$CALL_LOG"\n'
+                               '[ "$1" = diff ] && exit 1\n'
+                               '[ "$1" = status ] && echo " M x"\nexit 0\n', encoding="utf-8")
+    (stubs / "gh").write_text('#!/bin/sh\necho "gh $*" >> "$CALL_LOG"\nexit 0\n', encoding="utf-8")
+    for stub in stubs.iterdir():
+        stub.chmod(0o755)
+    env = {**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
+           "CALL_LOG": str(log), "HAS_PAT": "false", "TO": "4.19.1", "FROM": "4.19.0",
+           "GH_TOKEN": "x", "KIT_SHA": "short"}
+    result = subprocess.run(["bash", "-e", "-c", script], cwd=tmp_path, env=env,
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode != 0
+    assert "полный SHA" in result.stdout
+    calls = log.read_text(encoding="utf-8") if log.exists() else ""
+    assert "checkout" not in calls and "pr create" not in calls
 
 
 # ─── positive: пути, где применение на месте легитимно ───────────────────────────────────────────

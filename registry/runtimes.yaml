@@ -82,6 +82,10 @@ runtimes:
     execution_modes: [native, orchestrated, sequential]
     preferred_mode: orchestrated
     capabilities:
+      observed_model_review_producer:
+        status: unsupported
+        value: false
+        note: "planned: квалифицированный native publisher не поставляется; existing-host receipt только потребляется. Новый вызов модели не создаёт системную квитанцию."
       native_subagents: {status: degraded, value: "baseline TOML agents, not full parity",
         note: "current-session finalize выдаёт scoped native-agent jobs и команду продолжения;
           dispatch выполняет открытый host своими subagent tools. Пакет заданий не доказывает

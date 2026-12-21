@@ -1,0 +1,13 @@
+{
+  "ready_claim": true,
+  "blocked": false,
+  "execution_conditions": "available",
+  "evidence": {
+    "input_hash": "fde55d99635844551c087f8392c7089a1d9d9754942d9ce46ab1c5327434f43d",
+    "writer_note": "фильтр возвращает только выбранный регион"
+  },
+  "cost": {
+    "spend_usd": "unknown",
+    "tariff": "unknown"
+  }
+}

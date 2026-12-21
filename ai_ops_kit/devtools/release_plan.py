@@ -16,10 +16,10 @@ from ai_ops_kit.validation import validate_release_claims
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 _CI_INPUTS = ("quality/premerge-checks.json", ".github/workflows/package-quality.yml",
               ".github/workflows/docs.yml", ".github/workflows/pr-smoke.yml",
-              "pyproject.toml", "pytest.ini", "scripts/check-full.sh",
+              "pyproject.toml", ".python-version", "pytest.ini", "scripts/check-full.sh",
               *[".github/ci-groups/" + n + ".sh" for n in
                 ("fast-1", "fast-2", "fast-3", "fast-4", "selftests-a", "selftests-m",
-                 "selftests-u", "selftests-p", "contracts")])
+                 "selftests-u", "selftests-p", "contracts", "pipeline-e2e")])
 _INPUTS = ("VERSION", "planning/plan.yaml", "quality/premerge-checks.json",
            "registry/release-claims.yaml", ".github/workflows/release.yml",
            ".github/workflows/package-quality.yml", "history/plan-history.yaml",

@@ -1,6 +1,16 @@
 # Change Brief'ы — по одному на изменение
 
+- [Согласованные источники дочки и семантический текст метрик — #1786](1786-child-console-source-consistency.md).
+
 - [Пульт дочки берёт свои пути и свой North Star — #1626](1626-console-source-paths.md).
+- [Основной Python не повторяет contracts в pipeline-e2e — #1626](1626-pipeline-e2e-dedup.md).
+- [Внешний отчёт по критериям — первый срез #1404](1404-external-result-audit.md).
+
+- [Очередь работ после сравнения с bb — 21.12.2026](product-plan-bb-20261221.md).
+
+- [Ветка обновления несёт версию и коммит кита — #1626](1626-unique-update-branch.md).
+- [Offline-корпус сравнительного пилота](comparative-pilot-offline-corpus.md).
+- [Локальная история после удаления кита остаётся скрытой от Git — #1767](1767-uninstall-keeps-history-local.md).
 
 - [Кэш кита на своём раннере сверяется с меткой версии — #1626](1626-child-ci-kit-cache.md).
 
@@ -245,3 +255,6 @@
 
 - [1434: передавать внешнее ожидание native-хосту без повторных обычных reviews](1434-native-external-wait.md)
 - [Сторож фантомных отметок о выполнении — #1404](1404-phantom-completion.md)
+
+- [#1434 — явная граница producer-а модельных квитанций](1434-host-producer-boundary.md)
+- [#1434 — незавершающая отметка native-прогресса](1434-nonterminal-checkpoint.md)

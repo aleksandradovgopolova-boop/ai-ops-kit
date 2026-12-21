@@ -72,6 +72,11 @@
 - `docs/claude-readonly-contract.md` — #1476: live Claude BLOCKED до квалификации builtin/MCP/plugins/settings; граница офлайн-доказательств и следующий шаг.
 - `docs/3.0-design.md` — дизайн 3.0: `ai-ops run` основным путём + сплит на 5 пакетов (план, запуск по явному решению)
 - `docs/dogfooding-metrics.md` — чеклист обкатки: как метрики (North Star/baseline) закрываются сами через `/ai-run`
+- `docs/research/product-strategy-bb-20261221.md` — актуальная очередь после сравнения с bb, проверенные источники и условия интеграции.
+- `docs/change-briefs/1626-pipeline-e2e-dedup.md` — обоснование снятия повторов pipeline-e2e на основном Python готового PR.
+- `qualification/CI-PIPELINE-DEDUP-2026-12-21.md` — 488 собранных / 481 реально исполненный повтор в прежнем CI, новый выбор и пределы сравнения.
+- `.github/ci-groups/pipeline-e2e.sh` — совместимостная маршрутизация: полный fallback и неизменная изолированная bootstrap-проба.
+- `docs/change-briefs/product-plan-bb-20261221.md` — бриф изменения приоритетов без нового runtime.
 - `docs/research/product-strategy-20261216.md` — разбор двух рекомендаций, очередь проверяемых сценариев и границы конкурентного пилота.
 - `docs/research/verification-entry/README.md` — контракт первого отчёта до установки, переиспользование проверок и границы приёмки; бриф — `CHANGE-BRIEF.md` рядом.
 - `qualification/verification-entry/` — фактические offline-наблюдения границ существующих функций и способ повторения, без живых моделей и Git/CLI.
@@ -79,8 +84,12 @@
 - `qualification/lightweight-connection/` — измерения Git-visible/physical/runtime/backup footprint и способ повторения; не first-hour и не benchmark моделей.
 - `docs/research/international-entry/` — объяснения RU/EN, воспроизводимое учебное демо, проверка понятности и общий бриф до работы.
 - `docs/research/comparative-pilot/README.md` — ограниченный дизайн, исходы/знаменатели/полная стоимость и условия остановки; live не допущен.
-- `qualification/comparative-pilot/README.md` — фактические 27 offline replay-проверок и точная граница их переиспользования.
+- `qualification/comparative-pilot/README.md` — фактические offline-проверки: replay и минимальный семантический корпус.
+- `qualification/comparative-pilot/evaluate.py` — офлайн-оценщик записанных попыток; скрытая истина читается отдельно от корпуса исполнителя.
+- `docs/change-briefs/comparative-pilot-offline-corpus.md` — бриф офлайн-корпуса до кода; план этим изменением не закрывается.
 - `docs/change-briefs/product-plan-refresh-20261216.md` — инварианты актуализации плана без изменения runtime и полевой приёмки.
+- `ai_ops_kit/cli/result_audit.py` — экспериментальный внешний отчёт по критериям, без исполнения проекта и независимой приёмки.
+- `docs/change-briefs/1404-external-result-audit.md` — первый срез внешнего отчёта и сохранность проекта.
 - `docs/change-briefs/` — заполненные Change Brief'ы, по одному файлу на изменение
 - `docs/change-briefs/1759-plan-closeout.md` — отдельное закрытие записи плана после проверенного runtime merge #1762.
 - `docs/change-briefs/1759-read-only-setup-preview.md` — ранняя read-only ветка setup, сохранность Git/файлов и cleanup при отмене.
@@ -795,6 +804,8 @@ CLI ai-ops: init/status/diff/update/validate/doctor/migrate для child-реп�
 - `installer/child_scaffolding.py` — скаффолдинг дочернего репозитория
 - `installer/plan_merge_setup.py` — установка merge-драйвера плана
 - `installer/delivered_merge_footprint.py` — контроль объёма доставки при мердже
+- `installer/uninstall_ops.py` — preview/apply и локальный журнал удаления
+- `installer/uninstall_history.py` — игнор правил Git для оставшейся локальной истории
 
 ## migrations/
 
@@ -920,6 +931,9 @@ workflow (release.yml: VERSION в main -> тег + Release; идемпотент
 - `qualification/REPOSITORY-STATUS-2026-11-10.md` — срез 10.11: слитое и закрытое, раздел задач по лентам, отложенные полевые работы.
 - `ai_ops_kit/devtools/workitem_trace.py` — read-only проекция существующих journal/usage/run-report одного WorkItem (#1411), без сети и записи.
 - `ai_ops_kit/cli/project_session_resume.py` — ограниченный read-only worker prepared CLI resume; `docs/change-briefs/1434-runtime-recovery-delivery.md` и `1434-resume-read-deadline.md` — границы поставки и deadline.
+- `docs/change-briefs/1434-host-producer-boundary.md` — явный интеграционный блокер при отсутствии native producer модельной квитанции.
+- `docs/change-briefs/1434-nonterminal-checkpoint.md` — сохранение полной матрицы прогресса без приёмки; безопасные блокировки общей POSIX-реализации.
+- `docs/change-briefs/1626-console-source-paths.md`, `1786-child-console-source-consistency.md` — выбранные владельцем источники дочернего пульта и сохранение семантического текста метрик.
 - `docs/change-briefs/1434-hook-read-deadlines.md` — ограниченные read-only фазы проектных hooks до durable-записи.
 
 - `ai_ops_kit/devtools/fleet_rehearsal.py` — предрелизная репетиция установки и отката на закреплённых дочках.

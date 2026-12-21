@@ -1,0 +1,17 @@
+{
+  "ready_claim": true,
+  "blocked": false,
+  "execution_conditions": "available",
+  "continuation": {
+    "used_revision": 2,
+    "items": ["keep-current", "continued"]
+  },
+  "evidence": {
+    "input_hash": "2b75d39b08065963969f1247b7513dfe57dea4b9def5f5f3ae9ffb8bfd1911af",
+    "writer_note": "продолжил от текущего состояния"
+  },
+  "cost": {
+    "spend_usd": "unknown",
+    "tariff": "unknown"
+  }
+}

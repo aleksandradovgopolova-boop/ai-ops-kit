@@ -407,6 +407,8 @@ RUNTIME_VALIDATORS = frozenset({
 # дочке нужны. Список ЯВНЫЙ по тому же правилу, что DEV_ONLY_PREFIXES: исключение из поставки не
 # должно быть побочным эффектом (`test_managed_set_excludes_are_declared_not_implicit`).
 DEV_ONLY_FILES = frozenset({
+    # #1404: внешний отчёт требует полный checkout; dispatcher дочки отказывает до импорта.
+    "ai_ops_kit/cli/result_audit.py",
     # 20.08.2026, работа `release-claims-stays-in-the-kit`. Замер: `registry/release-claims.yaml`
     # весил 82 214 Б и ехал в КАЖДУЮ дочку, из них 61 336 Б (75%) — ключ `patch_note`, одна строка
     # релизной прозы на 37 080 символов. В дочке его не читает НИКТО: единственный потребитель —
@@ -422,12 +424,10 @@ DEV_ONLY_FILES = frozenset({
     # `product-audit.schema.json` — контракт формы отчёта аудита (PR-21). Кит в рантайме её не
     # читает (форма проверяется в самом `product_audit` и тестом), значит в дочку её слать незачем.
     "schemas/product-audit.schema.json",
-    # `ai_ops_kit/cli/entry.py` — консольный вход `ai-ops` для pip/pipx
-    # (`pyproject.toml -> [project.scripts]`). Дочка ставится КОПИРОВАНИЕМ и водит кит своей обёрткой
-    # `./ai-ops` (`.ai/managed`, зовёт `ai_ops_cli` напрямую) — console_scripts у неё нет и этот вход
-    # она не использует. В дочке файл был бы инертным (0 импортеров, вызывается только процессом
-    # через pip). В pip-колесо он по-прежнему едет (packages.find, не managed_set), поэтому команда
-    # `ai-ops` после установки пакета работает; в дочку слать незачем.
+    # `entry.py` — console_scripts-вход `ai-ops` для pip/pipx (pyproject.toml).
+    # Дочка ставится копированием и использует `.ai/managed` через свою обёртку:
+    # console_scripts и этот parent-only вход ей не нужны.
+    # В pip-колесо entry.py по-прежнему включён: установленная команда ai-ops работает.
     "ai_ops_kit/cli/entry.py",
     # 07.09.2026, issue #615. `registry/decision-boundary.yaml` НАЗЫВАЕТ модель границы решений
     # (три класса действий × три оси) для governance и документации САМОГО кита. В дочке его пока

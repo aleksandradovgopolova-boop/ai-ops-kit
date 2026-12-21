@@ -269,6 +269,14 @@ case "$cmd" in
       if [ "$cmd" = update ] && ! downgrade_allowed "$@"; then check_update_source "$inst" || exit 2; fi
       exec "$py" "$inst" "$@"
     fi
+    if [ "$cmd" = audit ] && [ "${2:-}" = result ]; then
+      for arg in "$@"; do
+        if [ "$arg" = --json ]; then
+          printf '%s\n' '{"kind":"external-result-audit","ready":false,"error":"audit result requires an external Kit checkout; it is not installed in child projects"}'
+          exit 2
+        fi
+      done
+    fi
     # Клон по адресу — только для `update`: остальные команды установщика либо не про эту дочку,
     # либо требуют решений, которые нельзя принимать, скачав кит на лету.
     if [ "$cmd" = update ]; then

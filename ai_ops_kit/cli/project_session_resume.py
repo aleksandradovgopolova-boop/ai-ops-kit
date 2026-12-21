@@ -70,9 +70,38 @@ def research_file_sizes_windows(root, proposal, allowed):
     return sizes
 
 
+def _model_producer(action):
+    """Декларация native publisher-а — не подтверждение внешней системной квитанции."""
+    from ai_ops_kit.shared import ai_route
+    runtime = action["scope"].get("writer_session", "").partition(":")[0]
+    declared, diagnostic = {}, {}
+    try:
+        runtimes = ai_route.load("runtimes.yaml")
+        entry = runtimes["runtimes"].get(runtime, {})
+        declared = entry.get("capabilities", {}).get("observed_model_review_producer", {})
+    except (OSError, UnicodeError, KeyError, TypeError, AttributeError, RecursionError, yaml.YAMLError) as exc:
+        diagnostic = {"diagnostic_error": type(exc).__name__}
+    unsupported = isinstance(declared, dict) and declared.get("status") == "unsupported" and declared.get("value") is False
+    return {"status": "unsupported" if unsupported else "unknown", "transport": "existing-host-receipt-only",
+            "registry": "registry/runtimes.yaml", "runtime": runtime,
+            "capability": "observed_model_review_producer", "native_dispatch": False, **diagnostic}
+
+
+def _progress_checkpoint(action):
+    resume = action.get("resume") or {}
+    runtime, _, session = action["scope"].get("writer_session", "").partition(":")
+    argv = resume.get("argv")
+    expected = [sys.executable, "-m", "ai_ops_kit.cli.project_session", "finalize", "--runtime", runtime, "--session", session]
+    if argv != expected or not isinstance(resume.get("pythonpath"), str) or not resume["pythonpath"]:
+        return {}
+    return {"progress_checkpoint": {"argv": [*argv[:3], "checkpoint", *argv[4:], "--stage", "progress"],
+            "pythonpath": resume["pythonpath"], "accepted": False, "ready": False}}
+
+
 def specialist_route(root, action, rejected=None):
     """Показать текущие внешние входы после проверки сохранённой передачи."""
-    jobs = []
+    jobs, blockers = [], []
+    producer = _model_producer(action) if action["model_jobs"] else None
     for job in action["model_jobs"]:
         scope = dict(action["scope"], review_root=str(root.resolve()), request_sha256=job["request_sha256"])
         try:
@@ -91,10 +120,17 @@ def specialist_route(root, action, rejected=None):
             if current is not None and (not current.get("model") or current.get("model") == prior.get("model")):
                 status = "awaiting_corrected_evidence"
         jobs.append(dict(job, owner="trusted-host-operator", status=status,
-                         receipt_status=receipt, verdict_present=verdict_present))
+                         receipt_status=receipt, verdict_present=verdict_present, producer=producer))
+        if receipt == "missing":
+            blockers.append({"gate": job["gate"], "code": "native_model_receipt_producer_" + producer["status"],
+                "owner": "kit-host-integration", "status": "integration_required",
+                "message": "Нужен квалифицированный внешний producer хоста либо независимое человеческое review. "
+                           "Кит только читает существующую квитанцию; новый model-call её не создаёт.",
+                "next_actions": ["qualify_host_receipt_producer", "provide_qualified_human_review"]})
     next_action = ("dispatch_review_jobs" if action["jobs"] else "inspect_specialist_evidence"
                    if any(j["status"] == "inspect_evidence" for j in jobs) else "await_external_evidence")
-    return dict(action, model_jobs=jobs, next_action=next_action)
+    return dict(action, model_jobs=jobs, next_action=next_action, integration_blockers=blockers,
+                **(_progress_checkpoint(action) if blockers else {}))
 
 
 def _candidate(root, path, checksum, specialist):

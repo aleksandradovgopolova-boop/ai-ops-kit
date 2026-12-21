@@ -475,6 +475,85 @@ def _blocked_read(action, event=None):
         os._exit(0 if hook else 2)
 
 
+def checkpoint(root, runtime, session, stage=None):
+    """Снимок прогресса, не приёмка: не меняет задачу, claim или полные gates."""
+    import re
+    from ai_ops_kit.cli import project_session_completion as completion, project_session_resume
+    from ai_ops_kit.engine import acceptance_verify
+    store = sessions.session_migration_store
+    if stage is not None and (not isinstance(stage, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", stage)):
+        raise ValueError("stage требует безопасную метку длиной 1–64 символа")
+    if not all(hasattr(os, name) for name in ("O_DIRECTORY", "O_NOFOLLOW")):
+        raise ValueError("checkpoint требует POSIX safe IO; задача сохранена без изменений")
+    root, directory = Path(root), sessions.session_dir(root, runtime, session)
+    def safe(path):
+        if Path(path).absolute() != Path(path).resolve():
+            raise ValueError("симлинк во входах checkpoint")
+    with store.barrier(root), store.posix_lock(directory / "preparation.lock", exclusive=True, busy="preparation busy"), \
+            store.posix_lock(directory / "requests.lock", exclusive=True, busy="requests busy"):
+        def inputs():
+            safe(directory)
+            active = store.read(directory / "active.json")
+            task = sessions.load(root, runtime, session)
+            request = task["request_id"]
+            original = store.read(directory / (request + ".json"))
+            if json.loads(store.raw(original)) != task:
+                raise ValueError("исходная задача изменилась")
+            if task.get("status") not in ("running", "blocked") or task.get("execution", {}).get("mode") != "current-session" or not task["execution"].get("prepared"):
+                raise ValueError("checkpoint требует существующую подготовленную current-session задачу")
+            claim = store.read(directory / (request + ".execution-claim"))
+            if store.raw(claim):
+                raise ValueError("исход claim не подтверждён")
+            project_session_resume.check(root, task, before_read=safe)
+            current = sessions.binding(root, "session-" + request, before_read=safe)
+            return task, current, completion.scope(task, current, before_read=safe), active, original, claim
+        before = inputs()
+        task, current, full_scope = before[:3]
+        _, criteria, problem = acceptance_verify.criteria_from_spec(root, "session-" + task["request_id"])
+        if problem or not criteria:
+            raise ValueError("полная исходная спецификация не подтверждена: " + str(problem))
+        state, evidence, matrix, missing = "pending", None, None, []
+        verification = task.get("verification") or {}
+        if verification.get("phase") == "finished" and verification.get("sha256"):
+            relative = verification["report"]
+            expected = directory / f"{task['request_id']}.verification-{verification['attempt']}.json"
+            if sessions.within(root, relative) != expected:
+                raise ValueError("отчёт checkpoint принадлежит другому пути/задаче")
+            if expected.exists() or expected.is_symlink():
+                raw = store.raw(store.read(expected))
+                report = json.loads(raw)
+                if (sessions.digest(raw) != verification["sha256"] or report.get("kind") != "current-session-verification"
+                        or report.get("request_id") != task["request_id"] or report.get("attempt") != verification["attempt"]
+                        or report.get("binding") != verification.get("binding") or report.get("scope") != verification.get("scope")):
+                    raise ValueError("подмена сохранённого отчёта checkpoint")
+                evidence = {"path": relative, "sha256": sessions.digest(raw)}
+                fresh = report["binding"] == current and report["scope"] == full_scope
+                for name, checksum in report["files"].items():
+                    fresh = sessions.digest(store.raw(store.read(sessions.within(root, name)))) == checksum and fresh
+                state = "reported" if fresh else "stale"
+                if (fresh and report.get("pipeline") is None and isinstance(report.get("missing"), list) and report["missing"]
+                        and all(isinstance(g, str) and g for g in report["missing"]) and report.get("ready_for_pr") is False):
+                    state, missing = "pending", report["missing"]
+                elif fresh:
+                    matrix = (report.get("pipeline") or {}).get("acceptance_criteria")
+                    if (not isinstance(matrix, dict) or [(c["id"], c["text"]) for c in matrix["criteria"]] != [(c["id"], c["text"]) for c in criteria]
+                            or any(c["status"] not in ("met", "unmet", "undetermined") for c in matrix["criteria"])):
+                        raise ValueError("матрица отчёта не покрывает полную исходную спецификацию")
+        snapshot = {"kind": "native-progress-checkpoint", "progress_recorded": True, "accepted": False, "ready": False,
+                    "stage": stage, "request_id": task["request_id"], "request_sha256": sessions.digest(store.raw(before[4])),
+                    "binding": current, "scope": full_scope, "evidence": evidence, "verification_status": state, "missing": missing,
+                    "acceptance_criteria": matrix or {"criteria": [dict(c, status=state) for c in criteria]},
+                    "next_step": "Продолжи полную исходную задачу; checkpoint не заменяет finalize и независимую приёмку."}
+        if inputs() != before or (evidence and sessions.digest(store.raw(store.read(root / evidence["path"]))) != evidence["sha256"]):
+            raise ValueError("входы checkpoint изменились во время чтения")
+        path = directory / (task["request_id"] + ".progress") / (sessions.digest(store.encoded(snapshot)) + ".json")
+        try:
+            store.create(path, snapshot)
+        except FileExistsError:
+            if store.document(path) != snapshot:
+                raise ValueError("существующий checkpoint повреждён") from None
+        return dict(snapshot, path=path.relative_to(root).as_posix())
+
 def entrypoint():
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="backslashreplace")
@@ -490,15 +569,24 @@ def main(argv=None):
         from ai_ops_kit.cli import project_session_migrate
         return project_session_migrate.main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", nargs="?", default="hook", choices=("hook", "intake", "run", "verify", "finalize", "reconcile"))
+    parser.add_argument("action", nargs="?", default="hook", choices=("hook", "intake", "run", "verify", "finalize", "reconcile", "checkpoint"))
     parser.add_argument("--runtime", required=True, choices=tuple(sessions.RUNTIMES))
     parser.add_argument("--session")
     parser.add_argument("--signals")
     parser.add_argument("--autonomous", action="store_true", help="явно запустить отдельного провайдера")
     parser.add_argument("--review-digests", help="JSON digests, полученные из независимого review-канала")
+    parser.add_argument("--stage", help="метка прогресса без приёмки этапа")
     args = parser.parse_args(argv)
     payload = None
     try:
+        if args.stage is not None and args.action != "checkpoint":
+            raise ValueError("--stage допустим только для checkpoint")
+        if args.action == "checkpoint":
+            if args.signals is not None or args.autonomous or args.review_digests is not None:
+                raise ValueError("checkpoint не исполняет задачу и не принимает signals/review")
+            result = checkpoint(sessions.project_root(Path.cwd()), args.runtime, args.session, args.stage)
+            print(json.dumps(result, ensure_ascii=False))
+            return 1
         if args.action == "hook":
             event_holder = {"name": None}
             with sessions.hook_read_budget(

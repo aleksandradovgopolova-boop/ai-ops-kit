@@ -1,0 +1,1 @@
+Готовый PR не повторяет contracts и unit-проверки bootstrap в pipeline-e2e на основном Python проекта: их выполняет обязательный quality. Реальная изолированная bootstrap-проба, draft PR, другая версия Python и полный релизный путь сохранены.

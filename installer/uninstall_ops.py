@@ -600,6 +600,15 @@ def apply(root, core, expected):
                     if relative not in written:
                         written.append(relative)
                     tree.put(relative, record['entries'][relative]['before'])
+            if __package__:
+                from . import uninstall_history
+            else:
+                import uninstall_history
+            history_ignore = uninstall_history.keep_ignored(tree)
+            if history_ignore:
+                relative, previous_ignore = history_ignore
+                undo.append((relative, previous_ignore))
+                written.append(relative)
             _save(_store(root), dict(record, state='uninstalled'))
         except BaseException as cause:
             errors = _rollback(tree, undo, written, directories)

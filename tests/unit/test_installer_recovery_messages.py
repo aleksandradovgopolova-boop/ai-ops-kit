@@ -44,7 +44,7 @@ def test_failed_update_worktree_has_a_safe_next_step_without_product_effects(tmp
         assert argv[0] != sys.executable, 'nested update must never start after worktree refusal'
         return run(argv, **kwargs)
 
-    monkeypatch.setattr(update_ops, '_ao', lambda: SimpleNamespace(REPO_ROOT=root))
+    monkeypatch.setattr(update_ops, '_ao', lambda: SimpleNamespace(REPO_ROOT=root, PKG=root))
     monkeypatch.setattr(update_ops, '_core', lambda: SimpleNamespace(_is_git_worktree=lambda p: True))
     monkeypatch.setattr(update_ops.tempfile, 'mkdtemp', fresh)
     monkeypatch.setattr(update_ops.subprocess, 'run', failed_add)

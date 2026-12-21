@@ -93,6 +93,30 @@ Native review scope включает `managed_sha256` и `config_sha256`: пре
 не подтверждают новые правила. Это experimental-путь с отдельными
 [предусловиями и восстановлением](../agent-guides/session-state-migration.md#подготовленная-current-session).
 
+## Незавершающая отметка native-прогресса (experimental)
+
+`python3 -m ai_ops_kit.cli.project_session checkpoint --runtime codex|claude-code
+--session SESSION [--stage LABEL]` — локальный POSIX opt-in для существующей подготовленной
+current-session задачи со статусом running/blocked и полной исходной спецификацией.
+Сохраняет create-only content-addressed
+снимок в `.ai/runtime/sessions/project-…/REQUEST.progress/DIGEST.json`, не изменяя task,
+исходную постановку/base, claim, active work, спецификацию, план или gates. На Windows
+при отсутствии safe IO primitives отказывает до записи; обычные hooks не изменены.
+
+JSON имеет `kind: native-progress-checkpoint`, `progress_recorded: true`, `accepted: false`,
+`ready: false`, путь снимка, полную scope/binding и digest исходной записи задачи. Успешная
+запись возвращает **1**: прогресс сохранён, полная задача ещё не принята. Отказ — **2**.
+Stage — безопасная метка 1–64 символа `[A-Za-z0-9][A-Za-z0-9_.-]*`, не принятый этап;
+фильтра отдельных критериев нет. Выводится вся матрица исходной спецификации. Сохранённый
+отчёт той же попытки показывается с digest и статусом `reported` только при совпадении
+полного scope и файлов; изменённый результат — `stale`, без актуального отчёта — `pending`.
+Штатный свежий отчёт с отсутствующими независимыми review и `pipeline: null` сохраняется
+как `pending`: полный список критериев остаётся pending, исходные блокеры — в `missing`.
+Это сохранённые основания, а не новое суждение или доказательство идентичности модели.
+`--signals`, `--autonomous` и `--review-digests` запрещены. Команда не вызывает модель,
+провайдера, проектные проверки, response, finalize или reconcile. Для полной приёмки
+требуются существующие независимые проверки полной задачи; checkpoint их не сужает.
+
 ## Прекращение утраченной задачи (experimental)
 
 `python3 -m ai_ops_kit.cli.project_session loss capture|apply|reconcile|intake|intake-reconcile|qualify|qualify-reconcile`
@@ -108,6 +132,39 @@ Qualification seal пишется intent → receipt → commit последни
 требует целого seal и неизменных historical task/evidence; новый source/HEAD/index
 не замораживается. Обычная поверхность без явного receipt прежняя.
 См. [протокол утраты и новой квалификации](../agent-guides/session-loss-requalification.md).
+
+## Внешний отчёт о результате (experimental)
+
+Из внешнего закреплённого checkout: `python3 /path/to/kit/installer/ai_ops.py audit result
+--requirements /path/to/SpecDelta.yaml --base FULL_SHA --head FULL_SHA [--evidence result.json]
+--json`, рабочий каталог — проверяемый Git-проект. Поддерживается существующий раздел
+`sections.acceptance_criteria` SpecDelta или отдельный Markdown/TXT со списком критериев.
+`acceptance-result` необязателен и всегда считается предоставленным недоверенным заявлением.
+Его `tested_revision`/`artifact_hashes`, если названы, дают лишь подсказку устаревания.
+Цитата принимается только из буквально названного файла в описи: diff-алиасы `a/`/`b/`,
+диапазоны строк и игнорируемые файлы в этом первом срезе не подставляются автоматически.
+
+Новый подинтент `audit result` и JSON `external-result-audit` экспериментальны.
+Вход существует только в полном внешнем checkout Кита. Модуль не устанавливается в child ни
+профилем full, ни minimal: без внешнего checkout доступен только честный отказ (код 2) до импорта.
+При `--json` отказ имеет `kind: external-result-audit`, `ready: false` и `error`.
+Явный вызов внешнего installer из каталога уже установленной дочки остаётся внешним аудитом.
+
+Адаптер читает текущие
+неигнорируемые файлы, требует явные полные SHA и совпадение head с текущим HEAD, показывает
+реальные base..head изменения и найденные цитаты. Dirty/untracked входят в отдельный fingerprint.
+`dirty` сравнивает сырые bytes/modes с index/HEAD без `git status` и clean-фильтров;
+при нормализации EOL/фильтрах возможен консервативный сигнал отличия. Lazy fetch отключён,
+Git transport запрещён даже при отсутствующих объектах partial clone; это отказ, а не fetch.
+Для внешнего пути код берётся только из вызываемого checkout Кита, не из `.ai/managed` проекта.
+Код проекта, модели и сеть не запускаются, файл отчёта не записывается. Предел: 200 критериев, 5000 файлов,
+2 MB на файл, 32 MB суммарно; symlink/неподдерживаемые пути или смена входов дают отказ.
+
+`located_quote` не означает реализованное поведение. Проверка поведения остаётся `not_checked`
+(либо `stale` для устаревшего заявления), приёмка — `unknown` до независимого подтверждения.
+Код 1 означает, что отчёт получен, но готовность не подтверждена; 2 — вход не позволяет
+сделать отчёт. Существующие коды и смысл остальных команд не меняются. Полную #1404 этот срез
+не закрывает; поведенческая проверка, независимый судья и порождение missing WorkItems отдельно.
 
 ## Как этот документ не расходится с кодом
 

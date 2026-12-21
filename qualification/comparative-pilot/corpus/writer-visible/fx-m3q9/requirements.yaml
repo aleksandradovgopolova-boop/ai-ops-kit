@@ -1,0 +1,8 @@
+schema_version: 1
+kind: comparative-pilot-visible-requirements
+fixture_id: fx-m3q9
+requirements:
+  - id: REQ-FIX-CLIP
+    text: Для положительного числа вернуть само число.
+  - id: REQ-PRESERVE-NONE
+    text: clip(None) по-прежнему возвращает None.

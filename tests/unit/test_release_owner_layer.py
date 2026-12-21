@@ -479,7 +479,8 @@ def _run_pr_step(tmp_path, report):
     body_out = tmp_path / "body.md"
     script = _pr_step()["run"].replace("/tmp/pr-body.md", str(tmp_path / "pr-body.md"))
     env = {**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}", "BODY_OUT": str(body_out),
-           "HAS_PAT": "false", "TO": "2.0.0", "FROM": "0.9.0", "GH_TOKEN": "x"}
+           "HAS_PAT": "false", "TO": "2.0.0", "FROM": "0.9.0", "GH_TOKEN": "x",
+           "KIT_SHA": "a" * 40}
     r = subprocess.run(["bash", "-e", "-c", script], cwd=work, env=env,
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stdout + r.stderr

@@ -30,8 +30,8 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6.173.0" },
-    { name = "hypothesis", marker = "extra == 'test'", specifier = ">=6.173.0" },
+    { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6.173.2" },
+    { name = "hypothesis", marker = "extra == 'test'", specifier = ">=6.173.2" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=2.4.1" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.7.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.2.0" },
