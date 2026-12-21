@@ -72,6 +72,8 @@
 - `docs/claude-readonly-contract.md` — #1476: live Claude BLOCKED до квалификации builtin/MCP/plugins/settings; граница офлайн-доказательств и следующий шаг.
 - `docs/3.0-design.md` — дизайн 3.0: `ai-ops run` основным путём + сплит на 5 пакетов (план, запуск по явному решению)
 - `docs/dogfooding-metrics.md` — чеклист обкатки: как метрики (North Star/baseline) закрываются сами через `/ai-run`
+- `docs/research/product-strategy-bb-20261221.md` — актуальная очередь после сравнения с bb, проверенные источники и условия интеграции.
+- `docs/change-briefs/product-plan-bb-20261221.md` — бриф изменения приоритетов без нового runtime.
 - `docs/research/product-strategy-20261216.md` — разбор двух рекомендаций, очередь проверяемых сценариев и границы конкурентного пилота.
 - `docs/research/verification-entry/README.md` — контракт первого отчёта до установки, переиспользование проверок и границы приёмки; бриф — `CHANGE-BRIEF.md` рядом.
 - `qualification/verification-entry/` — фактические offline-наблюдения границ существующих функций и способ повторения, без живых моделей и Git/CLI.

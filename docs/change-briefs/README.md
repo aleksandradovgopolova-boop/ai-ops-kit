@@ -1,5 +1,7 @@
 # Change Brief'ы — по одному на изменение
 
+- [Очередь работ после сравнения с bb — 21.12.2026](product-plan-bb-20261221.md).
+
 - [Ветка обновления несёт версию и коммит кита — #1626](1626-unique-update-branch.md).
 - [Offline-корпус сравнительного пилота](comparative-pilot-offline-corpus.md).
 - [Локальная история после удаления кита остаётся скрытой от Git — #1767](1767-uninstall-keeps-history-local.md).
