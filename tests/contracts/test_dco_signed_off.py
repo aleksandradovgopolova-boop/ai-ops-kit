@@ -135,6 +135,6 @@ def test_dco_gate_without_flag_does_not_fail_foreign_jobs(monkeypatch):
     monkeypatch.delenv("DCO_CHECK", raising=False)
     monkeypatch.delenv("DCO_BASE_SHA", raising=False)
     monkeypatch.delenv("DCO_HEAD_SHA", raising=False)
-    with pytest.raises(Exception) as exc:
+    with pytest.raises(pytest.skip.Exception) as exc:
         test_pull_request_commits_carry_signed_off_by()
     assert "Skipped" in type(exc.value).__name__, f"чужая джоба покраснела: {exc.value}"
