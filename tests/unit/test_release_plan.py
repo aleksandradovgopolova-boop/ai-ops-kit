@@ -101,6 +101,28 @@ def test_verified_prior_preserves_only_lost_ci_association(release_case):
     assert snap == before and prior == old
 
 
+@pytest.mark.parametrize("changed", [".python-version", ".github/ci-groups/pipeline-e2e.sh"])
+def test_changed_pipeline_input_rejects_stale_snapshot_and_prior_ci(release_case, changed):
+    root, snap = release_case
+    prior = rp.build(root, snap)
+    assert prior["implementation_evidence_complete"]
+    target = root / changed
+    target.parent.mkdir(parents=True, exist_ok=True)
+    previous = target.read_bytes() if target.is_file() else b""
+    target.write_bytes(previous + b"\n")
+    stale = rp.build(root, snap, prior=prior)
+    assert not stale["composition_available"]
+    assert "source_unknown_or_invalid" in stale["blockers"]
+    # Новый snapshot вправе читать новые входы, но не присваивать им прежнюю CI-квитанцию.
+    snap["input_digests"] = rp.input_digests(root)
+    for run in snap["ci"]["10"]:
+        run["pull_requests"] = []
+    result = rp.build(root, snap, prior=prior)
+    assert result["composition_available"]
+    assert not result["implementation_evidence_complete"]
+    assert not result["release_ready"]
+
+
 @pytest.mark.parametrize("failure", ["base", "head", "merge", "pr", "duplicate", "unobserved",
                                     "checks", "run", "attempt", "policy", "repository",
                                     "conflict", "failed", "partial", "rerun", "missing_workflow"])

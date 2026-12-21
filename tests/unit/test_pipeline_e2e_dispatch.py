@@ -12,6 +12,8 @@ import sys
 import pytest
 import yaml
 
+from ai_ops_kit.devtools import release_plan
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = Path('.github/ci-groups/pipeline-e2e.sh')
 CONTRACTS = ['-m', 'pytest', 'tests/contracts/', '-v', '--tb=short']
@@ -129,3 +131,23 @@ def test_workflow_wires_real_event_and_matrix_to_the_tested_dispatcher():
         "github.event_name != 'pull_request' || github.event.pull_request.draft == false")
     assert pipeline.get('if') is None
     assert not any('-m pytest' in s.get('run', '') for s in pipeline['steps'])
+
+
+@pytest.mark.parametrize('changed', ['.python-version', SCRIPT.as_posix()])
+def test_release_fingerprint_observes_real_dispatch_inputs_without_writing_source(tmp_path, changed):
+    expected = {'.python-version', SCRIPT.as_posix()}
+    original = {name: (ROOT / name).read_bytes() for name in expected}
+    for name in set(release_plan._INPUTS) | expected:
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, target)
+    (tmp_path / 'newsfragments').mkdir()
+    before = release_plan.input_digests(tmp_path)
+    assert expected <= before.keys(), 'dispatch и его основной Python обязаны участвовать в binding'
+    target = tmp_path / changed
+    target.write_bytes(target.read_bytes() + b'\n')
+    after = release_plan.input_digests(tmp_path)
+    assert after[changed] != before[changed]
+    assert {k: v for k, v in before.items() if k != changed} == {
+        k: v for k, v in after.items() if k != changed}
+    assert {name: (ROOT / name).read_bytes() for name in expected} == original
