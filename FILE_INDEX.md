@@ -73,6 +73,9 @@
 - `docs/3.0-design.md` — дизайн 3.0: `ai-ops run` основным путём + сплит на 5 пакетов (план, запуск по явному решению)
 - `docs/dogfooding-metrics.md` — чеклист обкатки: как метрики (North Star/baseline) закрываются сами через `/ai-run`
 - `docs/research/product-strategy-bb-20261221.md` — актуальная очередь после сравнения с bb, проверенные источники и условия интеграции.
+- `docs/change-briefs/1626-pipeline-e2e-dedup.md` — обоснование снятия повторов pipeline-e2e на основном Python готового PR.
+- `qualification/CI-PIPELINE-DEDUP-2026-12-21.md` — 488 собранных / 481 реально исполненный повтор в прежнем CI, новый выбор и пределы сравнения.
+- `.github/ci-groups/pipeline-e2e.sh` — совместимостная маршрутизация: полный fallback и неизменная изолированная bootstrap-проба.
 - `docs/change-briefs/product-plan-bb-20261221.md` — бриф изменения приоритетов без нового runtime.
 - `docs/research/product-strategy-20261216.md` — разбор двух рекомендаций, очередь проверяемых сценариев и границы конкурентного пилота.
 - `docs/research/verification-entry/README.md` — контракт первого отчёта до установки, переиспользование проверок и границы приёмки; бриф — `CHANGE-BRIEF.md` рядом.
