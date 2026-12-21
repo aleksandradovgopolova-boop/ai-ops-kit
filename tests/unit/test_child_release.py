@@ -1,6 +1,11 @@
 """#1548: дочка выпускает версию сама — после своих проверок, с описанием и «выпуск готов» до тега."""
 import json
+import os
 from pathlib import Path
+import shlex
+import subprocess
+import sys
+import time
 
 import pytest
 import yaml
@@ -119,3 +124,57 @@ def test_workflow_is_delivered_and_tags_only_after_checks_and_ready():
     for s in steps:
         for path in __import__("re").findall(r"RUNNER_TEMP\"?/ai-ops-kit/([\w./-]+\.py)", s.get("run", "")):
             assert (ROOT / path).is_file(), path
+
+
+@pytest.mark.parametrize("console", ["success", "failure", "hung"])
+@pytest.mark.parametrize("app_exit", [0, 7])
+def test_release_checks_run_independently_of_console_process(tmp_path, console, app_exit):
+    """Реальный сборщик уже запущен/завершён; выпуск не ждёт и не наследует его исход."""
+    marker = tmp_path / "console-started"
+    builder = tmp_path / "console.py"
+    builder.write_text(
+        "from pathlib import Path\nimport sys, time\n"
+        "Path('console-started').write_text('started')\n"
+        + ("time.sleep(60)\n" if console == "hung" else
+           f"sys.exit({1 if console == 'failure' else 0})\n"), encoding="utf-8")
+    worker = subprocess.Popen([sys.executable, str(builder)], cwd=tmp_path)
+    try:
+        deadline = time.monotonic() + 5
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(.01)
+        assert marker.read_text() == "started", "сборщик действительно должен начать работу"
+        if console == "hung":
+            assert worker.poll() is None
+        else:
+            assert worker.wait(timeout=5) == (1 if console == "failure" else 0)
+        app = tmp_path / "app-check.py"
+        app.write_text("from pathlib import Path\nimport sys\n"
+                       f"Path('app-checked').write_text('executed')\nsys.exit({app_exit})\n",
+                       encoding="utf-8")
+        argv = [sys.executable, str(app)]
+        command = subprocess.list2cmdline(argv) if os.name == "nt" else shlex.join(argv)
+        root = _child(tmp_path, {"enabled": True, "checks": [command]}, VERSION="1.2.0\n")
+        result = cr.run_checks(root, {"stacks": []})
+        assert (tmp_path / "app-checked").read_text() == "executed"
+        assert result["ok"] is (app_exit == 0)
+        assert result["results"] == [{"where": ".", "command": command, "ok": app_exit == 0}]
+        if console == "hung":
+            assert worker.poll() is None, "выпуск завершил свои проверки до остановки сборщика"
+    finally:
+        if worker.poll() is None:
+            worker.terminate()
+        worker.wait(timeout=5)
+
+
+def test_console_publisher_has_no_release_or_application_dependency():
+    publisher = yaml.safe_load((ROOT / "templates/ci/product-console-pages.yml").read_text(encoding="utf-8"))
+    assert set(publisher.get("on", publisher.get(True))) == {"push", "schedule", "workflow_dispatch"}
+    assert set(publisher["jobs"]) == {"build", "deploy"}
+    assert not publisher["jobs"]["build"].get("needs")
+    assert publisher["jobs"]["deploy"]["needs"] == "build"
+    assert all(job["timeout-minutes"] == 10 for job in publisher["jobs"].values())
+    assert all(not job.get("continue-on-error") for job in publisher["jobs"].values())
+    release = yaml.safe_load(TEMPLATE.read_text(encoding="utf-8"))
+    assert set(release["jobs"]) == {"release"}
+    assert not release["jobs"]["release"].get("needs")
+    assert not release["jobs"]["release"].get("continue-on-error")
