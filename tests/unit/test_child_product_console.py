@@ -686,3 +686,61 @@ def test_public_transport_rejects_boolean_count(monkeypatch):
     monkeypatch.setattr(urllib.request,'urlopen',lambda *_args,**_kwargs:io.BytesIO(b'{"total_count":true,"workflow_runs":[{}]}'))
     with pytest.raises(ValueError,match='число'):
         build_data.public_github('repos/owner/child/actions/runs','workflow_runs')
+
+
+@pytest.mark.parametrize("metrics_config", ["", "product_console:\n  metrics: docs/absent-metrics.md\n"])
+def test_child_without_own_north_star_does_not_inherit_kit_decision(tmp_path, metrics_config):
+    (tmp_path / ".ai-ops.yaml").write_text(metrics_config, encoding="utf-8")
+    decisions = tmp_path / "decisions/registry.yaml"
+    decisions.parent.mkdir()
+    decisions.write_text("principles:\n  - id: dp-005\n    principle: Old inherited Kit star\n", encoding="utf-8")
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    data = build_data.build(tmp_path, standalone=True)
+    assert data["north_star"] is None and data["metrics"]["north_star_defined"] is False
+    row = next(item for item in data["spine"] if item["key"] == "metrics")
+    assert row["state"] == "missing" and row["path"] is None
+    assert data["modals"]["metrics"]["lead"] == "Источник пока отсутствует."
+    assert all(p.read_bytes() == original for p, original in before.items())
+    assert build_data.north_star(tmp_path) == "Old inherited Kit star"
+
+
+@pytest.mark.parametrize("relative", ["PRODUCT_PASSPORT.md", "context/product/PRODUCT_PASSPORT.md"])
+def test_selected_default_child_passport_reaches_spine_and_owner_sections(tmp_path, relative):
+    path = tmp_path / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    original = "# Passport\n\n## Owner и команда\nActual owner\n"
+    path.write_text(original, encoding="utf-8")
+    assert build_data.child_console(tmp_path, None) == 0
+    data = snapshot(tmp_path / "product-console.html")
+    row = next(item for item in data["spine"] if item["key"] == "passport")
+    assert row["path"] == relative and row["state"] == "filled"
+    owner = next(section for section in data["passport_sections"] if section["name"] == "Owner и команда")
+    assert owner["source"] == row["path"] and owner["value"] == "Actual owner" and owner["state"] == "authored"
+    # Existing frontend builds this modal from spine + passport_sections; no missing override.
+    assert "passport" not in data["modals"]
+    assert path.read_text(encoding="utf-8") == original
+
+
+def test_child_metrics_modal_preserves_semantic_underscores_in_generated_page(tmp_path):
+    path = tmp_path / ".ai/project/context/product/ProductMetrics.md"
+    path.parent.mkdir(parents=True)
+    original = ("# Metrics\n\n## North star\n\n**Retained share.**\n"
+                "Formula: retained_users / total_users; read metrics/week_1.md and `event_name`.\n\n"
+                "## Outcome metrics\n\n- **Retention** not measured; _review later_.\n")
+    path.write_text(original, encoding="utf-8")
+    assert build_data.child_console(tmp_path, None) == 0
+    data = snapshot(tmp_path / "product-console.html")
+    bodies = "\n".join(section.get("body", "") for section in data["modals"]["metrics"]["sections"])
+    assert "Formula: retained_users / total_users; read metrics/week_1.md and event_name." in bodies
+    assert "Retained share." in bodies and "Retention" in bodies and "review later" in bodies
+    assert "**" not in bodies and "`" not in bodies and "_review later_" not in bodies
+    assert path.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("**Read** `_event_name_` in metrics/week_1.md", "Read _event_name_ in metrics/week_1.md"),
+    ("retained_users / total_users * 100; a*b*c", "retained_users / total_users * 100; a*b*c"),
+    ("__Review__ and _later_; incomplete_marker", "Review and later; incomplete_marker"),
+])
+def test_console_plain_text_removes_pairs_without_rewriting_code_or_formulas(text, expected):
+    assert build_data._demd(text) == expected

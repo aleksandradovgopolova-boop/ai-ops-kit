@@ -201,11 +201,9 @@ def product_tagline(root: Path):
 
 
 def _console_north_star(root: Path, standalone: bool):
-    """North Star кита — решение dp-005. У дочки сначала её документ метрик."""
+    """North Star кита — dp-005; у дочки только её выбранный документ метрик."""
     if standalone:
-        detail = _metrics_detail(root, standalone=True) or {}
-        if detail.get("north_star"):
-            return detail["north_star"]
+        return (_metrics_detail(root, standalone=True) or {}).get("north_star")
     return north_star(root)
 
 
@@ -1015,7 +1013,18 @@ def contours(root: Path):
 
 def _demd(s):
     """Снять markdown-разметку жирного/курсива — текст в модалке показывается как есть."""
-    return re.sub(r"[*_`]{1,2}", "", s) if s else s
+    if not s:
+        return s
+    def prose(text):
+        for marker in ("**", "__", "*", "_"):
+            pair = re.escape(marker)
+            text = re.sub(r"(?<![\w\\])" + pair + r"(?=\S)(.+?)(?<=\S)" + pair + r"(?!\w)", r"\1", text, flags=re.S)
+        return text
+    parts, offset = [], 0
+    for code in re.finditer(r"(`+)(.*?)\1", s, re.S):
+        parts.extend((prose(s[offset:code.start()]), code.group(2)))
+        offset = code.end()
+    return "".join(parts) + prose(s[offset:])
 
 
 def _vision_detail(root: Path, *, standalone=False):
@@ -1161,9 +1170,8 @@ def build_modals(root: Path, *, roadmap_data, goals_data, waiting, capmap, obs, 
 def build_spine(root: Path, metrics_filled: bool, passport_sections=None, *, standalone=False):
     out = []
     for key, title, desc, path in SPINE:
-        configured = console_paths(root).get(key) if standalone and key in ("vision", "metrics", "passport") else None
-        if configured:
-            path = configured
+        if standalone and key in ("vision", "metrics", "passport"):
+            path = source_rel(root, key, standalone=True)
         exists = (root / path).exists()
         if key == "capability":
             state = "generated"
@@ -1350,7 +1358,8 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
             modal = data["modals"].get(key)
             child_doc = {"vision": "ProductVision", "metrics": "ProductMetrics"}.get(key)
             configured = console_paths(root).get(key) if child_doc else None
-            if child_doc and (configured or not local_source(root, item["path"]).is_file()):
+            default_path = next(path for entry, _, _, path in SPINE if entry == key)
+            if child_doc and (configured or item["path"] != default_path or not local_source(root, item["path"]).is_file()):
                 path = configured or source_rel(root, key, True)
                 if local_source(root, path).is_file():
                     text = _read(root, path)
