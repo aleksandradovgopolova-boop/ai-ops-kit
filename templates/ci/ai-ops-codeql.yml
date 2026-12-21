@@ -44,7 +44,7 @@ concurrency:
 
 jobs:
   languages:
-    runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
     outputs:
       languages: ${{ steps.detect.outputs.languages }}
     steps:
@@ -80,7 +80,7 @@ jobs:
     name: CodeQL (${{ matrix.language }})
     # Раннер — переменной, а не зашит: в организации со своими раннерами `ubuntu-latest` висит в
     # очереди. Задайте vars.CI_RUNNER_LINUX — и проверка поедет на вашей машине.
-    runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
     permissions:
       security-events: write   # публикация SARIF во вкладку Security (и чтение статуса code scanning)
       actions: read

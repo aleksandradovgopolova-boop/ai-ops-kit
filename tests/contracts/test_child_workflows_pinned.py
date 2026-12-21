@@ -69,3 +69,74 @@ def test_secret_scan_does_not_flag_kit_checksums():
     for other in (".ai/managed/ai_ops_kit/shared/secret_formats.py", "src/.ai/managed/.checksums.json",
                   ".ai/managed/.checksums.json.bak", "config/secrets.json"):
         assert not re.search(pattern, other), other
+
+
+PORTABLE_CHECK_WORKFLOWS = {
+    "ai-ops-codeql.yml", "ai-ops-feature-catalog.yml", "ai-ops-feature-coverage.yml",
+    "ai-ops-lint.yml", "ai-ops-secret-scan.yml", "ai-ops-validate.yml",
+}
+PORTABLE_PREFIX = "vars.CI_RUNNER_PORTABLE || "
+OLD_RUNNER = "${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}"
+
+
+def test_portable_runner_has_exact_six_consumers_and_preserves_default_route():
+    consumers, jobs = set(), []
+    for path in TEMPLATES:
+        text = path.read_text(encoding="utf-8")
+        if "vars.CI_RUNNER_PORTABLE" not in text:
+            continue
+        consumers.add(path.name)
+        assert all(line.lstrip().startswith(("runs-on:", "if:"))
+                   for line in text.splitlines() if "vars.CI_RUNNER_PORTABLE" in line)
+        doc = yaml.safe_load(text)
+        for name, job in doc["jobs"].items():
+            assert job["runs-on"] == "${{ " + PORTABLE_PREFIX + OLD_RUNNER[4:]
+            jobs.append((path.name, name))
+    assert consumers == PORTABLE_CHECK_WORKFLOWS
+    assert len(jobs) == 7
+    assert {name for path, name in jobs if path == "ai-ops-codeql.yml"} == {"languages", "analyze"}
+
+
+def _guard_value(condition, portable, linux, registry):
+    """Только объявленные boolean guards; это не эмулятор GitHub scheduler."""
+    import ast
+    source = condition.removeprefix("${{").removesuffix("}}").strip()
+    for key, value in (("vars.CI_RUNNER_PORTABLE", bool(portable)), ("vars.CI_RUNNER_LINUX", bool(linux)),
+                       ("steps.reg.outputs.path != ''", bool(registry))):
+        source = source.replace(key, str(value))
+    source = source.replace("&&", " and ").replace("||", " or ").replace("!", " not ").strip()
+    tree = ast.parse(source, mode="eval")
+    assert all(isinstance(node, (ast.Expression, ast.BoolOp, ast.UnaryOp, ast.And, ast.Or,
+                                 ast.Not, ast.Constant)) for node in ast.walk(tree))
+    def value(node):
+        if isinstance(node, ast.Constant):
+            assert type(node.value) is bool
+            return node.value
+        if isinstance(node, ast.UnaryOp):
+            return not value(node.operand)
+        values = [value(item) for item in node.values]
+        return all(values) if isinstance(node.op, ast.And) else any(values)
+    return value(tree.body)
+
+
+@pytest.mark.parametrize("portable,linux,registry", [(True, False, True), (True, True, True),
+    (False, True, True), (False, False, True), (True, False, False), (False, False, False)])
+def test_portable_python_guards_preserve_old_branches_and_skip_hosted_setup(portable, linux, registry):
+    guards = []
+    for path in TEMPLATES:
+        if path.name not in PORTABLE_CHECK_WORKFLOWS:
+            continue
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for job in doc["jobs"].values():
+            for step in job["steps"]:
+                condition = step.get("if", "")
+                if "vars.CI_RUNNER_LINUX" not in condition:
+                    continue
+                assert "vars.CI_RUNNER_PORTABLE" in condition
+                hosted = "!vars.CI_RUNNER_LINUX" in condition
+                needs_registry = "steps.reg.outputs.path" in condition
+                expected = (not (portable or linux) if hosted else portable or linux)
+                expected = expected and (registry if needs_registry else True)
+                assert _guard_value(condition, portable, linux, registry) == expected
+                guards.append(condition)
+    assert len(guards) == 12
