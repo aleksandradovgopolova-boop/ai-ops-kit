@@ -97,6 +97,16 @@ strict security → `security_decision.py`; доставка single/parallel →
 Используйте существующий `scripts/check-fast.sh --impact`: граф зависимостей выбирает проверки и объясняет риск. `evidence_collector` и impact сохраняют content receipts через `shared/lifecycle_store`. Новый чат не обнуляет проверяемый PASS; SKIP/BLOCKED/NOT_RUN и неполная запись не разрешают пропуск. Команда/flags/source/dependencies/lockfiles/toolchain/config/env входят в binding. Проверка текущей access policy остаётся обязательной.
 Неизвестное влияние требует консервативного набора своего профиля. Локальный receipt не заменяет required CI; профили main и штатный premerge ниже сохраняются. Отдельного dev_check или второго набора gates нет.
 
+В `package-quality` существующий `lint` сначала исполняет три набора структурных
+ратчетов: размеры модулей/функций и молчаливые обработчики. Эти файлы исключены из
+четырёх fast-групп и имеют одного владельца. Дорогие группы, чистая установка,
+обновление, pipeline и macOS зависят от успешного `lint`; Windows в `pr-smoke`
+ждёт `smoke`. Failed/skipped/cancelled prerequisite не является допуском к merge
+или выпуску. Заголовок и DCO остаются проверками события в `pr-smoke`: их отказ
+пока не отменяет независимый Linux workflow. Успешный путь может дольше ждать
+`lint`; изменение экономит работу ошибочного кандидата, а не обещает ускорить
+каждый зелёный PR. Подробности — [Change Brief #1792](../change-briefs/1792-ci-preflight.md).
+
 ## Перед PR в дочке
 
 Выполните `./ai-ops validate --base origin/main` (либо укажите реальную целевую ветку).

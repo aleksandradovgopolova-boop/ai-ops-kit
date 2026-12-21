@@ -86,6 +86,6 @@ def test_a_pr_build_without_the_gate_step_is_not_red(monkeypatch):
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
     monkeypatch.delenv("PR_TITLE", raising=False)
     monkeypatch.delenv("PR_TITLE_CHECK", raising=False)
-    with pytest.raises(Exception) as e:            # skip — это исключение pytest, не провал
+    with pytest.raises(pytest.skip.Exception) as e:            # skip — это исключение pytest, не провал
         test_the_pr_title_becomes_a_conventional_commit_subject()
     assert "Skipped" in type(e.value).__name__, f"чужая джоба покраснела: {e.value}"

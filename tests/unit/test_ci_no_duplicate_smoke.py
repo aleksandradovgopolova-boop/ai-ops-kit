@@ -10,6 +10,9 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+PREFLIGHT_TESTS = ['tests/unit/test_module_size.py', 'tests/unit/test_validate_func_size.py',
+                   'tests/unit/test_swallowed_exceptions.py']
+
 EVENT_TESTS = {
     'PR_TITLE_CHECK': 'tests/contracts/test_pr_title_is_conventional.py',
     'DCO_CHECK': 'tests/contracts/test_dco_signed_off.py',
@@ -67,13 +70,18 @@ def test_generic_tests_still_have_complete_quality_owners():
         commands = [shlex.split(line) for line in script.read_text().splitlines()
                     if line.startswith('python3 -m pytest')]
         assert commands == [['python3', '-m', 'pytest', '-n', 'auto', '--dist', 'loadfile',
-                             'tests/', '--ignore=tests/contracts', '-q', '-m', 'not slow',
+                             'tests/', '--ignore=tests/contracts', *['--ignore=' + f for f in PREFLIGHT_TESTS],
+                             '-q', '-m', 'not slow',
                              '--ci-shard', f'{shard}/4']]
     script = (ROOT / '.github/ci-groups/contracts.sh').read_text()
     commands = [shlex.split(line) for line in script.splitlines() if line.startswith('python3 -m pytest')]
     assert commands == [['python3', '-m', 'pytest', '-n', 'auto', '--dist', 'loadfile',
                          'tests/contracts', 'tests/unit/test_validate_release_claims.py', '-q']]
     quality = yaml.safe_load((ROOT / '.github/workflows/package-quality.yml').read_text())
+    owners = [step for step in quality['jobs']['lint']['steps']
+              if all(path in step.get('run', '') for path in PREFLIGHT_TESTS)]
+    assert len(owners) == 1 and 'if' not in owners[0] and not owners[0].get('continue-on-error')
+    assert shlex.split(owners[0]['run']) == ['python3', '-m', 'pytest', *PREFLIGHT_TESTS, '-q']
     scripts = {entry['script'] for entry in quality['jobs']['quality']['strategy']['matrix']['include']}
     assert {f'.github/ci-groups/fast-{s}.sh' for s in range(1, 5)} <= scripts
     assert '.github/ci-groups/contracts.sh' in scripts

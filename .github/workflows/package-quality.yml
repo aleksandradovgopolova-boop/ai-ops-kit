@@ -47,6 +47,8 @@ concurrency:
 # видеть ровно то же окружение, что пользователь. Не возвращать — вместо этого чинить импорт.
 jobs:
   quality:
+    # Native needs: failed/skipped/cancelled lint не выделяет раннер матрице.
+    needs: lint
     # v3.27.3 WP4: не запускаем полный CI для draft PR даже при synchronize.
     # Условие НЕ сводится к `... == false`: на событиях `push` и `workflow_dispatch` объекта
     # pull_request нет, `null == false` в выражениях Actions ложно — джоба молча скипалась бы и
@@ -163,6 +165,11 @@ jobs:
       # см. [tool.mypy] в pyproject. Версия пинуется по той же причине, что ruff: разные версии дают
       # разные ответы. enforcement-inventory ссылается на ЭТОТ шаг как доказательство исполнения.
       - run: pip install 'mypy==2.4.1' 'pytest==9.*' 'pyyaml==6.*' 'hypothesis==6.*'
+      # Эти три набора принадлежат lint, а не fast: ранний отказ не оплачивает матрицу.
+      - name: "Структурные ратчеты до дорогих групп"
+        run: >-
+          python3 -m pytest tests/unit/test_module_size.py
+          tests/unit/test_validate_func_size.py tests/unit/test_swallowed_exceptions.py -q
       - name: "mypy — фундамент и strict-контракты типобезопасны"
         run: |
           mypy
@@ -308,6 +315,7 @@ jobs:
   # валидаторах, пояс PYTHONPATH, молчаливый no-op всех 94 точек входа и _bootstrap, не попавший
   # в поставку. Джоба заодно проверяет заявку requirements.txt «нужен только pyyaml».
   clean-install:
+    needs: lint
     runs-on: ubuntu-latest
     # НЕ матрица осознанно: матрица переименовала бы контекст статуса в `clean-install (3.12)`, а
     # branch protection держит required-контекст `clean-install` по ИМЕНИ — переименование осиротило
@@ -330,6 +338,7 @@ jobs:
   # Отдельная джоба, а не тест в группе, по той же причине, что и clean-install: нужно чистое
   # окружение и настоящая установка, а не имитация.
   upgrade-path:
+    needs: lint
     runs-on: ubuntu-latest
     # НЕ матрица осознанно (та же причина, что у clean-install): переименование джобы в
     # `upgrade-path (3.12)` осиротило бы required-контекст `upgrade-path` в branch protection.
@@ -344,6 +353,7 @@ jobs:
         run: bash scripts/check-upgrade-path.sh
 
   pipeline-e2e:
+    needs: lint
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -376,6 +386,7 @@ jobs:
   # (continue-on-error): реальные отличия macOS/Linux (NFC/NFD имён, case-sensitivity) станут видны,
   # а не спрячутся. НЕ в required-контекстах branch protection — красный здесь PR не держит.
   smoke-macos:
+    needs: lint
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && !inputs.skip_advisory_macos
     runs-on: macos-latest
     continue-on-error: true
