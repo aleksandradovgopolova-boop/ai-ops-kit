@@ -317,7 +317,9 @@ def cmd_audit(argv):
     if sub == "result":
         source = Path(_ao().PKG).resolve()
         if not (source / "ai_ops_kit" / "cli" / "result_audit.py").is_file():
-            print("audit result требует внешний полный checkout Кита; минимальная установка не расширяется")
+            message = "audit result требует внешний полный checkout Кита; в дочерние проекты модуль не устанавливается"
+            print(json.dumps({"kind": "external-result-audit", "ready": False, "error": message},
+                             ensure_ascii=False) if "--json" in argv else message)
             return 2
         # Внешний аудит не импортирует код проверяемой .ai/managed.
         sys.path.insert(0, str(source))

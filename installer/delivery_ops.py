@@ -407,6 +407,10 @@ RUNTIME_VALIDATORS = frozenset({
 # дочке нужны. Список ЯВНЫЙ по тому же правилу, что DEV_ONLY_PREFIXES: исключение из поставки не
 # должно быть побочным эффектом (`test_managed_set_excludes_are_declared_not_implicit`).
 DEV_ONLY_FILES = frozenset({
+    # #1404: внешний аудит до установки запускается из полного checkout Кита.
+    # Дочке не нужен ещё один runtime-модуль; audit dispatcher отказывает до импорта,
+    # если внешнего source нет. Пакет/CLI не переносится, бюджет поставки не растёт.
+    "ai_ops_kit/cli/result_audit.py",
     # 20.08.2026, работа `release-claims-stays-in-the-kit`. Замер: `registry/release-claims.yaml`
     # весил 82 214 Б и ехал в КАЖДУЮ дочку, из них 61 336 Б (75%) — ключ `patch_note`, одна строка
     # релизной прозы на 37 080 символов. В дочке его не читает НИКТО: единственный потребитель —
