@@ -354,3 +354,18 @@ def test_git_group_helper_enforces_its_own_timeout_without_hook_budget(tmp_path,
     assert marker.is_file()
     with pytest.raises(ProcessLookupError):
         os.kill(int(marker.read_text(encoding="utf-8")), 0)
+
+
+@pytest.mark.parametrize("runtime", sessions.RUNTIMES)
+def test_interrupted_hook_input_is_advisory_without_creating_a_task(runtime, tmp_path, monkeypatch, capsys):
+    from types import SimpleNamespace
+    from ai_ops_kit.cli import project_session as cli
+    def interrupted(size):
+        raise sessions.HookReadInterrupted("истёк общий бюджет чтения hook")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=SimpleNamespace(read=interrupted)))
+    assert cli.main(["--runtime", runtime]) == 0
+    response = json.loads(capsys.readouterr().out)
+    assert set(response) == {"systemMessage"}
+    assert "бюджет" in response["systemMessage"]
+    assert not list(tmp_path.iterdir())

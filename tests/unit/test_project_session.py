@@ -778,20 +778,6 @@ def test_invalid_hook_payload_cannot_request_a_paid_continuation(raw, monkeypatc
     assert "не считается принятой" in result["stopReason"]
 
 
-@pytest.mark.parametrize("runtime", sessions.RUNTIMES)
-def test_interrupted_hook_input_is_advisory_without_creating_a_task(runtime, tmp_path, monkeypatch, capsys):
-    from types import SimpleNamespace
-    from ai_ops_kit.cli import project_session as cli
-    def interrupted(size):
-        raise sessions.HookReadInterrupted("истёк общий бюджет чтения hook")
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=SimpleNamespace(read=interrupted)))
-    assert cli.main(["--runtime", runtime]) == 0
-    response = json.loads(capsys.readouterr().out)
-    assert set(response) == {"systemMessage"}
-    assert "бюджет" in response["systemMessage"]
-    assert not list(tmp_path.iterdir())
-
 
 def test_disabled_hooks_are_diagnosed(project):
     path = project / ".claude/settings.json"
