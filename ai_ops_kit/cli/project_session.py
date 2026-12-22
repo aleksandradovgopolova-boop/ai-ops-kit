@@ -676,7 +676,9 @@ def main(argv=None):
             reason = f"AI Ops: {detail}. Сохранённая задача не считается принятой."
             event = payload.get("hook_event_name") if isinstance(payload, dict) else None
             # Без корректного имени события повреждённый payload нельзя считать новым запросом.
-            response = _hook_refuse(event, reason) if isinstance(event, str) else _hook_stop(reason)
+            response = (_hook_refuse(event, reason)
+                        if isinstance(event, str) or isinstance(exc, sessions.HookReadInterrupted)
+                        else _hook_stop(reason))
             print(json.dumps(response, ensure_ascii=False))
             return 0
         if isinstance(exc, KeyboardInterrupt):
