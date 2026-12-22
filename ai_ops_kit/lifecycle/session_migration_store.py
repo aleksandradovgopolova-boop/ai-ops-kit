@@ -200,7 +200,11 @@ def replace(path, entry, expected, *, staging=None, atomic=False):
 
 def create(path, value):
     """Create-only private evidence. Never truncate a prior snapshot or plan."""
-    data = encoded(value)
+    return create_bytes(path, encoded(value))
+
+
+def create_bytes(path, data):
+    """Publish exact evidence bytes without normalizing an existing captured document."""
     if len(data) > LIMIT:
         raise ValueError("migration evidence exceeds 128 MiB")
     with parent(path, create=True) as (directory, name):

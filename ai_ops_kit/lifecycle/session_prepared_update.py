@@ -24,6 +24,7 @@ from ai_ops_kit.lifecycle import session_migration_store as store
 RUNTIME_KEYS = ("root", "branch", "version", "managed_sha256", "config_sha256")
 KIND = "prepared-session-update-snapshot"
 PREPARED_UPDATE_PROTOCOL = 1
+PREPARED_RECORD_VERSION = 2
 
 
 def _install_snapshot(root):
@@ -127,6 +128,7 @@ def runtime_binding(root, task):
             or any(task.get(k) != original.get(k) for k in immutable)
             or task.get("execution", {}).get("mode") != "current-session"):
         raise ValueError("prepared update identity or original review base mismatch")
+    _plan_snapshot(directory, plan)
     return plan["context"]["binding"]
 
 
@@ -137,6 +139,36 @@ def _snapshot(root, path, checksum):
     if saved["context"]["binding"]["root"] != str(root):
         raise ValueError("snapshot belongs to another project")
     return saved
+
+
+def _plan_snapshot(directory, plan):
+    version = plan.get("schema_version", 1)
+    if version == 1 and "snapshot_ref" not in plan:
+        return plan["snapshot"]
+    if (version != PREPARED_RECORD_VERSION or plan.get("snapshot_ref") != "snapshot.json"
+            or "snapshot" in plan or plan["id"] != directory.name
+            or plan["id"] != store.sha(store.encoded([plan["snapshot_sha256"], plan["source_revision"]]))):
+        raise ValueError("invalid prepared snapshot reference")
+    return _snapshot(Path(plan["root"]), directory / "snapshot.json", plan["snapshot_sha256"])
+
+
+def _prepare_install(directory, intent, snapshot_path):
+    # Check the two bounds before creating a transaction. Preserve the exact captured bytes.
+    intent_bytes = store.encoded(intent)
+    if len(intent_bytes) > store.LIMIT:
+        raise ValueError("migration evidence exceeds 128 MiB")
+    captured = store.raw(store.read(snapshot_path, atomic=True))
+    if store.sha(captured) != intent["snapshot_sha256"]:
+        raise ValueError("prepared snapshot changed before installation")
+    journal = {"kind": intent["kind"], "id": intent["id"], "phase": "preparing"}
+    store.create(directory / "journal.json", journal)
+    store.create_bytes(directory / "snapshot.json", captured)
+    journal["intent_sha256"] = store.create_bytes(directory / "intent.json", intent_bytes)
+    del captured, intent_bytes
+    _plan_snapshot(directory, pending._checked(directory / "intent.json", journal["intent_sha256"]))
+    journal["phase"] = "installing"
+    store.update(directory / "journal.json", journal)
+    return journal
 
 
 def _unchanged(root, saved):
@@ -196,7 +228,7 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 core = module._core()
 from ai_ops_kit.lifecycle import session_prepared_update
-if session_prepared_update.PREPARED_UPDATE_PROTOCOL != 1:
+if session_prepared_update.PREPARED_UPDATE_PROTOCOL != 1 or getattr(session_prepared_update, 'PREPARED_RECORD_VERSION', None) != 2:
  raise ValueError('source does not support the prepared continuation protocol')
 from ai_ops_kit.engine import run_plan
 for name, loaded in tuple(sys.modules.items()):
@@ -362,10 +394,9 @@ def apply(root, snapshot_path, snapshot_sha, source, revision, *, timeout=180):
         install = store.inventory(root, description["paths"])
         intent = {"kind": "prepared-session-update", "id": transaction, "root": str(root),
                   "source_revision": revision, "snapshot_sha256": snapshot_sha,
-                  "snapshot": saved, "description": description, "install_before": install}
-        store.create(directory / "intent.json", intent)
-        journal = {"kind": "prepared-session-update", "id": transaction, "phase": "installing"}
-        store.create(directory / "journal.json", journal)
+                  "schema_version": PREPARED_RECORD_VERSION, "snapshot_ref": "snapshot.json",
+                  "description": description, "install_before": install}
+        journal = _prepare_install(directory, intent, snapshot_path)
         try:
             result = sessions.run_process([str(executable), "-P", str(source / "installer/ai_ops.py"),
                 "update", "--in-place", "--preserve-lint-hooks"], root, directory, timeout=timeout, env=_environment(source, executable))
@@ -384,6 +415,7 @@ def apply(root, snapshot_path, snapshot_sha, source, revision, *, timeout=180):
             journal.update(phase="applying", plan_sha256=plan_sha)
             store.update(directory / "journal.json", journal)
             _preserved(root, saved, description)
+            _plan_snapshot(directory, plan)
             store.replace(path, task_after, saved["task"], staging=directory / "staging")
             journal["phase"] = "committed"
             store.update(directory / "journal.json", journal)
@@ -458,8 +490,7 @@ def _restore_file(path, before, after, staging):
         _recreate(path, before, staging)
 
 
-def _rollback_state(root, plan):
-    snapshot = plan["snapshot"]
+def _rollback_state(root, plan, snapshot):
     current = pending.protected_files(root)
     task = plan["task"]
     if current.get(task["path"]) not in (task["before"], task["after"]):
@@ -491,10 +522,11 @@ def rollback(root, transaction, plan_sha):
         if (plan.get("id") != transaction or plan.get("root") != str(root)
                 or journal.get("kind") != "prepared-session-update" or journal.get("plan_sha256") != plan_sha):
             raise ValueError("prepared rollback identity mismatch")
+        snapshot = _plan_snapshot(directory, plan)
         if journal.get("phase") == "rolling_back":
             for name in plan["install_before"].keys() - plan["install_after"].keys():
                 _discard_restore_stage(root / name, directory / "staging")
-        installed = _rollback_state(root, plan)
+        installed = _rollback_state(root, plan, snapshot)
         journal["phase"] = "rolling_back"
         store.update(directory / "journal.json", journal)
         task = plan["task"]
@@ -506,7 +538,7 @@ def rollback(root, transaction, plan_sha):
                 _restore_file(root / name, before, current, directory / "staging")
         if store.inventory(root, plan["description"]["paths"]) != plan["install_before"]:
             raise ValueError("prepared rollback incomplete")
-        _unchanged(root, plan["snapshot"])
+        _unchanged(root, snapshot)
         journal["phase"] = "rolled_back"
         store.update(directory / "journal.json", journal)
         return {"id": transaction, "phase": "rolled_back", "accepted": False, "models": 0}

@@ -1,4 +1,5 @@
 """Synthetic linked-worktree state, never real colleague/model acceptance."""
+import base64
 import importlib
 import io
 import json
@@ -534,3 +535,58 @@ def test_stock_prepared_probe_preserves_trusted_hook_bytes(stock_prepared, tmp_p
     assert description["hook_changes"] == []
     assert original == {path: (root / path).read_bytes() for path in sessions.RUNTIMES.values()}
     assert retained(root, task) == state
+
+
+@pytest.mark.parametrize('damage', ['bytes', 'missing', 'ref', 'mixed', 'identity'])
+def test_bad_transaction_snapshot_stops_before_installer(prepared_linked, tmp_path, monkeypatch, damage):
+    from ai_ops_kit.lifecycle import session_prepared_update as update
+    root, task = prepared_linked
+    original = retained(root, task)
+    snapshot = tmp_path/'outside.json'
+    captured = update.capture(root, 'codex', 'owner', snapshot)
+    monkeypatch.setattr(update, '_source', lambda source, revision: source)
+    monkeypatch.setattr(update, '_probe', lambda *args: {'paths': ['.ai/managed']})
+    monkeypatch.setattr(sessions, 'run_process', lambda *args, **kwargs: pytest.fail('installer reached'))
+    create = store.create_bytes
+
+    def damaged(path, data):
+        if path.name == 'intent.json':
+            if damage == 'bytes':
+                (path.parent/'snapshot.json').write_bytes(b'{}')
+            elif damage == 'missing':
+                (path.parent/'snapshot.json').unlink()
+            else:
+                doc = json.loads(data)
+                if damage == 'ref':
+                    doc['snapshot_ref'] = str(snapshot)
+                elif damage == 'mixed':
+                    doc['snapshot'] = json.loads(snapshot.read_bytes())
+                else:
+                    doc['source_revision'] += '-stale'
+                data = store.encoded(doc)
+        return create(path, data)
+    monkeypatch.setattr(store, 'create_bytes', damaged)
+    with pytest.raises((FileNotFoundError, ValueError), match='digest|reference|snapshot.json'):
+        update.apply(root, snapshot, captured['sha256'], tmp_path/'source', 'test-revision')
+    directory, = [p for p in (root/store.AREA).iterdir() if p.is_dir()]
+    assert store.document(directory/'journal.json')['phase'] == 'preparing'
+    assert not (directory/'plan.json').exists() and retained(root, task) == original
+    with pytest.raises(ValueError, match='incomplete'):
+        store.incomplete(root)
+
+
+def test_legacy_inline_prepared_plan_still_supplies_binding_and_rollback_snapshot(tmp_path):
+    from ai_ops_kit.lifecycle import session_prepared_update as update
+    task = {'request_id': 'original', 'binding': {'head':'original'}, 'execution': {'mode':'current-session'}}
+    saved = {'kind':update.KIND, 'schema_version':1, 'task':task}
+    checksum = store.sha(store.encoded(saved))
+    transaction = store.sha(store.encoded([checksum, 'original-revision']))
+    directory = pending._transaction(tmp_path, transaction)
+    plan = {'id':transaction, 'root':str(tmp_path), 'snapshot_sha256':checksum, 'snapshot':saved,
+            'task':{'after':{'data':base64.b64encode(store.encoded(task)).decode()}},
+            'context':{'binding':{'version':'4.19.1'}}}
+    plan_sha = store.create(directory/'plan.json', plan)
+    store.create(directory/'journal.json', {'kind':'prepared-session-update','phase':'committed','plan_sha256':plan_sha})
+    assert update.runtime_binding(tmp_path, {**task,'prepared_update':transaction}) == plan['context']['binding']
+    assert update._plan_snapshot(directory, pending._checked(directory/'plan.json',plan_sha)) == saved
+    assert not (directory/'snapshot.json').exists()
