@@ -384,8 +384,6 @@ def hook(runtime, payload):
                                   retry_check=lambda task, replay: project_session_resume.unstarted_retry(
                                       root, payload, task, replay=replay))
         except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
-            # Повтор на blocked/незавершённой задаче раньше уходил в Stop-формат через main()
-            # и не блокировал UserPromptSubmit — required enforcement обходился.
             return _hook_refuse(event, f"AI Ops: {exc}. Сохранённая задача не считается принятой.")
         event_id = (sessions.digest(json.dumps([runtime, session, payload["turn_id"]]))[:32]
                     if payload.get("turn_id") else task.get("input_latest"))
@@ -394,7 +392,7 @@ def hook(runtime, payload):
         receipt = directory + "/" + task["request_id"] + ".inputs/" + str(event_id) + ".json"
         received = receipt in task.get("input_receipts", {})
         if task["status"] == "blocked" and not received:
-            return {"decision": "block", "reason": task["blocker"] + " " + task["next_step"]}
+            return _hook_refuse(event, task["blocker"] + " " + task["next_step"])
         context = (f"AI Ops сохранил задачу {task['request_id']}; runtime={runtime}; session_id={session}. "
                    f"Прочитай .ai/managed/{sessions.POLICY} и исполни штатный процесс до завершения. "
                    "Исходный запрос уже сохранён; не проси пользователя запускать CLI.")
@@ -449,15 +447,15 @@ def _hook_stop(reason):
 
 
 def _hook_refuse(event, reason):
-    """Отказ в форме события: UserPromptSubmit — decision:block; Stop — continue:false.
-
-    Неверный Stop-формат на UserPromptSubmit не блокирует постановку в Claude/Codex и
-    оставляет required team_session без enforcement после первой blocked-задачи.
-    """
-    if event == "UserPromptSubmit":
-        return {"decision": "block", "reason": reason}
-    if event == "SessionStart":
-        return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": reason}}
+    """Сообщение хоста может дойти и без записи intake; принятие Kit остаётся закрытым."""
+    if event in ("UserPromptSubmit", "SessionStart"):
+        context = ("AI Ops degraded: " + reason +
+                   " Продолжай уже разрешённую работу. Приёмка не подтверждена. "
+                   "Если область занята другим исполнителем или исход автономной задачи неизвестен, сверь её владельца.")
+        return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": context}}
+    if event is None:
+        # Сбой до разбора stdin: общий формат для уведомления, без повторного хода.
+        return {"systemMessage": "AI Ops degraded: " + reason + " Продолжай уже разрешённую работу с учётом существующих прав и заявок."}
     if event in _CURSOR_ADVISORY_EVENTS:
         return {}
     return _hook_stop(reason)

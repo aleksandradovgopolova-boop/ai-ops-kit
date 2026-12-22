@@ -95,12 +95,12 @@ def stopped(process):
         stdout, stderr = process.communicate(timeout=1)
         assert process.returncode == 0, stderr
         answer = json.loads(stdout)
-        # UserPromptSubmit → decision:block; SessionStart → context; Stop/unknown → continue:false.
-        if answer.get("decision") == "block":
-            assert "hook" in answer["reason"] or "бюджет" in answer["reason"]
-        elif "hookSpecificOutput" in answer:
+        assert "decision" not in answer
+        if "hookSpecificOutput" in answer:
             context = answer["hookSpecificOutput"]["additionalContext"]
             assert "hook" in context or "бюджет" in context or "не считается" in context
+        elif "stopReason" not in answer:
+            assert "degraded" in answer["systemMessage"]
         else:
             assert answer["continue"] is False and "hook" in answer["stopReason"]
         return answer
@@ -116,7 +116,7 @@ def test_real_stdin_pipe_times_out_before_external_hook_limit(project, tmp_path)
     process, _ = launch(project, tmp_path, None)
     started = time.monotonic()
     answer = stopped(process)  # stdin остаётся открытым: EOF не подставляется
-    assert "бюджет" in answer["stopReason"]
+    assert "бюджет" in answer["systemMessage"]
     assert time.monotonic() - started < 4
     assert state(project) == before
     assert sessions.HOOK_READ_SECONDS == 10

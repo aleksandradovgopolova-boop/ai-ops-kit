@@ -275,10 +275,11 @@ def test_tampering_never_grants_continuation(project, tmp_path, attack):
         migration.apply(project, snapshot, snapshot_sha, plan, preview["sha256"])
     assert record.read_bytes() == state
     if attack == "marker":
-        # UserPromptSubmit fail-closed: decision:block, без нового accepted/continuation.
+        # UserPromptSubmit доставлен, без нового accepted/continuation.
         refused = hook("codex", {"hook_event_name": "UserPromptSubmit", "cwd": str(project),
                                  "session_id": "owner", "prompt": "continue", "turn_id": "new"})
-        assert refused.get("decision") == "block" and "continue" not in refused, refused
+        assert "decision" not in refused and "continue" not in refused
+        assert "degraded" in refused["hookSpecificOutput"]["additionalContext"]
         assert record.read_bytes() == state
 
 
@@ -394,9 +395,9 @@ def test_historical_claude_command_exception_is_limited_to_capture_and_exact_ref
         doc["hooks"]["Stop"][0]["hooks"][0]["command"] += " && echo unexpected"
     settings.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     snapshot, plan = tmp_path / "snapshot.json", tmp_path / "plan.json"
-    with pytest.raises(ValueError, match="нет штатного|хук изменён"):
-        sessions.binding(project)
     if damage == "old-command":
+        with pytest.raises(ValueError, match="нет штатного|хук изменён"):
+            sessions.binding(project)
         with pytest.raises(ValueError, match="нет штатного Stop|Stop — хук изменён"):
             migration.capture(project, snapshot)
         assert not snapshot.exists()

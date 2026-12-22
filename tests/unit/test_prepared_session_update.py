@@ -144,6 +144,16 @@ def stock_prepared(tmp_path, monkeypatch, request):
                 doc = json.loads(settings.read_text())
                 doc.get('hooks', {}).pop('PostToolUse', None)
                 settings.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + '\n')
+    if getattr(request, 'param', None) == 'retained-hooks':
+        for runtime, relative in sessions.RUNTIMES.items():
+            path = primary / relative
+            settings = json.loads(path.read_bytes())
+            for event in sessions.EVENTS:
+                owner = {"hooks":[{"type":"command","command":"echo local owner hook"}]}
+                settings["hooks"][event] = [owner, sessions.hook_group(runtime, previous=True)]
+            # Neither representation matches the installer's customary indentation/newline.
+            indent = 4 if runtime == "claude-code" else None
+            path.write_bytes(json.dumps(settings, indent=indent, separators=(",",":")).encode())
     sessions.git(primary, 'add', '-A')
     sessions.git(primary, 'add', '-f', '.ai/managed')
     sessions.git(primary, 'commit', '-qm', 'installed stock')
@@ -160,7 +170,8 @@ def stock_prepared(tmp_path, monkeypatch, request):
     (root / 'result.txt').write_text('committed product result\n', encoding="utf-8")
     sessions.git(root, 'add', 'result.txt')
     sessions.git(root, 'commit', '-qm', 'product result')
-    for name in ('ai_ops_kit/lifecycle/session_prepared_update.py',
+    for name in ('installer/team_setup.py', 'templates/runtime/team_hook.py',
+                 'ai_ops_kit/lifecycle/session_prepared_update.py',
                  'ai_ops_kit/lifecycle/project_session.py',
                  'ai_ops_kit/lifecycle/session_migration_store.py',
                  'ai_ops_kit/cli/project_session_migrate.py',
@@ -504,3 +515,22 @@ def test_driver_rehearsal_git_error_is_a_clean_refusal(prepared_linked, tmp_path
     with pytest.raises(ValueError, match='could not rehearse'):
         update._check_driver(root, tmp_path, {'core.bare': 'false'})
     assert retained(root, task) == before
+
+@pytest.mark.slow
+@pytest.mark.parametrize("stock_prepared", ["retained-hooks"], indirect=True)
+def test_stock_prepared_probe_preserves_trusted_hook_bytes(stock_prepared, tmp_path):
+    root, task, source, revision = stock_prepared
+    update = importlib.import_module("ai_ops_kit.lifecycle.session_prepared_update")
+    snapshot = tmp_path / "retained-hooks.json"
+    original = {path: (root / path).read_bytes() for path in sessions.RUNTIMES.values()}
+    state = retained(root, task)
+    captured = update.capture(root, "codex", "owner", snapshot)
+    assert captured["sha256"] == store.sha(snapshot.read_bytes())
+    probe = tmp_path / "probe"
+    probe.mkdir()
+    assert sessions.git(source, "rev-parse", "HEAD") == revision
+    with update._python() as executable:
+        description = update._probe(root, source, probe, 60, task, executable)
+    assert description["hook_changes"] == []
+    assert original == {path: (root / path).read_bytes() for path in sessions.RUNTIMES.values()}
+    assert retained(root, task) == state

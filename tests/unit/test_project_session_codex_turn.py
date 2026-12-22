@@ -94,7 +94,8 @@ def test_even_confirmed_model_rejection_needs_pristine_kit_state(project, rollou
     else:
         (project / ".ai/managed/VERSION").write_text("other version", encoding="utf-8")
     refused = cli.hook("codex", payload)
-    assert refused.get("decision") == "block" and "continue" not in refused, refused
+    assert "decision" not in refused and "continue" not in refused
+    assert "degraded" in refused["hookSpecificOutput"]["additionalContext"]
     assert sessions.load(project, "codex", "complete") == task
     assert not list(directory.glob("*.inputs"))
 

@@ -26,12 +26,12 @@ def child_environment():
     return dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING="cp1251", PYTHONDONTWRITEBYTECODE="1")
 
 
-def invoke(project, event, *, configured=False, cwd=None, **extra):
+def invoke(project, event, *, configured=False, runtime="claude-code", cwd=None, **extra):
     cwd = cwd or project
     payload = {"cwd": str(cwd), "session_id": "windows-hook", "hook_event_name": event, **extra}
     command, env = COMMAND, child_environment()
     if configured:
-        settings = json.loads((project / ".claude/settings.json").read_text(encoding="utf-8"))
+        settings = json.loads((project / sessions.RUNTIMES[runtime]).read_text(encoding="utf-8"))
         script = settings["hooks"][event][0]["hooks"][0]["command"]
         # Windows System32/bash.exe может указывать на WSL. Нужен Bash установленного Git.
         # Корень Git ищется от найденного git.exe: cmd\git.exe -> на 1 вверх,
@@ -143,7 +143,7 @@ def test_unclosed_input_pipe_exits_within_external_hook_timeout(project):
         try:
             assert process.wait(timeout=15) == 0
             response = json.loads(process.stdout.read().decode("utf-8"))
-            assert response["continue"] is False and "бюджет" in response["stopReason"]
+            assert set(response) == {"systemMessage"} and "бюджет" in response["systemMessage"]
         finally:
             if process.poll() is None:
                 process.kill()
@@ -236,3 +236,14 @@ def test_unbound_claude_child_does_not_create_request(project, agent_id):
     with pytest.raises(ValueError, match="активная задача|agent_id"):
         hook("claude-code", payload)
     assert sessions.load(project, "claude-code", "orphan-child", missing_ok=True) is None
+
+
+def test_installed_codex_bootstrap_records_healthy_intake_despite_non_utf8_stdio(project):
+    install_hook(project)
+    prompt = "Проверить сборку отчёта 🧪"
+    message = invoke(project, "UserPromptSubmit", configured=True, runtime="codex",
+                     session_id="codex-healthy", turn_id="codex-intake", prompt=prompt)["hookSpecificOutput"]
+    recorded = sessions.load(project, "codex", "codex-healthy")
+    assert recorded["prompt"] == prompt and recorded["status"] == "pending"
+    assert message["hookEventName"] == "UserPromptSubmit" and recorded["request_id"] in message["additionalContext"]
+    assert "degraded" not in message["additionalContext"]

@@ -349,7 +349,7 @@ def test_specialist_only_wait_names_external_owner_even_with_local_verdict(proje
     path = project / job["verdict"]
     path.write_bytes(b"unverified qualification marker")
     waiting = agents.resume_checks.specialist_route(project, action)
-    assert waiting["jobs"] == [] and waiting["next_action"] == "await_external_evidence"
+    assert waiting["jobs"] == [] and waiting["next_action"] == "continue_product_work"
     assert waiting["model_jobs"][0]["verdict_present"] and waiting["model_jobs"][0]["receipt_status"] == "missing"
     assert waiting["model_jobs"][0]["owner"] == "trusted-host-operator"
     assert path.read_bytes() == b"unverified qualification marker"
@@ -521,7 +521,9 @@ def test_external_wait_allows_precise_blocker_without_repeating_finalize(project
     _, digests = reviewer_receipts(project, pending_specialist, "codex", skip={"ai_red_team"})
     waiting = agents.finalize(project, "codex", "complete", digests)
     action = agents.response(project, waiting)["host_actions"]
-    assert action["jobs"] == [] and action["next_action"] == "await_external_evidence"
+    assert action["jobs"] == [] and action["next_action"] == "continue_product_work"
+    assert action["development"]["status"] == "continue"
+    assert action["development"]["accepted"] is False and action["development"]["ready"] is False
     assert action["required_before_final_answer"] is False
     assert action["retry_without_new_evidence"] is False
     before = {p: p.read_bytes() for p in (project / ".ai/runtime").rglob("*") if p.is_file()}
