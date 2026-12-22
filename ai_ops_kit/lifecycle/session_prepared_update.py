@@ -25,6 +25,9 @@ RUNTIME_KEYS = ("root", "branch", "version", "managed_sha256", "config_sha256")
 KIND = "prepared-session-update-snapshot"
 PREPARED_UPDATE_PROTOCOL = 1
 PREPARED_RECORD_VERSION = 2
+PREPARED_LEDGER_PROTOCOL = 1
+LEDGER = "ai-ops/uninstall.json"
+REPORT = ".ai/runtime/last-update-report.json"
 
 
 def _install_snapshot(root):
@@ -57,12 +60,109 @@ def git_identity(root):
         raise ValueError("invalid Git worktree identity")
     files = {}
     for path in (root / ".git", gitdir / "HEAD", gitdir / "index", gitdir / "commondir",
-                 gitdir / "config.worktree", common / "config", common / "packed-refs"):
+                 gitdir / "config.worktree", common / "config", common / "packed-refs",
+                 *((gitdir / LEDGER,) if gitdir != common else ())):
         if path.is_file():
             files[str(path)] = store.read(path)
     # Claim ownership and shared refs are never part of the install projection.
     return {"gitdir": str(gitdir), "common": str(common), "files": files,
             "claims": store.inventory(common, ("ai-ops", "refs"))}
+
+
+def _ledger_slot(identity):
+    if identity["gitdir"] == identity["common"]:
+        return "claims", LEDGER
+    return "files", str(Path(identity["gitdir"]) / LEDGER)
+
+
+def _with_ledger(identity, entry):
+    group, name = _ledger_slot(identity)
+    return {**identity, group: {**identity[group], name: entry}}
+
+
+def _ledger(identity):
+    group, name = _ledger_slot(identity)
+    return identity[group].get(name)
+
+
+def _file_signature(entry, *, content=False):
+    if entry is None or entry.get("kind") == "directory":
+        return entry
+    result = {"kind": "file", "mode": entry["mode"], "sha256": store.sha(store.raw(entry))}
+    if content:
+        result["data"] = entry["data"]
+    return result
+
+
+def _report_stamp(root):
+    path = root / REPORT
+    try:
+        with store.parent(path) as (directory, name):
+            def metadata():
+                info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+                return dict(device=info.st_dev, inode=info.st_ino, mtime_ns=info.st_mtime_ns, ctime_ns=info.st_ctime_ns)
+            first = metadata()
+            signature = _file_signature(store.read(path))
+            if first != metadata():
+                raise ValueError("update report changed during ledger verification")
+            return {**signature, **first}
+    except FileNotFoundError:
+        if path.exists() or path.is_symlink():
+            raise
+        return None
+
+
+def _ledger_transition(root, original, current, before, after):
+    if original is None and current is None:
+        return
+    if original is None or current is None or original["mode"] != current["mode"] or current["mode"] != 0o600:
+        raise ValueError("uninstall ledger created, removed or mode changed")
+    old, new = (json.loads(store.raw(entry)) for entry in (original, current))
+    metadata = lambda doc: {k: v for k, v in doc.items() if k not in ("entries", "update_stamp", "uncertain")}
+    if (metadata(old) != metadata(new) or old.get("root") != str(root) or old.get("schema_version") != 1
+            or old.get("state") != "ready" or type(old.get("uncertain")) is not bool
+            or type(new.get("uncertain")) is not bool or (old["uncertain"] and not new["uncertain"])
+            or new.get("update_stamp") != _report_stamp(root)):
+        raise ValueError("uninstall ledger ownership, state or report binding changed")
+    # The captured install roots AND the stock update footprint must cover every changed file.
+    a, b = old["entries"], new["entries"]
+    changed = {k for k in before.keys() | after.keys() if before.get(k) != after.get(k)}
+    changed |= {k for k in a.keys() | b.keys() if a.get(k) != b.get(k)}
+    observed_owner_drift = False
+    for name in changed:
+        old_entry = a.get(name)
+        if not any(name == r or name.startswith(r + "/") for r in old["roots"]):
+            if a.get(name) != b.get(name):
+                raise ValueError("uninstall ledger entry outside registered roots")
+            continue
+        if name not in before and name not in after:
+            raise ValueError("changed uninstall entry outside stock file footprint")
+        prior = before.get(name)
+        if old_entry is None and prior == after.get(name):
+            raise ValueError("uninstall ledger cannot adopt an unchanged owner file")
+        if old_entry and old_entry["after"] != _file_signature(prior):
+            if not new["uncertain"] or prior != after.get(name):
+                raise ValueError("uninstall ledger previous ownership does not match installed file")
+            observed_owner_drift = True
+        expected = {"before": old_entry["before"] if old_entry else _file_signature(prior, content=True),
+                    "after": _file_signature(after.get(name))}
+        if b.get(name) != expected:
+            raise ValueError("uninstall ledger original owner baseline or stock fingerprint changed")
+    if old["uncertain"] != new["uncertain"] and not observed_owner_drift:
+        raise ValueError("uninstall ledger uncertainty changed without observed owner drift")
+
+
+def _rebound_ledger(root, original, report_before, *, updated):
+    doc = json.loads(store.raw(original))
+    stamp = _report_stamp(root)
+    if _file_signature(report_before) != ({k: stamp[k] for k in ("kind", "mode", "sha256")} if stamp else None):
+        raise ValueError("original update report is not restored")
+    uncertain = json.loads(store.raw(updated))["uncertain"] or doc["uncertain"]
+    if doc["update_stamp"] == stamp and doc["uncertain"] == uncertain:
+        return original
+    doc.update(update_stamp=stamp, uncertain=uncertain)
+    raw = (json.dumps(doc, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+    return {"data": base64.b64encode(raw).decode(), "mode": original["mode"]}
 
 
 def _task(root, runtime, session):
@@ -171,8 +271,8 @@ def _prepare_install(directory, intent, snapshot_path):
     return journal
 
 
-def _unchanged(root, saved):
-    if (saved["context"] != pending._context(root) or saved["git"] != git_identity(root)
+def _unchanged(root, saved, *, expected_git=None):
+    if (saved["context"] != pending._context(root) or (expected_git or saved["git"]) != git_identity(root)
             or saved["files"] != pending.protected_files(root)
             or saved["install"] != _install_snapshot(root)):
         raise ValueError("project, prepared state or installation changed after capture")
@@ -267,6 +367,7 @@ paths = core._footprint_paths() + [Path.cwd() / '.ai/runtime/last-update-report.
 print(json.dumps({'paths': [str(p.relative_to(Path.cwd())) for p in paths],
  'version': core.pkg_version(),
  'hook_changes': hook_changes,
+ 'ledger_roots': module._uninstall_ops()._roots(core) if getattr(session_prepared_update, 'PREPARED_LEDGER_PROTOCOL', None) == 1 else None,
  'plan': {k: plan[k] for k in ('workitem_id', 'base_workflow', 'gates', 'task_hash')},
  'merge_driver': {'merge.' + driver.DRIVER_NAME + '.name': 'AI Ops: структурное слияние planning/plan.yaml',
                   'merge.' + driver.DRIVER_NAME + '.driver': 'python3 ' + shlex.quote(driver.DELIVERED) + ' %O %A %B'},
@@ -317,9 +418,9 @@ def _probe(root, source, directory, timeout, task, executable):
     return description
 
 
-def _preserved(root, saved, description):
+def _preserved(root, saved, description, *, expected_git=None):
     context = pending._context(root)
-    if (saved["git"] != git_identity(root) or saved["files"] != pending.protected_files(root)
+    if ((expected_git or saved["git"]) != git_identity(root) or saved["files"] != pending.protected_files(root)
             or any(context["binding"][k] != saved["context"]["binding"][k] for k in ("root", "head", "branch"))):
         raise ValueError("Git, session, claim or task artifacts changed during stock update")
     configs = [copy.deepcopy(c["config"]) for c in (saved["context"], context)]
@@ -391,7 +492,17 @@ def apply(root, snapshot_path, snapshot_sha, source, revision, *, timeout=180):
             description = _probe(root, source, Path(temporary).resolve(), timeout, task, executable)
         _source(source, revision)
         _unchanged(root, saved)
-        install = store.inventory(root, description["paths"])
+        old_ledger = _ledger(saved["git"])
+        before_dirs, after_dirs = {}, {}
+        install = store.inventory(root, description["paths"], directories=before_dirs if old_ledger else None)
+        if old_ledger:
+            record = json.loads(store.raw(old_ledger))
+            if (old_ledger["mode"] != 0o600 or record.get("roots") != description.get("ledger_roots")
+                    or not record.get("roots") or record.get("root") != str(root)
+                    or record.get("state") != "ready" or record.get("schema_version") != 1
+                    or type(record.get("uncertain")) is not bool or not isinstance(record.get("entries"), dict)
+                    or record.get("update_stamp") != _report_stamp(root)):
+                raise ValueError("original uninstall ledger cannot be verified against the pinned stock source")
         intent = {"kind": "prepared-session-update", "id": transaction, "root": str(root),
                   "source_revision": revision, "snapshot_sha256": snapshot_sha,
                   "schema_version": PREPARED_RECORD_VERSION, "snapshot_ref": "snapshot.json",
@@ -403,19 +514,30 @@ def apply(root, snapshot_path, snapshot_sha, source, revision, *, timeout=180):
             if result.returncode:
                 raise ValueError("stock installer failed; inspect before any rollback or retry")
             _source(source, revision)
-            context = _preserved(root, saved, description)
-            after = store.inventory(root, description["paths"])
+            after = store.inventory(root, description["paths"], directories=after_dirs if old_ledger else None)
+            created_dirs = {k: after_dirs[k] for k in after_dirs.keys() - before_dirs.keys()
+                            if any(k == r or k.startswith(r + "/") for r in description["ledger_roots"])}
+            directory_rows = {k: {"kind": "directory", "mode": v["mode"]} for k, v in created_dirs.items()}
+            new_ledger = _entry(Path(saved["git"]["gitdir"]) / LEDGER)
+            _ledger_transition(root, old_ledger, new_ledger, install, after | directory_rows)
+            expected_git = _with_ledger(saved["git"], new_ledger) if old_ledger else saved["git"]
+            context = _preserved(root, saved, description, expected_git=expected_git)
             task_after = {"data": base64.b64encode(store.encoded(_updated_task(task, transaction))).decode(),
                           "mode": saved["task"]["mode"]}
             rollback_description, rollback_before, rollback_after = _rollback_footprint(description, install, after)
             plan = {**intent, "description": rollback_description, "install_before": rollback_before,
                     "context": context, "install_after": rollback_after,
                     "task": {"path": str(path.relative_to(root)), "before": saved["task"], "after": task_after}}
+            if old_ledger:
+                plan["uninstall_ledger_after"] = new_ledger
+                plan["created_ledger_dirs"] = created_dirs
             plan_sha = store.create(directory / "plan.json", plan)
             journal.update(phase="applying", plan_sha256=plan_sha)
             store.update(directory / "journal.json", journal)
-            _preserved(root, saved, description)
+            _preserved(root, saved, description, expected_git=expected_git)
             _plan_snapshot(directory, plan)
+            if new_ledger and json.loads(store.raw(new_ledger))["update_stamp"] != _report_stamp(root):
+                raise ValueError("uninstall ledger report binding changed before task CAS")
             store.replace(path, task_after, saved["task"], staging=directory / "staging")
             journal["phase"] = "committed"
             store.update(directory / "journal.json", journal)
@@ -490,13 +612,13 @@ def _restore_file(path, before, after, staging):
         _recreate(path, before, staging)
 
 
-def _rollback_state(root, plan, snapshot):
+def _rollback_state(root, plan, snapshot, expected_git):
     current = pending.protected_files(root)
     task = plan["task"]
     if current.get(task["path"]) not in (task["before"], task["after"]):
         raise ValueError("task/input/verification changed; rollback refused")
     current[task["path"]] = task["before"]
-    if current != snapshot["files"] or git_identity(root) != snapshot["git"]:
+    if current != snapshot["files"] or git_identity(root) != expected_git:
         raise ValueError("claim, artifacts, Git or unrelated session changed; rollback refused")
     installed = store.inventory(root, plan["description"]["paths"])
     before, after = plan["install_before"], plan["install_after"]
@@ -526,7 +648,25 @@ def rollback(root, transaction, plan_sha):
         if journal.get("phase") == "rolling_back":
             for name in plan["install_before"].keys() - plan["install_after"].keys():
                 _discard_restore_stage(root / name, directory / "staging")
-        installed = _rollback_state(root, plan, snapshot)
+        identity = snapshot["git"]
+        ledger_after = plan.get("uninstall_ledger_after")
+        if ledger_after:
+            ledger_path = Path(identity["gitdir"]) / LEDGER
+            ledger_now = _entry(ledger_path)
+            if ledger_now != ledger_after or journal["phase"] == "rolled_back":
+                if (journal["phase"] not in ("rolling_back", "rolled_back")
+                        or ledger_now != _rebound_ledger(root, _ledger(identity), plan["install_before"].get(REPORT), updated=ledger_after)):
+                    raise ValueError("uninstall ledger rollback CAS conflict")
+            identity = _with_ledger(identity, ledger_now)
+        installed = _rollback_state(root, plan, snapshot, identity)
+        created_dirs = plan.get("created_ledger_dirs", {})
+        store.rollback_created_directories(root, created_dirs, plan["install_after"], journal["phase"])
+        result = {"id": transaction, "phase": "rolled_back", "accepted": False, "models": 0}
+        if journal["phase"] == "rolled_back":
+            if installed != plan["install_before"]:
+                raise ValueError("installation changed after rollback")
+            _unchanged(root, snapshot, expected_git=identity)
+            return result
         journal["phase"] = "rolling_back"
         store.update(directory / "journal.json", journal)
         task = plan["task"]
@@ -536,9 +676,17 @@ def rollback(root, transaction, plan_sha):
             before, current = plan["install_before"].get(name), installed.get(name)
             if current != before:
                 _restore_file(root / name, before, current, directory / "staging")
+        store.rollback_created_directories(root, created_dirs, plan["install_after"], "rolling_back", remove=True)
         if store.inventory(root, plan["description"]["paths"]) != plan["install_before"]:
             raise ValueError("prepared rollback incomplete")
-        _unchanged(root, snapshot)
+        if ledger_after:
+            rebound = _rebound_ledger(root, _ledger(snapshot["git"]), plan["install_before"].get(REPORT), updated=ledger_after)
+            if ledger_now != rebound:
+                store.replace(ledger_path, rebound, ledger_now)
+            identity = _with_ledger(snapshot["git"], rebound)
+        _unchanged(root, snapshot, expected_git=identity)
+        if ledger_after and json.loads(store.raw(rebound))["update_stamp"] != _report_stamp(root):
+            raise ValueError("restored uninstall ledger is no longer bound to the update report")
         journal["phase"] = "rolled_back"
         store.update(directory / "journal.json", journal)
-        return {"id": transaction, "phase": "rolled_back", "accepted": False, "models": 0}
+        return result

@@ -158,8 +158,11 @@ def stock_prepared(tmp_path, monkeypatch, request):
     sessions.git(primary, 'add', '-A')
     sessions.git(primary, 'add', '-f', '.ai/managed')
     sessions.git(primary, 'commit', '-qm', 'installed stock')
-    root = tmp_path / 'linked-stock'
-    sessions.git(primary, 'worktree', 'add', '-b', 'prepared-stock', str(root))
+    if getattr(request, 'param', None) == 'standalone-ledger':
+        root = primary
+    else:
+        root = tmp_path / 'linked-stock'
+        sessions.git(primary, 'worktree', 'add', '-b', 'prepared-stock', str(root))
     monkeypatch.setattr(codex_native, 'readiness', lambda *a, **k: {
         'ready': True, 'provider': 'codex-app-server', 'evidence': {'fixture': True}})
     monkeypatch.chdir(root)
@@ -590,3 +593,121 @@ def test_legacy_inline_prepared_plan_still_supplies_binding_and_rollback_snapsho
     assert update.runtime_binding(tmp_path, {**task,'prepared_update':transaction}) == plan['context']['binding']
     assert update._plan_snapshot(directory, pending._checked(directory/'plan.json',plan_sha)) == saved
     assert not (directory/'snapshot.json').exists()
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('stock_prepared', ['standalone-ledger'], indirect=True)
+def test_standalone_uninstall_ledger_binds_stock_update_and_restored_report(stock_prepared, tmp_path):
+    from ai_ops_kit.lifecycle import session_prepared_update as update
+    root, task, source, revision = stock_prepared
+    asset = Path('rules/delivery-directory-fixture/nested/article.md')
+    (source/asset).parent.mkdir(parents=True)
+    (source/asset).write_text('Generated fixture article.\n', encoding='utf-8')
+    sessions.git(source, 'add', str(asset))
+    sessions.git(source, 'commit', '-qm', 'fixture stock directory addition')
+    revision = sessions.git(source, 'rev-parse', 'HEAD')
+    delivered = root/'.ai/managed'/asset
+    ledger = root / '.git' / update.LEDGER
+    old = json.loads(ledger.read_bytes())
+    original_stamp = old.pop('update_stamp')
+    assert original_stamp == update._report_stamp(root)
+    original_git = update.git_identity(root)
+    old_task = task_path(root, task).read_bytes()
+    snapshot = tmp_path/'outside.json'
+    captured = update.capture(root, 'codex', 'owner', snapshot)
+    receipt = update.apply(root, snapshot, captured['sha256'], source, revision)
+    after = ledger.read_bytes()
+    updated = json.loads(after)
+    assert updated['update_stamp'] == update._report_stamp(root) != original_stamp
+    assert receipt['phase'] == 'committed' and not receipt['accepted']
+    assert delivered.read_bytes() == (source/asset).read_bytes()
+    current_task = task_path(root, task).read_bytes()
+    owner_dir = delivered.parent/'owner-empty-dir'
+    owner_dir.mkdir()
+    with pytest.raises(ValueError, match='directory has concurrent changes'):
+        update.rollback(root, receipt['id'], receipt['plan_sha256'])
+    assert task_path(root, task).read_bytes() == current_task and owner_dir.is_dir()
+    owner_dir.rmdir()
+    owner_change = {**updated, 'uncertain': not updated['uncertain']}
+    ledger.write_bytes(store.encoded(owner_change))
+    with pytest.raises(ValueError, match='ledger rollback CAS conflict'):
+        update.rollback(root, receipt['id'], receipt['plan_sha256'])
+    assert json.loads(ledger.read_bytes()) == owner_change and task_path(root, task).read_bytes() == current_task
+    ledger.write_bytes(after)
+    result = update.rollback(root, receipt['id'], receipt['plan_sha256'])
+    assert result['phase'] == 'rolled_back'
+    restored = json.loads(ledger.read_bytes())
+    assert restored.pop('update_stamp') == update._report_stamp(root)
+    assert restored == old and task_path(root, task).read_bytes() == old_task
+    assert update.git_identity(root) == update._with_ledger(original_git, store.read(ledger))
+    assert not delivered.parent.parent.exists()
+    journal = pending._transaction(root, receipt['id'])/'journal.json'
+    before_retry = journal.stat()
+    assert update.rollback(root, receipt['id'], receipt['plan_sha256']) == result
+    assert journal.stat().st_ino == before_retry.st_ino and journal.stat().st_mtime_ns == before_retry.st_mtime_ns
+    ledger.write_bytes(store.encoded(owner_change))
+    with pytest.raises(ValueError, match='ledger rollback CAS conflict'):
+        update.rollback(root, receipt['id'], receipt['plan_sha256'])
+    assert json.loads(ledger.read_bytes()) == owner_change and task_path(root, task).read_bytes() == old_task
+
+
+@pytest.mark.parametrize('damage', ['baseline', 'missing', 'extra', 'outside', 'stamp', 'uncertain', 'claims', 'adopt-unchanged'])
+def test_ledger_drift_cannot_widen_installer_authority(tmp_path, damage):
+    from ai_ops_kit.lifecycle import session_prepared_update as update
+    def entry(raw):
+        return {'mode':0o600, 'data':base64.b64encode(raw).decode()}
+    def serialized(doc):
+        return entry(store.encoded(doc))
+    path = '.ai/managed/changed'
+    before, after = {path:entry(b'old')}, {path:entry(b'new')}
+    old_row = {'before':update._file_signature(entry(b'owner'),content=True), 'after':update._file_signature(before[path])}
+    new_row = {**old_row, 'after':update._file_signature(after[path])}
+    old = {'entries':{path:old_row}, 'root':str(tmp_path), 'roots':['.ai/managed'], 'schema_version':1,
+           'state':'ready', 'uncertain':True, 'update_stamp':None}
+    new = {**old, 'entries':{path:new_row}}
+    update._ledger_transition(tmp_path, serialized(old), serialized(new), before, after)
+    if damage == 'baseline':
+        new_row['before'] = None
+    elif damage == 'missing':
+        del new['entries'][path]
+    elif damage == 'extra':
+        new['entries']['.ai/managed/unobserved'] = new_row
+    elif damage == 'outside':
+        new['entries']['owner-file'] = new_row
+    elif damage == 'uncertain':
+        new['uncertain'] = False
+    elif damage == 'adopt-unchanged':
+        owner = '.ai/managed/unchanged'
+        before[owner] = after[owner] = entry(b'owner')
+        new['entries'][owner] = {'before':update._file_signature(before[owner], content=True),
+                                  'after':update._file_signature(after[owner])}
+    elif damage == 'stamp':
+        new['update_stamp'] = {'sha256':'unrelated'}
+    else:
+        new['roots'] = ['.git/ai-ops/claims']
+    with pytest.raises(ValueError, match='ledger|entry|footprint'):
+        update._ledger_transition(tmp_path, serialized(old), serialized(new), before, after)
+
+
+@pytest.mark.parametrize('was_uncertain', [False, True])
+def test_stock_refreshes_existing_row_for_untouched_owner_bytes(tmp_path, was_uncertain):
+    from ai_ops_kit.lifecycle import session_prepared_update as update
+    def entry(data):
+        return {'mode':0o644, 'data':base64.b64encode(data).decode()}
+    def record(doc):
+        return {**entry(store.encoded(doc)), 'mode':0o600}
+    owner = {'AGENTS.md':entry(b'owner edited text')}
+    row = {'before':update._file_signature(entry(b'initial owner text'), content=True),
+           'after':update._file_signature(entry(b'old installed text'))}
+    original = {'schema_version':1,'root':str(tmp_path),'state':'ready','uncertain':was_uncertain,
+                'roots':['AGENTS.md'],'entries':{'AGENTS.md':row},'update_stamp':None}
+    refreshed = {**row, 'after':update._file_signature(owner['AGENTS.md'])}
+    current = {**original,'uncertain':True,'entries':{'AGENTS.md':refreshed}}
+    update._ledger_transition(tmp_path, record(original), record(current), owner, owner)
+    rebound = update._rebound_ledger(tmp_path, record(original), None, updated=record(current))
+    assert json.loads(store.raw(rebound)) == {**original,'uncertain':True}
+    if not was_uncertain:
+        with pytest.raises(ValueError, match='without observed owner drift'):
+            update._ledger_transition(tmp_path, record({**current,'uncertain':False}), record(current), owner, owner)
+    with pytest.raises(ValueError, match='previous ownership'):
+        update._ledger_transition(tmp_path, record(original), record(current), owner, {'AGENTS.md':entry(b'different')})
