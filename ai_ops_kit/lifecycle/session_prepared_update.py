@@ -219,7 +219,9 @@ with tempfile.TemporaryDirectory(prefix='ai-ops-hook-preview-') as preview:
   if before[name] is not None:
    (target / name).parent.mkdir(parents=True, exist_ok=True)
    shutil.copy2(path, target / name)
- core.ensure_team_session(target)
+ admission = core.ensure_team_session(target)
+ if any(action.get('action') == 'blocked' for action in admission['actions']):
+  raise ValueError('source cannot retain the trusted session definitions')
  # Prepared update preserves optional lint definitions; lifecycle compatibility is still mandatory.
  module._lint_hook_setup().ensure_lint_hook(target, preserve=True)
  module._lint_hook_setup().ensure_lint_hook(target, runtime='codex', preserve=True)

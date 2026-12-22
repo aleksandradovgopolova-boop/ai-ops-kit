@@ -675,7 +675,9 @@ def main(argv=None):
             detail = "чтение hook отменено" if isinstance(exc, KeyboardInterrupt) else str(exc)
             reason = f"AI Ops: {detail}. Сохранённая задача не считается принятой."
             event = payload.get("hook_event_name") if isinstance(payload, dict) else None
-            print(json.dumps(_hook_refuse(event, reason), ensure_ascii=False))
+            # Без корректного имени события повреждённый payload нельзя считать новым запросом.
+            response = _hook_refuse(event, reason) if isinstance(event, str) else _hook_stop(reason)
+            print(json.dumps(response, ensure_ascii=False))
             return 0
         if isinstance(exc, KeyboardInterrupt):
             raise

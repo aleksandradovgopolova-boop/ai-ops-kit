@@ -398,6 +398,11 @@ time.sleep(30)
             assert not process_alive(rpc.process.pid)
         rpc.close()
         assert rpc.process.returncode is not None
+        # killpg доставляет сигнал, но wait() синхронизирует только leader.
+        # Проверяем завершение потомка в ограниченный срок, а не порядок планирования ОС.
+        deadline=time.monotonic()+2
+        while process_alive(child) and time.monotonic()<deadline:
+            time.sleep(0.01)
         assert not process_alive(child)
     finally:
         rpc.close()
