@@ -200,7 +200,11 @@ def replace(path, entry, expected, *, staging=None, atomic=False):
 
 def create(path, value):
     """Create-only private evidence. Never truncate a prior snapshot or plan."""
-    data = encoded(value)
+    return create_bytes(path, encoded(value))
+
+
+def create_bytes(path, data):
+    """Publish exact evidence bytes without normalizing an existing captured document."""
     if len(data) > LIMIT:
         raise ValueError("migration evidence exceeds 128 MiB")
     with parent(path, create=True) as (directory, name):
@@ -228,7 +232,33 @@ def update(path, value):
     replace(path, {"data": base64.b64encode(encoded(value)).decode(), "mode": 0o600}, read(path, atomic=True), atomic=True)
 
 
-def inventory(root, prefixes, *, exclude=()):
+def _dir_identity(fd):
+    info = os.fstat(fd)
+    return {"device": info.st_dev, "inode": info.st_ino, "mode": stat.S_IMODE(info.st_mode)}
+
+
+def rollback_created_directories(root, created, files, phase, *, remove=False):
+    known = set(created) | files.keys()
+    for name in sorted(created, key=lambda item: len(Path(item).parts), reverse=True):
+        path = Path(root) / name
+        try:
+            with parent(path / "child") as (fd, _):
+                if (phase == "rolled_back" or _dir_identity(fd) != created[name]
+                        or any(name + "/" + child not in known for child in os.listdir(fd))):
+                    raise ValueError("new stock directory has concurrent changes; rollback refused")
+                if remove:
+                    with parent(path) as (parentfd, leaf):
+                        current = os.stat(leaf, dir_fd=parentfd, follow_symlinks=False)
+                        if (current.st_dev, current.st_ino) != (created[name]["device"], created[name]["inode"]):
+                            raise ValueError("new stock directory changed before rollback removal")
+                        os.rmdir(leaf, dir_fd=parentfd)
+                        os.fsync(parentfd)
+        except FileNotFoundError:
+            if phase not in ("rolling_back", "rolled_back"):
+                raise
+
+
+def inventory(root, prefixes, *, exclude=(), directories=None):
     files = {}
     total = 0
     for prefix in prefixes:
@@ -238,7 +268,14 @@ def inventory(root, prefixes, *, exclude=()):
         paths = [base]
         if base.is_dir() and not base.is_symlink():
             paths = []
-            for directory, dirs, names in os.walk(base, followlinks=False):
+            def failed(error):
+                raise error
+            for directory, dirs, names in os.walk(base, followlinks=False, onerror=failed if directories is not None else None):
+                if directories is not None:
+                    if len(directories) >= 50000:
+                        raise ValueError("too many directories in stock migration inventory")
+                    with parent(Path(directory) / "child") as (fd, _):
+                        directories[Path(directory).relative_to(root).as_posix()] = _dir_identity(fd)
                 dirs[:] = [name for name in dirs if (Path(directory) / name).relative_to(root).as_posix() not in (AREA, *exclude)]
                 for name in dirs:
                     if (Path(directory) / name).is_symlink():

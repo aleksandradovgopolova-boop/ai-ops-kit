@@ -256,10 +256,11 @@ def test_missing_active_pointer_preserves_saved_task(project, entry):
         with pytest.raises(ValueError, match="active.json"):
             cli.initial_intake(project, "codex", "native", "new")
     elif entry == "UserPromptSubmit":
-        # Hook fail-closed: decision:block вместо сырого ValueError на wire.
+        # Ошибка записи поступает в контекст, без изменения задачи.
         refused = cli.hook("codex", payload)
-        assert refused.get("decision") == "block" and "continue" not in refused, refused
-        assert "active.json" in refused["reason"]
+        assert "decision" not in refused and "continue" not in refused
+        assert "degraded" in refused["hookSpecificOutput"]["additionalContext"]
+        assert "active.json" in refused["hookSpecificOutput"]["additionalContext"]
     else:
         with pytest.raises(ValueError, match="active.json"):
             cli.hook("codex", payload)

@@ -778,6 +778,7 @@ def test_invalid_hook_payload_cannot_request_a_paid_continuation(raw, monkeypatc
     assert "не считается принятой" in result["stopReason"]
 
 
+
 def test_disabled_hooks_are_diagnosed(project):
     path = project / ".claude/settings.json"
     doc = json.loads(path.read_text(encoding="utf-8"))

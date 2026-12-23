@@ -29,13 +29,17 @@ def test_actual_registry_reports_unavailable_publisher_without_changing_inputs(t
     monkeypatch.setattr(resume.review_verdict, 'load_model_receipt', missing)
     result = resume.specialist_route(tmp_path, action)
     assert reads == ['runtimes.yaml'] and action == before
-    assert result['next_action'] == 'await_external_evidence' and not result['jobs']
+    assert result['next_action'] == 'continue_product_work' and not result['jobs']
     job, = result['model_jobs']
     assert job['receipt_status'] == 'missing' and job['producer']['status'] == 'unsupported'
     assert job['producer']['native_dispatch'] is False and not job['verdict_present']
     blocker, = result['integration_blockers']
     assert blocker['owner'] == 'kit-host-integration'
     assert blocker['code'] == 'native_model_receipt_producer_unsupported'
+    assert blocker['blocks_development'] is False and blocker['blocks_acceptance'] is True
+    assert result['development']['status'] == 'continue'
+    assert result['development']['accepted'] is False and result['development']['ready'] is False
+    assert result['development']['authorization'] == 'existing'
     assert blocker['next_actions'] == ['qualify_host_receipt_producer', 'provide_qualified_human_review']
     assert not list(tmp_path.iterdir())
 
@@ -50,7 +54,7 @@ def test_unqualified_registry_cannot_enable_native_dispatch(tmp_path, monkeypatc
     assert result['model_jobs'][0]['producer']['status'] == 'unknown'
     assert result['model_jobs'][0]['producer']['native_dispatch'] is False
     assert result['integration_blockers'][0]['code'].endswith('_unknown')
-    assert result['next_action'] == 'await_external_evidence'
+    assert result['next_action'] == 'continue_product_work'
 
 
 def test_unreadable_registry_is_unknown_not_an_available_producer(tmp_path, monkeypatch):
@@ -87,6 +91,8 @@ def test_unusable_receipt_remains_rejected_and_is_not_missing(tmp_path, monkeypa
     result = resume.specialist_route(tmp_path, handoff())
     assert result['model_jobs'][0]['receipt_status'] == 'unusable'
     assert result['model_jobs'][0]['status'] == 'awaiting_external_evidence'
+    assert result['next_action'] == 'continue_product_work'
+    assert result['development']['acceptance_status'] == 'pending'
     assert result['integration_blockers'] == []
     assert not list(tmp_path.iterdir())
 
@@ -124,6 +130,9 @@ def test_real_native_wait_preserves_task_and_does_not_spend_a_continuation(tmp_p
     action = completion.response(root, waiting)['host_actions']
     assert reads and action['integration_blockers'][0]['owner'] == 'kit-host-integration'
     assert not action['jobs'] and action['model_jobs'][0]['producer']['native_dispatch'] is False
+    assert action['next_action'] == 'continue_product_work'
+    assert action['development']['status'] == 'continue'
+    assert action['development']['retry_without_new_evidence'] is False
     assert before == {str(p.relative_to(folder)): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
     assert stop(root)['continue'] is False
     saved = sessions.load(root, 'codex', 'complete')

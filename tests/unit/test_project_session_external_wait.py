@@ -46,7 +46,9 @@ def test_actual_dynamic_gate_becomes_external_wait_without_generic_review_or_sta
     monkeypatch.setattr(completion,'review_jobs',lambda *a,**k:pytest.fail('generic reviewer for external security'))
     action = completion.response(project,saved)['host_actions']
     assert action['status']=='awaiting_external_evidence'
-    assert action['next_action']=='resolve_external_gate' and action['gates']==[security]
+    assert action['next_action']=='continue_product_work' and action['gates']==[security]
+    assert action['development']['status']=='continue'
+    assert action['development']['accepted'] is False and action['development']['ready'] is False
     assert not action['jobs'] and not action['required_before_final_answer'] and not action['retry_without_new_evidence']
     assert not sessions.verify(project,'codex','complete')['accepted']
     reply = cli.hook('codex',{'cwd':str(project),'session_id':'complete','turn_id':'turn-one',
