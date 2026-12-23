@@ -57,7 +57,7 @@ agents:
   file: agents/core/implementation-integrator.md
   domain: core
   purpose: Объединяет результаты нескольких исполнителей в согласованное изменение и отвечает за интеграционную
-    целостность; адресная advisory-проверка нативных AI-конфигов перед handoff при доступном CLI
+    целостность
   review_mode: writer
   vendor_neutral: true
   source_version: '2.1'
