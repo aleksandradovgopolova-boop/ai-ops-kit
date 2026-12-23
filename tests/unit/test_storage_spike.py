@@ -5,8 +5,10 @@
 """
 from __future__ import annotations
 
+import importlib.machinery
 import json
 import multiprocessing as mp
+import sys
 import time
 from pathlib import Path
 
@@ -14,6 +16,20 @@ import pytest
 
 from ai_ops_kit.devtools import storage_spike as spike
 from ai_ops_kit.shared import lifecycle_store
+
+
+@pytest.fixture
+def run_parallel(monkeypatch):
+    """Spawn наследует sys.path pytest-worker, а не уже импортированные modules.
+
+    Другие тесты могут поставить урезанную child-копию перед parent: в ней нет devtools.
+    Выбираем тот же исходник, который этот тест уже импортировал, только на время spawn.
+    """
+    def run(*args, **kwargs):
+        with monkeypatch.context() as scoped:
+            scoped.syspath_prepend(str(Path(spike.__file__).resolve().parents[2]))
+            return spike.run_parallel(*args, **kwargs)
+    return run
 
 
 @pytest.mark.unit
@@ -27,11 +43,20 @@ def test_built_journal_is_accepted_by_kit_reader(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
-def test_concurrent_journal_append_writes_every_event(tmp_path: Path) -> None:
+def test_concurrent_journal_append_writes_every_event(tmp_path: Path, monkeypatch, run_parallel) -> None:
     """positive + side-effect: процессы с общим стартом дописали ровно P×K целых событий."""
     jp = tmp_path / "lifecycle-journal.jsonl"
 
-    run = spike.run_parallel(spike._w_journal, 2, (str(jp), 5), work_timeout=30)
+    # Воспроизводим конфликт со слоем дочки: одноимённый пакет без devtools.
+    shadow = tmp_path / "shadow" / "ai_ops_kit"
+    shadow.mkdir(parents=True)
+    (shadow / "__init__.py").write_text("", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(shadow.parent))
+    before_path = sys.path.copy()
+    selected = importlib.machinery.PathFinder.find_spec("ai_ops_kit", sys.path)
+    assert Path(selected.origin).resolve() == (shadow / "__init__.py").resolve()
+    run = run_parallel(spike._w_journal, 2, (str(jp), 5), work_timeout=30)
+    assert sys.path == before_path
     result = spike.check_journal(jp, 10)
 
     assert run["worker_failures"] == 0 and run["exit_codes"] == [0]
@@ -99,11 +124,11 @@ def _worker_missing_barrier(path, wid, k, barrier, out):
 
 
 @pytest.mark.unit
-def test_missing_worker_breaks_barrier_and_reaps_children(tmp_path: Path) -> None:
+def test_missing_worker_breaks_barrier_and_reaps_children(tmp_path: Path, run_parallel) -> None:
     before = {p.pid for p in mp.active_children()}
     t0 = time.monotonic()
     with pytest.raises(RuntimeError, match="worker startup barrier failed"):
-        spike.run_parallel(_worker_missing_barrier, 2, (str(tmp_path / "journal"), 1),
+        run_parallel(_worker_missing_barrier, 2, (str(tmp_path / "journal"), 1),
                            start_timeout=5, work_timeout=1)
     assert time.monotonic() - t0 < 15
     assert {p.pid for p in mp.active_children()} <= before
@@ -118,10 +143,10 @@ def _worker_missing_result(path, wid, k, barrier, out):
 
 
 @pytest.mark.unit
-def test_missing_result_fails_with_worker_cleanup(tmp_path: Path) -> None:
+def test_missing_result_fails_with_worker_cleanup(tmp_path: Path, run_parallel) -> None:
     before = {p.pid for p in mp.active_children()}
     with pytest.raises(RuntimeError, match="worker result timed out"):
-        spike.run_parallel(_worker_missing_result, 2, (str(tmp_path / "journal"), 1),
+        run_parallel(_worker_missing_result, 2, (str(tmp_path / "journal"), 1),
                            work_timeout=2)
     assert all((tmp_path / f"journal.{wid}").read_text(encoding="utf-8") == "started"
                for wid in range(2))
@@ -137,10 +162,10 @@ def _worker_stuck_after_result(path, wid, k, barrier, out):
 
 
 @pytest.mark.unit
-def test_stuck_worker_after_result_is_terminated(tmp_path: Path) -> None:
+def test_stuck_worker_after_result_is_terminated(tmp_path: Path, run_parallel) -> None:
     before = {p.pid for p in mp.active_children()}
     with pytest.raises(RuntimeError, match="worker exit timed out"):
-        spike.run_parallel(_worker_stuck_after_result, 2, (str(tmp_path / "journal"), 1),
+        run_parallel(_worker_stuck_after_result, 2, (str(tmp_path / "journal"), 1),
                            work_timeout=2)
     assert (tmp_path / "journal.0").read_text(encoding="utf-8") == "reported"
     assert {p.pid for p in mp.active_children()} <= before
