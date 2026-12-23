@@ -172,11 +172,11 @@ tools:
   - id: agnix
     protocol: cli
     deterministic: true
-    purpose: "линтер AI-конфигов (SKILL.md, CLAUDE.md, hooks, MCP): 156 правил, auto-fix, LSP; дополняет validate_references и rules/meta/skill-authoring"
+    purpose: "Адресный advisory-линтер нативных AI-конфигов: hooks, MCP, лимит AGENTS.md; процедура commands/maintenance/ai-audit-agents.md. Не заменяет штатные гейты"
     permission_level: local
     provides: [ai_config_lint]
-    source: "github: avifenesh/agnix (лицензию проверить до adoption)"
-    status: declared
+    source: "github: avifenesh/agnix v0.66.2 (MIT OR Apache-2.0; внешний CLI, не устанавливается китом)"
+    status: documented
   - id: rendergit
     protocol: cli
     deterministic: true
