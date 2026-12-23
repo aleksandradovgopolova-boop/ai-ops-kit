@@ -886,9 +886,6 @@ required_checks_lifecycle:
   "package-quality / security-scan":
     responsible_role: security-reviewer
     retirement_condition: "Риски диффа проверяет эквивалентный обязательный сканер; замену согласовал владелец безопасности."
-  "package-quality / smoke-macos":
-    responsible_role: final-verifier
-    retirement_condition: "macOS снята из поддержки либо тот же критический путь на macOS исполняет эквивалентный набор."
   "package-quality / upgrade-path":
     responsible_role: devops-engineer
     retirement_condition: "Обновление предыдущего выпуска не поддерживается либо его реально проверяет эквивалентный сценарий."

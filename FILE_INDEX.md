@@ -858,7 +858,8 @@ workflow (release.yml: VERSION в main -> тег + Release; идемпотент
 - `tests/unit/test_performance_baseline_workflow.py` — триггеры, pinned actions и выбор базы гейта скорости и памяти.
 - `tests/unit/test_storage_spike.py` — проверки целостности замера #1415 не врут: целый журнал целый, разорванная строка и пропуск seq ловятся, конкурентная дозапись действительно происходит.
 - `tests/unit/test_perf_gate.py` — парное время, память против принятой базы, отказы до команд и повторный разбор CI-квитанций 13.11.2026.
-- `.github/workflows/package-quality.yml`
+- `.github/workflows/package-quality.yml` — обязательный пакетный CI; конечные лимиты исполнения
+- `.github/workflows/macos-compatibility.yml` — отдельный наблюдательный macOS smoke, не блокирует PR/выпуск
 - `.github/workflows/pr-smoke.yml`
 - `.github/workflows/uv-pilot.yml` — пилот воспроизводимого dev-окружения parent (advisory)
 - `.github/workflows/release.yml`

@@ -20,14 +20,7 @@ on:
   # полный обязательный набор на КАЖДЫЙ merge в main больше не гоняется — только на релизном SHA.
   # Решение владельца (merge queue на его плане недоступен). Не возвращать `push: [main]` без переноса
   # финального гейта обратно: это снова даст дубль PR↔merge, ради снятия которого триггер и убран.
-  workflow_call:          # release.yml вызывает полный гейт на точном релизном SHA (reusable)
-    inputs:
-      # Наблюдательный smoke-macos в релизном гейте не нужен: он не блокирует по замыслу и уже прошёл
-      # на PR выпуска. А машина macOS, которую GitHub не выдал, роняет джобу ДО шагов — мимо
-      # continue-on-error — и держала тег (выпуск 4.16.1, 03.12.2026). release передаёт true.
-      # Вход «пропустить», а не «включить»: на pull_request `inputs` пуст, а пустое значение в
-      # выражениях GitHub равно false — условие `!= false` выключило бы джобу и на PR.
-      skip_advisory_macos: {type: boolean, default: false}
+  workflow_call: {}     # release.yml вызывает только обязательный пакетный гейт
   workflow_dispatch: {}  # ручной запуск перед release
 
 # Lane A1: минимальные привилегии — workflow получает только чтение контента.
@@ -57,6 +50,8 @@ jobs:
     # только к самим PR.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    # Fast-группы обычно занимают несколько минут; slow/selftests имеют отдельный запас.
+    timeout-minutes: ${{ startsWith(matrix.group, 'fast-') && 15 || 35 }}
     strategy:
       fail-fast: false
       matrix:
@@ -125,6 +120,7 @@ jobs:
   # намеренно (класс «поломка», не стиль) и потому исполняется как блокирующий, а не advisory.
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       # fetch-depth: 0 — не украшение: `towncrier check --compare-with origin/main` сравнивает
       # ветку с базой, и на shallow-клоне базы просто нет (гейт молча не нашёл бы diff).
@@ -271,6 +267,7 @@ jobs:
   security-scan:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {fetch-depth: 0}   # нужна история для git diff против origin/main
@@ -292,6 +289,7 @@ jobs:
   delivered-footprint:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {fetch-depth: 0}   # нужен origin/main как база превью слияния
@@ -317,6 +315,7 @@ jobs:
   clean-install:
     needs: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # НЕ матрица осознанно: матрица переименовала бы контекст статуса в `clean-install (3.12)`, а
     # branch protection держит required-контекст `clean-install` по ИМЕНИ — переименование осиротило
     # бы его, и все PR зависли бы BLOCKED (ровно инцидент python39-compat, ради которого заведён
@@ -340,6 +339,7 @@ jobs:
   upgrade-path:
     needs: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # НЕ матрица осознанно (та же причина, что у clean-install): переименование джобы в
     # `upgrade-path (3.12)` осиротило бы required-контекст `upgrade-path` в branch protection.
     # 3.13 покрывает `pipeline-e2e (3.13)`; механика обновления версие-независима.
@@ -355,6 +355,7 @@ jobs:
   pipeline-e2e:
     needs: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -380,20 +381,3 @@ jobs:
           AI_OPS_PR_DRAFT: ${{ toJSON(github.event.pull_request.draft) }}
           AI_OPS_PIPELINE_PYTHON: ${{ matrix.python-version }}
         run: bash .github/ci-groups/pipeline-e2e.sh
-
-  # macOS advisory (F-10): разработка идёт на macOS, а CI её не видел — платформа владельца не
-  # проверялась. Джоба НАБЛЮДАЕТ её на быстром срезе (critical_path), но НЕ блокирует
-  # (continue-on-error): реальные отличия macOS/Linux (NFC/NFD имён, case-sensitivity) станут видны,
-  # а не спрячутся. НЕ в required-контекстах branch protection — красный здесь PR не держит.
-  smoke-macos:
-    needs: lint
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && !inputs.skip_advisory_macos
-    runs-on: macos-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with: {python-version-file: .python-version}
-      - run: pip install 'pyyaml==6.*' 'pytest==9.*' 'pytest-xdist==3.*' 'hypothesis==6.*'
-      - name: "macOS advisory: critical_path на платформе владельца (не блокирует)"
-        run: python3 -m pytest -m critical_path -q

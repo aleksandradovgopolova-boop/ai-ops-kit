@@ -295,9 +295,9 @@ def release_run(root, *, publishing=True, reused=False):
         jobs = [j for j in jobs if not j["name"].startswith("full-gate / ")]
         jobs.insert(1, {"name": "full-gate", "status": "completed", "conclusion": "skipped"})
     # Фактический профиль stock release run 41065592704: две PR-only jobs неприменимы; наблюдательный
-    # smoke-macos в релизе не запускается (skip_advisory_macos: true — невыданная машина держала тег 4.16.1).
+    # smoke-macos теперь в отдельном наблюдательном workflow.
     for job in jobs:
-        if job["name"] in {"full-gate / security-scan", "full-gate / delivered-footprint", "full-gate / smoke-macos"}:
+        if job["name"] in {"full-gate / security-scan", "full-gate / delivered-footprint"}:
             job["conclusion"] = "skipped"
     jobs.append({"name": "release", "status": "in_progress" if publishing else "completed",
                  "conclusion": None if publishing else "success", "steps": [
