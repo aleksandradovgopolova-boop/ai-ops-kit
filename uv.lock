@@ -38,7 +38,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'test'", specifier = ">=9.2.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=7.1.0" },
     { name = "pytest-cov", marker = "extra == 'test'", specifier = ">=7.1.0" },
-    { name = "pyyaml", specifier = ">=6.0.4" },
+    { name = "pyyaml", specifier = ">=6.0.5" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17.7" },
 ]
 provides-extras = ["test", "dev"]
