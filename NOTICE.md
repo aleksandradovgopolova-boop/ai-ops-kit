@@ -39,8 +39,8 @@
   код-ревью (requesting/receiving) в `rules/quality/code-review-etiquette.yaml`; код не
   копировался. Multi-agent-скиллы не брались: кит использует bounded concurrent parallel-2 под
   гейтами (`ai_ops_kit/engine/parallel_live.py`), а не произвольный multi-agent рой.
-- **agnix** (https://github.com/avifenesh/agnix) — задекларирован как опциональный
-  линтер AI-конфигов (`registry/tools.yaml`, status: declared); не вендорился.
+- **agnix** (https://github.com/avifenesh/agnix) — MIT OR Apache-2.0; опциональный
+  адресный линтер AI-конфигов (v0.66.2, `registry/tools.yaml`); не вендорился.
 - **rendergit** (https://github.com/karpathy/rendergit, BSD0) — задекларирован как
   опциональный инструмент «репозиторий → одностраничный HTML» (`registry/tools.yaml`,
   status: declared); не вендорился.

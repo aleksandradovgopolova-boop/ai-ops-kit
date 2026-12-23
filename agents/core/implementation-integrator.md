@@ -4,7 +4,7 @@ type: agent
 title: Implementation Integrator
 domain: core
 status: active
-version: 2.0
+version: 2.1
 mode: read-write
 vendor_neutral: true
 ---
@@ -24,6 +24,12 @@ vendor_neutral: true
 5. Выполнить только необходимые интеграционные правки.
 6. Запустить общие build, tests, lint и contract checks.
 7. Передать итог на независимую проверку.
+
+Только если diff меняет нативные AI-конфиги, перед handoff выполни адресную advisory-проверку Agnix
+по `.ai/managed/commands/maintenance/ai-audit-agents.md` (в parent — `commands/maintenance/ai-audit-agents.md`).
+Используй лишь уже разрешённый политикой shell и доверенный установленный CLI указанной версии;
+если недоступно — отметь «не проверено» с причиной в Integration Report. Передай найденные сигналы
+и охват судье; не повторяй проверку неизменных входов, не расширяй полномочия и не добавляй CI.
 
 ## Запреты
 

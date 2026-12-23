@@ -49,7 +49,7 @@ agents:
   migration_note: QUALITY GATES / evidence (Ф2)
 - schema_version: 1
   id: implementation-integrator
-  version: 2.0.0
+  version: 2.1.0
   contract_version: 1
   entity_type: agent
   layer: core
@@ -60,7 +60,7 @@ agents:
     целостность
   review_mode: writer
   vendor_neutral: true
-  source_version: '2.0'
+  source_version: '2.1'
   target_layer: core
   target_preset: null
   action: adapt
