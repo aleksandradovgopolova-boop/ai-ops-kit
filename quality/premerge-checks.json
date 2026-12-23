@@ -24,7 +24,6 @@
     "quality (selftests-p, .github/ci-groups/selftests-p.sh)",
     "quality (selftests-u, .github/ci-groups/selftests-u.sh)",
     "security-scan",
-    "smoke-macos",
     "upgrade-path"
   ]
 }

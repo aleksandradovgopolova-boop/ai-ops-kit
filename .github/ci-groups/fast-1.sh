@@ -9,4 +9,4 @@ set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1 # байткод в дереве ломает проверку целостности managed
 cd "$(dirname "$0")/../.."
 # Contract tests belong to contracts; pipeline keeps the full suite on draft/other Python/non-PR.
-python3 -m pytest -n auto --dist loadfile tests/ --ignore=tests/contracts --ignore=tests/unit/test_module_size.py --ignore=tests/unit/test_validate_func_size.py --ignore=tests/unit/test_swallowed_exceptions.py -q -m "not slow" --ci-shard 1/4
+python3 -m pytest -o faulthandler_timeout=60 -n auto --dist loadfile tests/ --ignore=tests/contracts --ignore=tests/unit/test_module_size.py --ignore=tests/unit/test_validate_func_size.py --ignore=tests/unit/test_swallowed_exceptions.py -q -m "not slow" --ci-shard 1/4

@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import copy
+import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -14,10 +16,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 FILES = ['tests/unit/test_module_size.py', 'tests/unit/test_validate_func_size.py',
          'tests/unit/test_swallowed_exceptions.py']
-DEPENDENTS = ('quality', 'clean-install', 'upgrade-path', 'pipeline-e2e', 'smoke-macos')
+DEPENDENTS = ('quality', 'clean-install', 'upgrade-path', 'pipeline-e2e')
 CONDITIONS = {
     'quality': "github.event_name != 'pull_request' || github.event.pull_request.draft == false",
-    'smoke-macos': "(github.event_name != 'pull_request' || github.event.pull_request.draft == false) && !inputs.skip_advisory_macos",
 }
 
 
@@ -54,8 +55,6 @@ def test_real_workflows_wait_for_preflight_without_new_jobs_or_conditions():
     assert_dependencies(data)
     assert set(data['jobs']) == set(DEPENDENTS) | {'lint', 'security-scan', 'delivered-footprint'}
     assert data['jobs']['quality']['if'] == "github.event_name != 'pull_request' || github.event.pull_request.draft == false"
-    assert data['jobs']['smoke-macos']['if'] == (
-        "(github.event_name != 'pull_request' || github.event.pull_request.draft == false) && !inputs.skip_advisory_macos")
     smoke = workflow('pr-smoke')['jobs']
     assert smoke['windows-team-hook']['needs'] == 'smoke'
     assert smoke['windows-team-hook']['if'] == smoke['smoke']['if']
@@ -132,3 +131,68 @@ def test_actual_preflight_passes_clean_repo_and_refuses_real_defects(corpus, mod
             assert witness.read_text(encoding='utf-8') == payload
     finally:
         witness.unlink(missing_ok=True)
+
+
+def test_macos_smoke_is_separate_visible_and_not_a_merge_or_release_gate():
+    package = workflow()
+    mac = workflow('macos-compatibility')
+    assert 'smoke-macos' not in package['jobs']
+    assert set(mac['jobs']) == {'smoke-macos'}
+    assert mac[True]['pull_request'] == package[True]['pull_request']
+    assert mac[True]['push'] == package[True]['push']
+    assert 'workflow_call' not in mac[True]
+    assert 'macos-compatibility' not in workflow('runner-retry')[True]['workflow_run']['workflows']
+    job = mac['jobs']['smoke-macos']
+    assert job['runs-on'] == 'macos-latest'
+    assert job['if'] == CONDITIONS['quality']
+    assert job['timeout-minutes'] == 10
+    assert not job.get('continue-on-error')
+    assert job['steps'][-1]['run'] == 'python3 -m pytest -m critical_path -q'
+    assert 'with' not in workflow('release')['jobs']['full-gate']
+    policy = json.loads((ROOT / 'quality/premerge-checks.json').read_text())
+    assert not any('smoke-macos' in names for names in policy.values())
+    assert 'smoke-macos' not in (ROOT / 'quality/required-contexts.yaml').read_text()
+
+
+def test_required_quality_groups_have_bounded_execution_and_diagnostic_output():
+    job = workflow()['jobs']['quality']
+    assert job['timeout-minutes'] == "${{ startsWith(matrix.group, 'fast-') && 15 || 35 }}"
+    assert not job.get('continue-on-error')
+    for entry in job['strategy']['matrix']['include']:
+        if entry['group'].startswith('fast-'):
+            assert '-o faulthandler_timeout=60 ' in (ROOT / entry['script']).read_text()
+
+
+def test_every_pr_and_package_job_has_a_finite_execution_budget():
+    for name in ('package-quality', 'pr-smoke', 'docs', 'uv-pilot', 'macos-compatibility'):
+        for job in workflow(name)['jobs'].values():
+            budget = job['timeout-minutes']
+            if isinstance(budget, int):
+                assert 0 < budget <= 35
+            else:
+                assert budget == "${{ startsWith(matrix.group, 'fast-') && 15 || 35 }}"
+
+
+def test_runner_retry_rejects_timeouts_and_only_retries_unassigned_cancellations():
+    script = workflow('runner-retry')['jobs']['retry']['steps'][0]['run']
+    assert 'select(.conclusion != "success" and .conclusion != "skipped")' in script
+    assert '.status == "completed" and .conclusion == "cancelled"' in script
+    assert '(.steps | length) == 0 and (.runner_id // 0) == 0 then 0 else 1 end' in script
+    assert "'$1 != 0 {found=1} END {exit !found}'" in script
+
+
+@pytest.mark.skipif(shutil.which('jq') is None, reason='jq is shipped on GitHub Linux runners')
+def test_runner_retry_classifies_real_job_payloads():
+    script = workflow('runner-retry')['jobs']['retry']['steps'][0]['run']
+    command = shlex.split(script.split('> failed.tsv', 1)[0].replace('\\\n', ' '))
+    expression = command[command.index('--jq') + 1]
+    jobs = [dict(name=name, status='completed', conclusion=outcome, steps=steps, runner_id=runner)
+            for name, outcome, steps, runner in (
+                ('unassigned', 'cancelled', [], 0), ('assigned', 'cancelled', [], 42),
+                ('timeout', 'timed_out', [], 0), ('test_failure', 'failure', [{}], 42),
+                ('other_failure', 'failure', [], 0), ('green', 'success', [], 0),
+                ('downstream', 'skipped', [], 0))]
+    result = subprocess.run(['jq', '-r', expression], input=json.dumps({'jobs': jobs}),
+                            capture_output=True, text=True, check=True, timeout=10)
+    assert result.stdout.splitlines() == ['0\tunassigned', '1\tassigned', '1\ttimeout',
+                                         '1\ttest_failure', '1\tother_failure']

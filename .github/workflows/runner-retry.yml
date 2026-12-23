@@ -2,9 +2,9 @@
 #
 # Джоба, не получившая раннер («The job was not acquired by Runner … capacity constraints»), падает ДО
 # первого шага — мимо continue-on-error — и роняет весь прогон, хотя код не проверялся вовсе. Здесь
-# такой прогон перезапускается сам (`gh run rerun --failed`), но только когда ВСЕ упавшие и отменённые
-# джобы — без единого шага (машины не было; GitHub помечает их cancelled), то есть настоящих падений
-# проверок нет. Весь прогон, отменённый новым push, сюда не попадает: у него conclusion=cancelled.
+# такой прогон перезапускается сам (`gh run rerun --failed`), только когда ВСЕ незелёные
+# непропущенные джобы — cancelled без шагов и runner_id. Тайм-аут или другой сбой исключает
+# автоповтор, даже если другая джоба осталась без машины. Весь прогон, отменённый новым push, сюда не попадает: у него conclusion=cancelled.
 # Не больше двух повторов.
 name: runner-retry
 on:
@@ -29,7 +29,7 @@ jobs:
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: |
           gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" \
-            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "\(.steps | length)\t\(.name)"' > failed.tsv
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | "\(if .status == "completed" and .conclusion == "cancelled" and (.steps | length) == 0 and (.runner_id // 0) == 0 then 0 else 1 end)\t\(.name)"' > failed.tsv
           cat failed.tsv
           if [ ! -s failed.tsv ]; then echo "упавших джоб нет — повторять нечего"; exit 0; fi
           if awk -F'\t' '$1 != 0 {found=1} END {exit !found}' failed.tsv; then
