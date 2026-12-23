@@ -29,12 +29,14 @@ import json
 import multiprocessing as mp
 import os
 import platform
+import queue
 import shutil
 import sqlite3
 import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -186,21 +188,47 @@ def _w_sqlite(db: str, wid: int, k: int, barrier: Any, out: Any) -> None:
     out.put(0)
 
 
-def run_parallel(target: Any, procs: int, args: tuple) -> JsonDict:
-    """Запустить procs процессов с общим стартом. -> {seconds, worker_failures, exit_codes}."""
+def run_parallel(target: Any, procs: int, args: tuple, *, start_timeout: float = 30.0,
+                 work_timeout: float = 600.0) -> JsonDict:
+    """Запустить процессы с общим стартом; сбой или отсутствие worker не превращается в замер."""
     ctx = mp.get_context("spawn")
-    barrier, out = ctx.Barrier(procs + 1), ctx.Queue()
+    barrier, out = ctx.Barrier(procs + 1, timeout=start_timeout), ctx.Queue()
     workers = [ctx.Process(target=target, args=(args[0], wid, args[1], barrier, out, *args[2:]))
                for wid in range(procs)]
-    for w in workers:
-        w.start()
-    barrier.wait()  # все процессы импортированы и ждут — старт общий
-    t0 = time.perf_counter()
-    failures = sum(out.get(timeout=600) for _ in workers)
-    for w in workers:
-        w.join()
-    return {"seconds": round(time.perf_counter() - t0, 4), "worker_failures": failures,
-            "exit_codes": sorted({w.exitcode for w in workers})}
+    started = []
+    try:
+        for w in workers:
+            w.start()
+            started.append(w)
+        try:
+            barrier.wait()  # все процессы импортированы и ждут — старт общий
+        except threading.BrokenBarrierError as exc:
+            raise RuntimeError(f"storage spike: worker startup barrier failed; exit_codes="
+                               f"{[w.exitcode for w in started]}") from exc
+        t0 = time.perf_counter()
+        deadline = t0 + work_timeout
+        try:
+            failures = sum(out.get(timeout=max(0, deadline - time.perf_counter())) for _ in workers)
+        except queue.Empty as exc:
+            raise RuntimeError(f"storage spike: worker result timed out; exit_codes="
+                               f"{[w.exitcode for w in started]}") from exc
+        for w in workers:
+            w.join(timeout=max(0, deadline - time.perf_counter()))
+        if any(w.is_alive() for w in workers):
+            raise RuntimeError("storage spike: worker exit timed out")
+        return {"seconds": round(time.perf_counter() - t0, 4), "worker_failures": failures,
+                "exit_codes": sorted({w.exitcode for w in workers})}
+    finally:
+        # Даже при сломанном барьере/worker не оставляем живых дочерних процессов.
+        for w in started:
+            if w.is_alive():
+                w.terminate()
+        for w in started:
+            w.join(timeout=2)
+            if w.is_alive():
+                w.kill()
+                w.join(timeout=2)
+        out.close()
 
 
 def _rate(n: int, seconds: float) -> float:

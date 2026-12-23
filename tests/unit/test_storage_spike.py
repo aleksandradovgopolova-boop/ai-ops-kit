@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import json
+import multiprocessing as mp
+import time
 from pathlib import Path
 
 import pytest
@@ -29,7 +31,7 @@ def test_concurrent_journal_append_writes_every_event(tmp_path: Path) -> None:
     """positive + side-effect: процессы с общим стартом дописали ровно P×K целых событий."""
     jp = tmp_path / "lifecycle-journal.jsonl"
 
-    run = spike.run_parallel(spike._w_journal, 2, (str(jp), 5))
+    run = spike.run_parallel(spike._w_journal, 2, (str(jp), 5), work_timeout=30)
     result = spike.check_journal(jp, 10)
 
     assert run["worker_failures"] == 0 and run["exit_codes"] == [0]
@@ -87,3 +89,58 @@ def test_exhausted_budget_is_reported_not_hidden() -> None:
 def test_unknown_section_is_not_executed(capsys: pytest.CaptureFixture[str]) -> None:
     assert spike.main(["--sections", "nope"]) == 2
     assert "НЕ ИСПОЛНЕНО" in capsys.readouterr().err
+
+
+def _worker_missing_barrier(path, wid, k, barrier, out):
+    if wid == 0:
+        Path(path + ".missing").write_text("started", encoding="utf-8")
+        return  # намеренно не доходим до общего старта
+    barrier.wait()
+
+
+@pytest.mark.unit
+def test_missing_worker_breaks_barrier_and_reaps_children(tmp_path: Path) -> None:
+    before = {p.pid for p in mp.active_children()}
+    t0 = time.monotonic()
+    with pytest.raises(RuntimeError, match="worker startup barrier failed"):
+        spike.run_parallel(_worker_missing_barrier, 2, (str(tmp_path / "journal"), 1),
+                           start_timeout=5, work_timeout=1)
+    assert time.monotonic() - t0 < 15
+    assert {p.pid for p in mp.active_children()} <= before
+    assert (tmp_path / "journal.missing").read_text(encoding="utf-8") == "started"
+    assert not (tmp_path / "journal").exists()
+
+
+def _worker_missing_result(path, wid, k, barrier, out):
+    barrier.wait()
+    Path(path + f".{wid}").write_text("started", encoding="utf-8")
+    # Намеренно не публикуем результат.
+
+
+@pytest.mark.unit
+def test_missing_result_fails_with_worker_cleanup(tmp_path: Path) -> None:
+    before = {p.pid for p in mp.active_children()}
+    with pytest.raises(RuntimeError, match="worker result timed out"):
+        spike.run_parallel(_worker_missing_result, 2, (str(tmp_path / "journal"), 1),
+                           work_timeout=2)
+    assert all((tmp_path / f"journal.{wid}").read_text(encoding="utf-8") == "started"
+               for wid in range(2))
+    assert {p.pid for p in mp.active_children()} <= before
+
+
+def _worker_stuck_after_result(path, wid, k, barrier, out):
+    barrier.wait()
+    Path(path + f".{wid}").write_text("reported", encoding="utf-8")
+    out.put(0)
+    if wid == 0:
+        time.sleep(60)
+
+
+@pytest.mark.unit
+def test_stuck_worker_after_result_is_terminated(tmp_path: Path) -> None:
+    before = {p.pid for p in mp.active_children()}
+    with pytest.raises(RuntimeError, match="worker exit timed out"):
+        spike.run_parallel(_worker_stuck_after_result, 2, (str(tmp_path / "journal"), 1),
+                           work_timeout=2)
+    assert (tmp_path / "journal.0").read_text(encoding="utf-8") == "reported"
+    assert {p.pid for p in mp.active_children()} <= before
