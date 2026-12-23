@@ -86,15 +86,15 @@ def _checkout_release(root, tag):
 
 @pytest.fixture(scope="module")
 def release_checkout(tmp_path_factory):
-    """Git переиспользует неизменные файлы, каждый тег остаётся настоящим checkout."""
+    """Каждый worker читает общие объекты, но имеет независимые Git admin-файлы."""
     tags = _release_tags()
     assert tags, "корпус релизов пуст — исходники для проверки недоступны"
     root = tmp_path_factory.mktemp("released-kit") / "kit"
-    _git("worktree", "add", "-q", "--detach", str(root), tags[0], cwd=KIT)
-    try:
-        yield root
-    finally:
-        _git("worktree", "remove", "--force", str(root), cwd=KIT)
+    # Конкурентные worktree add/remove в общем KIT могут увидеть ещё не созданный
+    # commondir соседа. Локальный clone сохраняет все реальные теги без этой гонки.
+    _git("clone", "--quiet", "--shared", "--no-checkout", "--", str(KIT), str(root))
+    _git("checkout", "-q", "--detach", tags[0], cwd=root)
+    yield root
 
 
 @pytest.fixture

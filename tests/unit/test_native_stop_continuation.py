@@ -102,7 +102,7 @@ def test_only_external_evidence_does_not_spend_extra_turn(project, monkeypatch):
     _, digests = reviewer_receipts(project, task, "codex", skip={"ai_red_team"})
     waiting = completion.finalize(project, "codex", "complete", digests)
     action = completion.response(project, waiting)["host_actions"]
-    assert not action["jobs"] and action["next_action"] == "await_external_evidence"
+    assert not action["jobs"] and action["next_action"] == "continue_product_work"
     assert stop(project)["continue"] is False
     assert "native_continuation" not in sessions.load(project, "codex", "complete")
 

@@ -1,4 +1,5 @@
 """Synthetic linked-worktree state, never real colleague/model acceptance."""
+import base64
 import importlib
 import io
 import json
@@ -144,11 +145,24 @@ def stock_prepared(tmp_path, monkeypatch, request):
                 doc = json.loads(settings.read_text())
                 doc.get('hooks', {}).pop('PostToolUse', None)
                 settings.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + '\n')
+    if getattr(request, 'param', None) == 'retained-hooks':
+        for runtime, relative in sessions.RUNTIMES.items():
+            path = primary / relative
+            settings = json.loads(path.read_bytes())
+            for event in sessions.EVENTS:
+                owner = {"hooks":[{"type":"command","command":"echo local owner hook"}]}
+                settings["hooks"][event] = [owner, sessions.hook_group(runtime, previous=True)]
+            # Neither representation matches the installer's customary indentation/newline.
+            indent = 4 if runtime == "claude-code" else None
+            path.write_bytes(json.dumps(settings, indent=indent, separators=(",",":")).encode())
     sessions.git(primary, 'add', '-A')
     sessions.git(primary, 'add', '-f', '.ai/managed')
     sessions.git(primary, 'commit', '-qm', 'installed stock')
-    root = tmp_path / 'linked-stock'
-    sessions.git(primary, 'worktree', 'add', '-b', 'prepared-stock', str(root))
+    if getattr(request, 'param', None) == 'standalone-ledger':
+        root = primary
+    else:
+        root = tmp_path / 'linked-stock'
+        sessions.git(primary, 'worktree', 'add', '-b', 'prepared-stock', str(root))
     monkeypatch.setattr(codex_native, 'readiness', lambda *a, **k: {
         'ready': True, 'provider': 'codex-app-server', 'evidence': {'fixture': True}})
     monkeypatch.chdir(root)
@@ -160,7 +174,8 @@ def stock_prepared(tmp_path, monkeypatch, request):
     (root / 'result.txt').write_text('committed product result\n', encoding="utf-8")
     sessions.git(root, 'add', 'result.txt')
     sessions.git(root, 'commit', '-qm', 'product result')
-    for name in ('ai_ops_kit/lifecycle/session_prepared_update.py',
+    for name in ('installer/team_setup.py', 'templates/runtime/team_hook.py',
+                 'ai_ops_kit/lifecycle/session_prepared_update.py',
                  'ai_ops_kit/lifecycle/project_session.py',
                  'ai_ops_kit/lifecycle/session_migration_store.py',
                  'ai_ops_kit/cli/project_session_migrate.py',
@@ -504,3 +519,195 @@ def test_driver_rehearsal_git_error_is_a_clean_refusal(prepared_linked, tmp_path
     with pytest.raises(ValueError, match='could not rehearse'):
         update._check_driver(root, tmp_path, {'core.bare': 'false'})
     assert retained(root, task) == before
+
+@pytest.mark.slow
+@pytest.mark.parametrize("stock_prepared", ["retained-hooks"], indirect=True)
+def test_stock_prepared_probe_preserves_trusted_hook_bytes(stock_prepared, tmp_path):
+    root, task, source, revision = stock_prepared
+    update = importlib.import_module("ai_ops_kit.lifecycle.session_prepared_update")
+    snapshot = tmp_path / "retained-hooks.json"
+    original = {path: (root / path).read_bytes() for path in sessions.RUNTIMES.values()}
+    state = retained(root, task)
+    captured = update.capture(root, "codex", "owner", snapshot)
+    assert captured["sha256"] == store.sha(snapshot.read_bytes())
+    probe = tmp_path / "probe"
+    probe.mkdir()
+    assert sessions.git(source, "rev-parse", "HEAD") == revision
+    with update._python() as executable:
+        description = update._probe(root, source, probe, 60, task, executable)
+    assert description["hook_changes"] == []
+    assert original == {path: (root / path).read_bytes() for path in sessions.RUNTIMES.values()}
+    assert retained(root, task) == state
+
+
+@pytest.mark.parametrize('damage', ['bytes', 'missing', 'ref', 'mixed', 'identity'])
+def test_bad_transaction_snapshot_stops_before_installer(prepared_linked, tmp_path, monkeypatch, damage):
+    from ai_ops_kit.lifecycle import session_prepared_update as update
+    root, task = prepared_linked
+    original = retained(root, task)
+    snapshot = tmp_path/'outside.json'
+    captured = update.capture(root, 'codex', 'owner', snapshot)
+    monkeypatch.setattr(update, '_source', lambda source, revision: source)
+    monkeypatch.setattr(update, '_probe', lambda *args: {'paths': ['.ai/managed']})
+    monkeypatch.setattr(sessions, 'run_process', lambda *args, **kwargs: pytest.fail('installer reached'))
+    create = store.create_bytes
+
+    def damaged(path, data):
+        if path.name == 'intent.json':
+            if damage == 'bytes':
+                (path.parent/'snapshot.json').write_bytes(b'{}')
+            elif damage == 'missing':
+                (path.parent/'snapshot.json').unlink()
+            else:
+                doc = json.loads(data)
+                if damage == 'ref':
+                    doc['snapshot_ref'] = str(snapshot)
+                elif damage == 'mixed':
+                    doc['snapshot'] = json.loads(snapshot.read_bytes())
+                else:
+                    doc['source_revision'] += '-stale'
+                data = store.encoded(doc)
+        return create(path, data)
+    monkeypatch.setattr(store, 'create_bytes', damaged)
+    with pytest.raises((FileNotFoundError, ValueError), match='digest|reference|snapshot.json'):
+        update.apply(root, snapshot, captured['sha256'], tmp_path/'source', 'test-revision')
+    directory, = [p for p in (root/store.AREA).iterdir() if p.is_dir()]
+    assert store.document(directory/'journal.json')['phase'] == 'preparing'
+    assert not (directory/'plan.json').exists() and retained(root, task) == original
+    with pytest.raises(ValueError, match='incomplete'):
+        store.incomplete(root)
+
+
+def test_legacy_inline_prepared_plan_still_supplies_binding_and_rollback_snapshot(tmp_path):
+    from ai_ops_kit.lifecycle import session_prepared_update as update
+    task = {'request_id': 'original', 'binding': {'head':'original'}, 'execution': {'mode':'current-session'}}
+    saved = {'kind':update.KIND, 'schema_version':1, 'task':task}
+    checksum = store.sha(store.encoded(saved))
+    transaction = store.sha(store.encoded([checksum, 'original-revision']))
+    directory = pending._transaction(tmp_path, transaction)
+    plan = {'id':transaction, 'root':str(tmp_path), 'snapshot_sha256':checksum, 'snapshot':saved,
+            'task':{'after':{'data':base64.b64encode(store.encoded(task)).decode()}},
+            'context':{'binding':{'version':'4.19.1'}}}
+    plan_sha = store.create(directory/'plan.json', plan)
+    store.create(directory/'journal.json', {'kind':'prepared-session-update','phase':'committed','plan_sha256':plan_sha})
+    assert update.runtime_binding(tmp_path, {**task,'prepared_update':transaction}) == plan['context']['binding']
+    assert update._plan_snapshot(directory, pending._checked(directory/'plan.json',plan_sha)) == saved
+    assert not (directory/'snapshot.json').exists()
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('stock_prepared', ['standalone-ledger'], indirect=True)
+def test_standalone_uninstall_ledger_binds_stock_update_and_restored_report(stock_prepared, tmp_path):
+    from ai_ops_kit.lifecycle import session_prepared_update as update
+    root, task, source, revision = stock_prepared
+    asset = Path('rules/delivery-directory-fixture/nested/article.md')
+    (source/asset).parent.mkdir(parents=True)
+    (source/asset).write_text('Generated fixture article.\n', encoding='utf-8')
+    sessions.git(source, 'add', str(asset))
+    sessions.git(source, 'commit', '-qm', 'fixture stock directory addition')
+    revision = sessions.git(source, 'rev-parse', 'HEAD')
+    delivered = root/'.ai/managed'/asset
+    ledger = root / '.git' / update.LEDGER
+    old = json.loads(ledger.read_bytes())
+    original_stamp = old.pop('update_stamp')
+    assert original_stamp == update._report_stamp(root)
+    original_git = update.git_identity(root)
+    old_task = task_path(root, task).read_bytes()
+    snapshot = tmp_path/'outside.json'
+    captured = update.capture(root, 'codex', 'owner', snapshot)
+    receipt = update.apply(root, snapshot, captured['sha256'], source, revision)
+    after = ledger.read_bytes()
+    updated = json.loads(after)
+    assert updated['update_stamp'] == update._report_stamp(root) != original_stamp
+    assert receipt['phase'] == 'committed' and not receipt['accepted']
+    assert delivered.read_bytes() == (source/asset).read_bytes()
+    current_task = task_path(root, task).read_bytes()
+    owner_dir = delivered.parent/'owner-empty-dir'
+    owner_dir.mkdir()
+    with pytest.raises(ValueError, match='directory has concurrent changes'):
+        update.rollback(root, receipt['id'], receipt['plan_sha256'])
+    assert task_path(root, task).read_bytes() == current_task and owner_dir.is_dir()
+    owner_dir.rmdir()
+    owner_change = {**updated, 'uncertain': not updated['uncertain']}
+    ledger.write_bytes(store.encoded(owner_change))
+    with pytest.raises(ValueError, match='ledger rollback CAS conflict'):
+        update.rollback(root, receipt['id'], receipt['plan_sha256'])
+    assert json.loads(ledger.read_bytes()) == owner_change and task_path(root, task).read_bytes() == current_task
+    ledger.write_bytes(after)
+    result = update.rollback(root, receipt['id'], receipt['plan_sha256'])
+    assert result['phase'] == 'rolled_back'
+    restored = json.loads(ledger.read_bytes())
+    assert restored.pop('update_stamp') == update._report_stamp(root)
+    assert restored == old and task_path(root, task).read_bytes() == old_task
+    assert update.git_identity(root) == update._with_ledger(original_git, store.read(ledger))
+    assert not delivered.parent.parent.exists()
+    journal = pending._transaction(root, receipt['id'])/'journal.json'
+    before_retry = journal.stat()
+    assert update.rollback(root, receipt['id'], receipt['plan_sha256']) == result
+    assert journal.stat().st_ino == before_retry.st_ino and journal.stat().st_mtime_ns == before_retry.st_mtime_ns
+    ledger.write_bytes(store.encoded(owner_change))
+    with pytest.raises(ValueError, match='ledger rollback CAS conflict'):
+        update.rollback(root, receipt['id'], receipt['plan_sha256'])
+    assert json.loads(ledger.read_bytes()) == owner_change and task_path(root, task).read_bytes() == old_task
+
+
+@pytest.mark.parametrize('damage', ['baseline', 'missing', 'extra', 'outside', 'stamp', 'uncertain', 'claims', 'adopt-unchanged'])
+def test_ledger_drift_cannot_widen_installer_authority(tmp_path, damage):
+    from ai_ops_kit.lifecycle import session_prepared_update as update
+    def entry(raw):
+        return {'mode':0o600, 'data':base64.b64encode(raw).decode()}
+    def serialized(doc):
+        return entry(store.encoded(doc))
+    path = '.ai/managed/changed'
+    before, after = {path:entry(b'old')}, {path:entry(b'new')}
+    old_row = {'before':update._file_signature(entry(b'owner'),content=True), 'after':update._file_signature(before[path])}
+    new_row = {**old_row, 'after':update._file_signature(after[path])}
+    old = {'entries':{path:old_row}, 'root':str(tmp_path), 'roots':['.ai/managed'], 'schema_version':1,
+           'state':'ready', 'uncertain':True, 'update_stamp':None}
+    new = {**old, 'entries':{path:new_row}}
+    update._ledger_transition(tmp_path, serialized(old), serialized(new), before, after)
+    if damage == 'baseline':
+        new_row['before'] = None
+    elif damage == 'missing':
+        del new['entries'][path]
+    elif damage == 'extra':
+        new['entries']['.ai/managed/unobserved'] = new_row
+    elif damage == 'outside':
+        new['entries']['owner-file'] = new_row
+    elif damage == 'uncertain':
+        new['uncertain'] = False
+    elif damage == 'adopt-unchanged':
+        owner = '.ai/managed/unchanged'
+        before[owner] = after[owner] = entry(b'owner')
+        new['entries'][owner] = {'before':update._file_signature(before[owner], content=True),
+                                  'after':update._file_signature(after[owner])}
+    elif damage == 'stamp':
+        new['update_stamp'] = {'sha256':'unrelated'}
+    else:
+        new['roots'] = ['.git/ai-ops/claims']
+    with pytest.raises(ValueError, match='ledger|entry|footprint'):
+        update._ledger_transition(tmp_path, serialized(old), serialized(new), before, after)
+
+
+@pytest.mark.parametrize('was_uncertain', [False, True])
+def test_stock_refreshes_existing_row_for_untouched_owner_bytes(tmp_path, was_uncertain):
+    from ai_ops_kit.lifecycle import session_prepared_update as update
+    def entry(data):
+        return {'mode':0o644, 'data':base64.b64encode(data).decode()}
+    def record(doc):
+        return {**entry(store.encoded(doc)), 'mode':0o600}
+    owner = {'AGENTS.md':entry(b'owner edited text')}
+    row = {'before':update._file_signature(entry(b'initial owner text'), content=True),
+           'after':update._file_signature(entry(b'old installed text'))}
+    original = {'schema_version':1,'root':str(tmp_path),'state':'ready','uncertain':was_uncertain,
+                'roots':['AGENTS.md'],'entries':{'AGENTS.md':row},'update_stamp':None}
+    refreshed = {**row, 'after':update._file_signature(owner['AGENTS.md'])}
+    current = {**original,'uncertain':True,'entries':{'AGENTS.md':refreshed}}
+    update._ledger_transition(tmp_path, record(original), record(current), owner, owner)
+    rebound = update._rebound_ledger(tmp_path, record(original), None, updated=record(current))
+    assert json.loads(store.raw(rebound)) == {**original,'uncertain':True}
+    if not was_uncertain:
+        with pytest.raises(ValueError, match='without observed owner drift'):
+            update._ledger_transition(tmp_path, record({**current,'uncertain':False}), record(current), owner, owner)
+    with pytest.raises(ValueError, match='previous ownership'):
+        update._ledger_transition(tmp_path, record(original), record(current), owner, {'AGENTS.md':entry(b'different')})

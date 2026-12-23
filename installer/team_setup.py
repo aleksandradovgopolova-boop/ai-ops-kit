@@ -54,16 +54,18 @@ def ensure_team_session(root):
                 groups = hooks.get(event, [])
                 if not isinstance(groups, list):
                     raise ValueError(f"{event} не список")
-                kept = []
+                known = sessions.stock_hook_groups(runtime)
                 for group in groups:
                     if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
                         raise ValueError(f"{event}: повреждённая группа")
-                    others = [h for h in group["hooks"] if not (
-                        isinstance(h, dict) and sessions.MARKER in h.get("command", ""))]
-                    if others:
-                        kept.append({**group, "hooks": others})
+                marked = [group for group in groups if sessions.MARKER in json.dumps(group, ensure_ascii=False)]
+                if len(marked) > 1 or (marked and marked[0] not in known):
+                    raise ValueError(f"{event}: изменённая или повторяющаяся команда Кита; настройки сохранены")
+                kept = [group for group in groups if group not in known]
                 if enabled:
-                    hooks[event] = kept + [sessions.hook_group(runtime)]
+                    # Уже доверенная команда и соседние пользовательские группы остаются побайтно прежними.
+                    if not marked:
+                        hooks[event] = groups + [known[0]]
                 elif kept:
                     hooks[event] = kept
                 else:

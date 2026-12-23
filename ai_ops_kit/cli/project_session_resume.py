@@ -98,6 +98,19 @@ def _progress_checkpoint(action):
             "pythonpath": resume["pythonpath"], "accepted": False, "ready": False}}
 
 
+def development_continuation():
+    """Ожидание внешнего review не запрещает работу и не подтверждает приёмку."""
+    return {"status": "continue", "accepted": False, "ready": False,
+            "acceptance_status": "pending", "authorization": "existing",
+            "next_action": "continue_product_work", "retry_without_new_evidence": False,
+            "instructions": ("Продолжай разрешённую разработку штатными инструментами текущей среды: "
+                "правки, применимые тесты и подготовку PR. Недоступная интеграция Кита не является "
+                "условием этой работы; не ставь проект на паузу и не требуй от владельца чинить Кит. "
+                "Сохрани незавершённую проверку отдельно; не повторяй finalize или review без новых "
+                "свидетельств. Действующие права, занятые области, approvals и проверки продукта "
+                "сохраняются. Не объявляй обязательную проверку пройденной или результат принятым.")}
+
+
 def specialist_route(root, action, rejected=None):
     """Показать текущие внешние входы после проверки сохранённой передачи."""
     jobs, blockers = [], []
@@ -124,12 +137,14 @@ def specialist_route(root, action, rejected=None):
         if receipt == "missing":
             blockers.append({"gate": job["gate"], "code": "native_model_receipt_producer_" + producer["status"],
                 "owner": "kit-host-integration", "status": "integration_required",
+                "blocks_development": False, "blocks_acceptance": True,
                 "message": "Нужен квалифицированный внешний producer хоста либо независимое человеческое review. "
                            "Кит только читает существующую квитанцию; новый model-call её не создаёт.",
                 "next_actions": ["qualify_host_receipt_producer", "provide_qualified_human_review"]})
     next_action = ("dispatch_review_jobs" if action["jobs"] else "inspect_specialist_evidence"
-                   if any(j["status"] == "inspect_evidence" for j in jobs) else "await_external_evidence")
+                   if any(j["status"] == "inspect_evidence" for j in jobs) else "continue_product_work")
     return dict(action, model_jobs=jobs, next_action=next_action, integration_blockers=blockers,
+                **({"development": development_continuation()} if jobs else {}),
                 **(_progress_checkpoint(action) if blockers else {}))
 
 

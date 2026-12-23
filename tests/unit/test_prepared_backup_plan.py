@@ -69,6 +69,10 @@ def test_large_unchanged_backup_update_commits_and_stock_rollback_works(stock_pr
     with archive.open('xb') as handle:
         handle.truncate(60*1024*1024)
     archive.chmod(0o640)
+    history = root/'.ai/runtime/prior-verification.bin'
+    with history.open('xb') as handle:
+        handle.truncate(36*1024*1024)
+    history_witness = fingerprint(history)
     witness = fingerprint(archive)
     before = retained(root,task)
     captured = update.capture(root,'codex','owner',tmp_path/'snapshot.json')
@@ -92,18 +96,25 @@ def test_large_unchanged_backup_update_commits_and_stock_rollback_works(stock_pr
     assert '.ai/runtime/backups/owner-history.bin' in intent['install_before']
     assert '.ai/runtime/backups/owner-history.bin' not in plan['install_before']
     assert '.ai/runtime/backups/owner-history.bin' not in plan['install_after']
-    assert plan['snapshot'] == intent['snapshot']
-    full = {**plan,'description':intent['description'],'install_before':intent['install_before'],
-            'install_after':store.inventory(root,intent['description']['paths'])}
-    assert len(store.encoded(full)) > store.LIMIT  # proves the old plan could not be published
-    del full
-    assert (directory/'plan.json').stat().st_size <= store.LIMIT == 128*1024*1024
+    assert 'snapshot' not in intent and 'snapshot' not in plan
+    assert intent['snapshot_ref'] == plan['snapshot_ref'] == 'snapshot.json'
+    snapshot_path = directory/'snapshot.json'
+    assert fingerprint(snapshot_path)[0] == captured['sha256'] == plan['snapshot_sha256']
+    (tmp_path/'snapshot.json').unlink()  # rollback must not depend on transient caller evidence.
+    initial_backup_bytes = len(intent['install_before']['.ai/runtime/backups/owner-history.bin']['data'])
+    assert initial_backup_bytes + snapshot_path.stat().st_size > store.LIMIT  # lower bound for old inline intent
+    assert initial_backup_bytes * 2 > store.LIMIT  # old rollback plan duplicated unchanged backup bytes
+    assert all((directory/name).stat().st_size <= store.LIMIT == 128*1024*1024
+               for name in ('snapshot.json', 'intent.json', 'plan.json'))
+    assert fingerprint(history) == history_witness
+    del intent, plan
     current = sessions.load(root,'codex','owner')
     assert current['binding'] == task['binding']
     resume.check(root,current)
     assert fingerprint(archive) == witness
     assert update.rollback(root,result['id'],result['plan_sha256'])['phase'] == 'rolled_back'
     assert retained(root,task) == before and fingerprint(archive) == witness
+    assert fingerprint(history) == history_witness
 
 
 @pytest.mark.slow

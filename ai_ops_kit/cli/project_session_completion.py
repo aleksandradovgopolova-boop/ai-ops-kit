@@ -639,8 +639,9 @@ def response(root, task, *, before_read=None, retry_digests=None, inherited=Fals
         if report.get("scope") != scope(task, current, before_read=before_read) or report.get("binding") != current:
             action.update(status="refresh_review", next_action="finalize")
         elif waits:
-            action.update(status="awaiting_external_evidence", next_action="resolve_external_gate", gates=waits,
-                          instructions="Сохрани точные причины внешнего ожидания; обычный reviewer не заменяет квалифицированного судью или обязательное approval. Повтор без нового evidence не разрешён.")
+            action.update(status="awaiting_external_evidence", next_action="continue_product_work", gates=waits,
+                          development=resume_checks.development_continuation(),
+                          instructions="Сохрани незавершённую проверку отдельно и продолжай разрешённую разработку. Обычный reviewer не заменяет квалифицированного судью или обязательное approval; повтор проверки без нового evidence не нужен.")
         elif any(report.get("agent_handoff", {}).get(key) for key in ("jobs", "human_jobs", "model_jobs")):
             action = report["agent_handoff"]
             if action.get("scope") != report["scope"]:

@@ -35,15 +35,23 @@ def shell_hook(root, runtime, prompt="Продолжай ту же сохран�
 
 
 def ups_refused(result):
-    """UserPromptSubmit fail-closed: decision:block, не Stop continue:false."""
-    assert result.get("decision") == "block" and "continue" not in result, result
+    """UserPromptSubmit сообщает причину без передачи права записи."""
+    assert "decision" not in result and "continue" not in result
+    assert "degraded" in result["hookSpecificOutput"]["additionalContext"]
     return result
 
 
-def prepared(root, monkeypatch, runtime, kind="quick"):
+def install_test_entry(root):
+    # The process exercises continuation against repository source. The clean-clone
+    # delivery test separately exercises the full installed managed package.
     bootstrap = root / ".ai/managed/templates/runtime/team_hook.py"
     bootstrap.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(KIT / "templates/runtime/team_hook.py", bootstrap)
+    entry = str(KIT / "templates/runtime/team_hook.py")
+    bootstrap.write_text(f"import runpy\nrunpy.run_path({entry!r}, run_name='__main__')\n", encoding="utf-8")
+
+
+def prepared(root, monkeypatch, runtime, kind="quick"):
+    install_test_entry(root)
     return start(root, monkeypatch, runtime, kind)
 
 
@@ -256,7 +264,7 @@ def test_partial_receipt_write_is_preserved_and_never_admitted(project, monkeypa
     monkeypatch.setattr(sessions, "write", interrupted)
     payload = dict(cwd=str(project), session_id="complete", hook_event_name="UserPromptSubmit",
                    turn_id="turn-two", prompt="Продолжение")
-    # UserPromptSubmit ловит store failure и отвечает decision:block (не Stop/raise).
+    # UserPromptSubmit ловит ошибку хранилища и сообщает её в контексте.
     ups_refused(cli.hook("codex", payload))
     assert sessions.load(project, "codex", "complete") == task
     receipts = list(directory.glob("*.inputs/*.json"))
@@ -269,10 +277,7 @@ def test_partial_receipt_write_is_preserved_and_never_admitted(project, monkeypa
 @pytest.mark.parametrize("runtime", sessions.RUNTIMES)
 @pytest.mark.parametrize("turn", ["intake-answer", None])
 def test_requested_pending_intake_answer_preserves_original_and_supplied_signals(project, monkeypatch, runtime, turn):
-    # Установить реальный bootstrap до initial binding, но не готовить controller заранее.
-    bootstrap = project / ".ai/managed/templates/runtime/team_hook.py"
-    bootstrap.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(KIT / "templates/runtime/team_hook.py", bootstrap)
+    install_test_entry(project)
     (project / ".gitignore").write_text(".ai/runtime/\n__pycache__/\n", encoding="utf-8")
     cfgpath = project / ".ai-ops.yaml"
     cfg = yaml.safe_load(cfgpath.read_text(encoding="utf-8"))

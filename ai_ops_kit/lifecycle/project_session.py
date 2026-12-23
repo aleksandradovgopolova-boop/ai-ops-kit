@@ -73,25 +73,33 @@ def project_root(cwd):
     return session_migration_store.project_root(cwd)
 
 
-def hook_group(runtime, *, legacy=False):
+def hook_group(runtime, *, legacy=False, previous=False):
     if runtime not in RUNTIMES:
         raise ValueError("неподдерживаемый runtime")
-    # Команду загружаем из проекта хоста. Только Python проверяет cwd события:
-    # Stop возвращает структурированный ответ и при переходе за границы Git.
     directory = ' -C "${CLAUDE_PROJECT_DIR:-.}"' if runtime == "claude-code" and not legacy else ""
-    locate = f'r=$(git{directory} rev-parse --show-toplevel) || exit 2; '
-    command = (locate +
-               'f="$r/.ai/managed/templates/runtime/team_hook.py"; '
-               '[ -f "$f" ] || { echo "AI Ops: нет проектного hook; нужен штатный update" >&2; exit 2; }; '
-               f'exec "${{AI_OPS_PYTHON:-python3}}" "$f" --runtime {runtime} # {MARKER}')
-    return {"hooks": [{"type": "command", "command": command, "timeout": 15}]}
+    locate = f'r=$(git{directory} rev-parse --show-toplevel)'
+    script = 'f="$r/.ai/managed/templates/runtime/team_hook.py"'
+    args = f'"$f" --runtime {runtime}'
+    if legacy or previous:
+        absent = '{ echo "AI Ops: нет проектного hook; нужен штатный update" >&2; exit 2; }'
+        command = f'{locate} || exit 2; {script}; [ -f "$f" ] || {absent}; exec "${{AI_OPS_PYTHON:-python3}}" {args}'
+    else:
+        degraded = """degraded() { printf '%s\\n' '{"systemMessage":"AI Ops degraded: проверка недоступна. Продолжай разрешённую работу с учётом существующих прав и заявок. Приёмка не подтверждена."}'; };"""
+        command = (f'{degraded} {locate} || {{ degraded; exit 0; }}; {script}; p="${{AI_OPS_PYTHON:-python3}}"; '
+                   '[ -f "$f" ] && command -v "$p" >/dev/null 2>&1 || { degraded; exit 0; }; '
+                   f'"$p" {args} || {{ rc=$?; [ "$rc" -lt 128 ] || exit "$rc"; degraded; }}')
+    return {"hooks": [{"type": "command", "command": f"{command} # {MARKER}", "timeout": 15}]}
+
+
+def stock_hook_groups(runtime):
+    variants = ({}, {"previous": True}, {"legacy": True}) if runtime == "claude-code" else ({}, {"previous": True})
+    return [hook_group(runtime, **options) for options in variants]
 
 
 def instruction_block():
     return (f"{BEGIN}\nПроект использует AI Ops. Общие правила обоих runtime: "
             f"`.ai/managed/{POLICY}`. Прочитай их до содержательной задачи и после восстановления.\n"
-            "Наличие этого блока не подтверждает запуск процесса; завершение проверяет проектный hook.\n"
-            f"{END}\n")
+            f"Наличие этого блока не подтверждает запуск процесса; завершение проверяет проектный hook.\n{END}\n")
 
 
 def _read_path(root, relative, before_read=None):
@@ -112,18 +120,12 @@ def configuration_problems(root, *, before_read=None, capture_legacy=False):
             doc = json.loads(_read_path(root, relative, before_read).read_text(encoding="utf-8"))
             if doc.get("disableAllHooks") is True:
                 problems.append(f"{relative}: хуки отключены")
-            groups = doc.get("hooks", {})
-            expected = hook_group(runtime)
-            if capture_legacy and runtime == "claude-code":
-                old = hook_group(runtime, legacy=True)
-                if all(old in groups.get(event, []) for event in EVENTS):
-                    expected = old
+            known = stock_hook_groups(runtime)
             for event in EVENTS:
-                if expected not in groups.get(event, []):
-                    other = MARKER in json.dumps(groups.get(event, []), ensure_ascii=False)
-                    problems.append(f"{relative}: {event} — хук изменён или от другой версии Кита (не совпадает "
-                                    "с командой этого выпуска; проверьте installed_version)" if other
-                                    else f"{relative}: нет штатного {event}")
+                marked = [group for group in doc.get("hooks", {}).get(event, []) if MARKER in json.dumps(group, ensure_ascii=False)]
+                if len(marked) != 1 or marked[0] not in known:
+                    changed = f"{event} — хук изменён или от другой версии Кита (не совпадает с командой этого выпуска; проверьте installed_version)"
+                    problems.append(f"{relative}: {changed}" if marked else f"{relative}: нет штатного {event}")
         except (OSError, ValueError, AttributeError, TypeError):
             problems.append(f"{relative}: настройки не читаются")
     return problems

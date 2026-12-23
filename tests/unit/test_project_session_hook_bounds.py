@@ -95,12 +95,12 @@ def stopped(process):
         stdout, stderr = process.communicate(timeout=1)
         assert process.returncode == 0, stderr
         answer = json.loads(stdout)
-        # UserPromptSubmit → decision:block; SessionStart → context; Stop/unknown → continue:false.
-        if answer.get("decision") == "block":
-            assert "hook" in answer["reason"] or "бюджет" in answer["reason"]
-        elif "hookSpecificOutput" in answer:
+        assert "decision" not in answer
+        if "hookSpecificOutput" in answer:
             context = answer["hookSpecificOutput"]["additionalContext"]
             assert "hook" in context or "бюджет" in context or "не считается" in context
+        elif "stopReason" not in answer:
+            assert "degraded" in answer["systemMessage"]
         else:
             assert answer["continue"] is False and "hook" in answer["stopReason"]
         return answer
@@ -116,7 +116,7 @@ def test_real_stdin_pipe_times_out_before_external_hook_limit(project, tmp_path)
     process, _ = launch(project, tmp_path, None)
     started = time.monotonic()
     answer = stopped(process)  # stdin остаётся открытым: EOF не подставляется
-    assert "бюджет" in answer["stopReason"]
+    assert "бюджет" in answer["systemMessage"]
     assert time.monotonic() - started < 4
     assert state(project) == before
     assert sessions.HOOK_READ_SECONDS == 10
@@ -354,3 +354,18 @@ def test_git_group_helper_enforces_its_own_timeout_without_hook_budget(tmp_path,
     assert marker.is_file()
     with pytest.raises(ProcessLookupError):
         os.kill(int(marker.read_text(encoding="utf-8")), 0)
+
+
+@pytest.mark.parametrize("runtime", sessions.RUNTIMES)
+def test_interrupted_hook_input_is_advisory_without_creating_a_task(runtime, tmp_path, monkeypatch, capsys):
+    from types import SimpleNamespace
+    from ai_ops_kit.cli import project_session as cli
+    def interrupted(size):
+        raise sessions.HookReadInterrupted("истёк общий бюджет чтения hook")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=SimpleNamespace(read=interrupted)))
+    assert cli.main(["--runtime", runtime]) == 0
+    response = json.loads(capsys.readouterr().out)
+    assert set(response) == {"systemMessage"}
+    assert "бюджет" in response["systemMessage"]
+    assert not list(tmp_path.iterdir())

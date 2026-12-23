@@ -103,3 +103,24 @@ def test_delivery_before_config_exists_keeps_experiment_off(tmp_path):
     assert not (tmp_path / "AGENTS.md").exists()
     assert not (tmp_path / ".codex/hooks.json").exists()
     assert not (tmp_path / ".ai-ops.yaml").exists()
+
+
+@pytest.mark.parametrize("runtime,variant", [("codex","previous"), ("claude-code","previous"), ("claude-code","legacy")])
+def test_update_keeps_exact_trusted_hook_and_owner_groups(project, runtime, variant):
+    setup.ensure_team_session(project)
+    path = project / sessions.RUNTIMES[runtime]
+    stock = sessions.hook_group(runtime, **{variant:True})
+    custom = {"hooks":[{"type":"command","command":"echo owner"}]}
+    doc = {"permissions":{"deny":["Bash(rm *)"]}, "hooks":{
+        event:[custom,stock,custom] for event in sessions.EVENTS}}
+    original = json.dumps(doc,ensure_ascii=False,separators=(",",":")).encode() + b"\n"
+    path.write_bytes(original)
+    setup.ensure_team_session(project)
+    assert path.read_bytes() == original
+    assert sessions.configuration_problems(project) == []
+    doc["hooks"]["Stop"][1]["hooks"][0]["command"] += " && echo changed"
+    damaged = json.dumps(doc).encode()
+    path.write_bytes(damaged)
+    actions = setup.ensure_team_session(project)["actions"]
+    assert any(a["path"] == sessions.RUNTIMES[runtime] and a["action"] == "blocked" for a in actions)
+    assert path.read_bytes() == damaged and sessions.configuration_problems(project)
