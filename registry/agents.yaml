@@ -49,7 +49,7 @@ agents:
   migration_note: QUALITY GATES / evidence (Ф2)
 - schema_version: 1
   id: implementation-integrator
-  version: 2.0.0
+  version: 2.1.0
   contract_version: 1
   entity_type: agent
   layer: core
@@ -57,10 +57,10 @@ agents:
   file: agents/core/implementation-integrator.md
   domain: core
   purpose: Объединяет результаты нескольких исполнителей в согласованное изменение и отвечает за интеграционную
-    целостность
+    целостность; адресная advisory-проверка нативных AI-конфигов перед handoff при доступном CLI
   review_mode: writer
   vendor_neutral: true
-  source_version: '2.0'
+  source_version: '2.1'
   target_layer: core
   target_preset: null
   action: adapt
