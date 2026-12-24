@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _join_route_path
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _join_route_path, _lineno
 
 # ─── индикатор Spring-веба ──────────────────────────────────────────────────────────────────────
 # Файл считается Spring-контроллером только при явном индикаторе — иначе одноимённая чужая аннотация
@@ -69,11 +69,6 @@ _NAMED_ARG_HEAD_RE = re.compile(r'^\s*\w+\s*=')                  # аргуме�
 # Результаты разбора аргументов метод-аннотации: "lit" — доказанный литеральный путь; "prefix" — пути
 # нет, маршрут сводится к префиксу класса/корню; "skip" — слот пути есть, но путь НЕ литерал → пропуск.
 _PREFIX = ("prefix", "")
-
-
-def _lineno(source: str, pos: int) -> int:
-    """Номер строки (1-базный) позиции pos в source — по числу переводов строки до неё."""
-    return source.count("\n", 0, pos) + 1
 
 
 def _class_prefix(args: str | None) -> str:

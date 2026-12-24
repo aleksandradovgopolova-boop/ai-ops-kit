@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _lineno
 
 # ─── индикатор Go-веба ──────────────────────────────────────────────────────────────────────────
 # Файл считается Go-веб-бэкендом только при явном импорте одного из стеков — иначе одноимённый чужой
@@ -60,11 +60,6 @@ _GO_ROUTE_RE = re.compile(
     r"\b[A-Za-z_]\w*\." + _VERB + r"\s*\(\s*"
     r"""(?:"(/[^"\n]*)"|`(/[^`\n]*)`)"""
     r"\s*[,)]")
-
-
-def _lineno(source: str, pos: int) -> int:
-    """Номер строки (1-базный) позиции pos в source — по числу переводов строки до неё."""
-    return source.count("\n", 0, pos) + 1
 
 
 def extract_go_web_routes(parsed: ParsedFile) -> list:

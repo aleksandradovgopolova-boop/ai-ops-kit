@@ -44,7 +44,7 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _mask_text_noise, _matching_brace
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _lineno, _mask_text_noise, _matching_brace
 
 # Индикатор tRPC в файле — иначе чужой TS-объект с ключом `query`/полем `router` дал бы ложные
 # операции (симметрия с import-сужением прочих экстракторов).
@@ -61,11 +61,6 @@ _PROCEDURE_RE = re.compile(r"\.(?:query|mutation|subscription)\s*\(")
 
 # Идентификатор-ключ объекта (нестроковый, невычисляемый).
 _IDENT_RE = re.compile(r"[A-Za-z_$][\w$]*")
-
-
-def _lineno(source: str, pos: int) -> int:
-    """Номер строки (1-базный) позиции pos в source — по числу переводов строки до неё."""
-    return source.count("\n", 0, pos) + 1
 
 
 def _mask_comments_and_strings(src: str) -> str:

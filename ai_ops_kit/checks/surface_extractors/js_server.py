@@ -27,14 +27,9 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _join_route_path
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _join_route_path, _lineno
 
 # ─── общий примитив ───────────────────────────────────────────────────────────────────────────────
-
-
-def _lineno(source: str, pos: int) -> int:
-    """Номер строки (1-базный) позиции pos в source — по числу переводов строки до неё."""
-    return source.count("\n", 0, pos) + 1
 
 
 def _route(rel_path: str, lineno: int, path_value: str, extractor: str) -> Surface:

@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _mask_text_noise, _matching_brace
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _lineno, _mask_text_noise, _matching_brace
 
 # Заголовок блока сервиса: `service OrderService { … }`. Имя сервиса — идентификатор proto.
 _SERVICE_HEAD_RE = re.compile(r"\bservice\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{")
@@ -44,11 +44,6 @@ _SERVICE_HEAD_RE = re.compile(r"\bservice\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{")
 # Объявление RPC внутри сервиса: `rpc <Name> (` — имя метода перед списком запроса. `stream` в
 # скобках/после returns на детекцию имени не влияет (оно идёт ПОСЛЕ этой позиции).
 _RPC_RE = re.compile(r"\brpc\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(")
-
-
-def _lineno(source: str, pos: int) -> int:
-    """Номер строки (1-базный) позиции pos в source — по числу переводов строки до неё."""
-    return source.count("\n", 0, pos) + 1
 
 
 def _mask_comments_and_strings(src: str) -> str:

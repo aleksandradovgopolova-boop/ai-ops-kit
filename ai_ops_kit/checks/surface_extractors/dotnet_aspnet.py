@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _join_route_path
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _join_route_path, _lineno
 
 # ─── индикатор ASP.NET Core ───────────────────────────────────────────────────────────────────────
 # Файл считается ASP.NET-бэкендом только при явном индикаторе — иначе одноимённый чужой `[HttpGet]`
@@ -87,11 +87,6 @@ _NAMED_ARG_HEAD_RE = re.compile(r'^\s*\w+\s*=')
 _PREFIX = ("prefix", "")
 _CONTROLLER_SUFFIX = "Controller"
 _CONTROLLER_TOKEN_RE = re.compile(r"\[controller\]", re.IGNORECASE)
-
-
-def _lineno(source: str, pos: int) -> int:
-    """Номер строки (1-базный) позиции pos в source — по числу переводов строки до неё."""
-    return source.count("\n", 0, pos) + 1
 
 
 def _attr_path(args: str | None) -> tuple:
