@@ -76,7 +76,11 @@ def _child(tmp_path, *, catalog=None, seen=None, plan_outcome=None):
 def test_single_call_runs_prr_verify_verdict_on_example(tmp_path):
     """Один вызов проходит все звенья на реальном примере PRR-001 (downstream not_run -> watch)."""
     root = _child(tmp_path)          # аналитики нет — как на PRR-001
-    res = prl.run_post_release(str(EXAMPLE_PRR), root)
+    for name in ("PRR-Z.yaml", "PRR-A.yaml", "PRR-0.yml"):
+        (root / name).write_bytes(EXAMPLE_PRR.read_bytes())
+    assert prl._resolve_prr("PRR-Z.yaml", root) == (root / "PRR-Z.yaml", None)
+    res = prl.run_post_release(None, root)
+    assert res["prr"]["path"] == str(root / "PRR-A.yaml")
 
     # звено (a): PRR найден и провалидирован
     assert res["prr"]["found"] is True
