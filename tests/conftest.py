@@ -341,15 +341,15 @@ def _keep_ci_shard(config, items, spec):
 
     def rel(path):
         try:
-            return Path(str(path)).resolve().relative_to(root).as_posix()
+            return Path(path).resolve().relative_to(root).as_posix()
         except ValueError:
-            return str(path)
+            return path
 
-    paths = {path: rel(path) for path in {i.path for i in items}}
+    paths = {path: rel(path) for path in {str(i.path) for i in items}}
     groups = ci_shard.assign(paths.values(), ci_shard.load_weights(), n)
     keep, dropped = [], []
     for item in items:
-        (keep if groups[paths[item.path]] == k else dropped).append(item)
+        (keep if groups[paths[str(item.path)]] == k else dropped).append(item)
     if dropped:
         config.hook.pytest_deselected(items=dropped)
         items[:] = keep
