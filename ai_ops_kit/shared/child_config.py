@@ -27,7 +27,9 @@ DECL_FILE = "architecture-invariants.yaml"
 CONFIG_REL = ".ai-ops.yaml"
 
 
-def load_architecture_declaration(child_root, *, declaration_file=DECL_FILE, config_rel=CONFIG_REL) -> dict:
+def load_architecture_declaration(child_root: str | PathLike[str], *,
+                                  declaration_file: str = DECL_FILE,
+                                  config_rel: str = CONFIG_REL) -> dict[str, Any]:
     """Объявление инварианта дочки: файл `architecture-invariants.yaml` ИЛИ `.ai-ops.yaml`.
 
     Приоритет у отдельного файла; при его отсутствии — блок `standard.architecture` конфига. Так
