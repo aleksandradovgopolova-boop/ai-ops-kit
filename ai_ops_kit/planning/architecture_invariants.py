@@ -44,10 +44,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import yaml
-
 from ai_ops_kit.context import js_imports
-from ai_ops_kit.planning import contours
+from ai_ops_kit.planning import architecture_declaration, contours
+from ai_ops_kit.planning.architecture_declaration import CONFIG_REL, DECL_FILE
 from ai_ops_kit.security import security_scan
 
 SCHEMA_VERSION = 1
@@ -58,10 +57,6 @@ STRENGTH = "advisory"                     # сила инварианта пов
 PASS = "pass"
 VIOLATED = "violated"
 NOT_CHECKED = "not_checked"
-
-# Где дочка объявляет инвариант: файл в корне ИЛИ блок в .ai-ops.yaml (standard.architecture).
-DECL_FILE = "architecture-invariants.yaml"
-CONFIG_REL = ".ai-ops.yaml"
 
 # Расширения исходников фронтенда/ноды, по которым строится граф импортов (regex, §5.2).
 _JS_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte"}
@@ -78,33 +73,9 @@ _ADR_GLOBS = ("decisions/**", "docs/adr/**", "**/ADR-*.md", "adr/**", "research/
 
 # ── Чтение объявления (SR-9). ─────────────────────────────────────────────────────────────────
 def load_declaration(child_root) -> dict:
-    """Объявление инварианта дочки: файл `architecture-invariants.yaml` ИЛИ `.ai-ops.yaml`.
-
-    Приоритет у отдельного файла; при его отсутствии — блок `standard.architecture` конфига. Так
-    зона объявлена в ОДНОМ месте (SR-10): два источника не складываются, второй лишь запасной.
-    """
-    root = Path(child_root)
-    f = root / DECL_FILE
-    if f.is_file():
-        try:
-            data = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
-            if isinstance(data, dict):
-                data.setdefault("_source", DECL_FILE)
-                return data
-        except (OSError, yaml.YAMLError):
-            return {}
-    cfg = root / CONFIG_REL
-    if cfg.is_file():
-        try:
-            c = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
-            arch = ((c.get("standard") or {}).get("architecture")) if isinstance(c, dict) else None
-            if isinstance(arch, dict):
-                arch = dict(arch)
-                arch.setdefault("_source", f"{CONFIG_REL} standard.architecture")
-                return arch
-        except (OSError, yaml.YAMLError):
-            return {}
-    return {}
+    """Совместимый вход: объявление читает общий лёгкий модуль."""
+    return architecture_declaration.load_declaration(
+        child_root, declaration_file=DECL_FILE, config_rel=CONFIG_REL)
 
 
 def _zones(decl: dict) -> dict:

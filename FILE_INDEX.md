@@ -657,6 +657,7 @@ Bounded context «Research» (extractable module): контракты ResearchRe
   `merge_memory`, `role_handoff`, `attention_bus`
 - `ai_ops_kit/planning/staleness.py` — две проверки на ПРОТУХАНИЕ: описание ссылается на то, чего нет, и план отстал от истории (14.08.2026)
 - `ai_ops_kit/planning/` — контур Planning & Execution модели продуктового репозитория (v3.35):
+  `architecture_declaration` (единое облегчённое чтение архитектурных зон для линтера и инвариантов),
   `contours` (состояние контуров + связность изменения с источниками истины; `unknown != not_changed`),
   `delivery_plan` (+`plan_model`/`plan_validate`; `planning/plan.yaml`, вывод статуса из графа/гейтов/активной работы),
   `roadmap` (контракт четырёх горизонтов + связь целей с планом),

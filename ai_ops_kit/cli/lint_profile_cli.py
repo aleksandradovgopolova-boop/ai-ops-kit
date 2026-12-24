@@ -9,7 +9,7 @@
                                  (`check --apply`); проверить нечем — код 2, а не «зелено».
 
 Границы слоёв берутся из того же объявления, что читает проверка архитектурных инвариантов
-(`planning.architecture_invariants.load_declaration`) — второго объявления не заводится.
+(`planning.architecture_declaration.load_declaration`) — второго объявления не заводится.
 """
 from __future__ import annotations
 
@@ -162,14 +162,14 @@ def _check(root: Path, profile: dict, tighten: bool) -> int:
 def run_lint_profile(child_root, verb=None, apply=False, force=False, js=False) -> int:
     """Точка входа команды. verb: None — профиль (сухой прогон/--apply), `check` — сверка с линией."""
     from ai_ops_kit.checks import lint_profile
-    from ai_ops_kit.planning import architecture_invariants
+    from ai_ops_kit.planning import architecture_declaration
     root = Path(child_root)
     if verb not in (None, "", "check"):
         _say(root, _message("blocked", f"Не знаю действия «{verb}» у lint-profile.",
                             next_steps=["./ai-ops lint-profile — показать профиль",
                                         "./ai-ops lint-profile check — проверить новые расхождения"]))
         return 2
-    profile = lint_profile.render(root, architecture_invariants.load_declaration(root))
+    profile = lint_profile.render(root, architecture_declaration.load_declaration(root))
     if js:
         out = {"kind": "LintProfile", **{k: v for k, v in profile.items() if k != "files"},
                "files": sorted(profile["files"])}

@@ -89,7 +89,7 @@ python3 installer/ai_ops.py setup /absolute/path/to/your/project
 
 **След установки.** Полный профиль кладёт в репозиторий около 805 файлов (около 123 тыс. строк),
 из них 12 CI-workflow. Минимальный профиль — `setup /путь --minimal` — ставит только правила и
-хуки: около 245 файлов (около 27 тыс. строк), без workflow и без движка плана. Workflow
+хуки: около 230 файлов (около 23 тыс. строк), без workflow и без движка плана. Workflow
 включаются полем `ci_workflows: true` в `.ai-ops.yaml` и командой `./ai-ops update`, полный
 профиль — полем `install_profile: full`. Числа сверяет тест `test_install_footprint`.
 
