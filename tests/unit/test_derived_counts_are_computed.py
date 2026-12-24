@@ -60,7 +60,7 @@ def test_registry_no_longer_stores_the_number(claims):
         "которую каждый PR обязан синхронить; число должно ВЫВОДИТЬСЯ из факта")
 
 
-def test_the_fact_is_the_single_home(claims):
+def test_the_fact_is_the_single_home(claims, tmp_path):
     """Единственное место, где живёт число, — сам факт; проверка читает его оттуда."""
     vals = vrc.derived_field_values(PKG)
     assert set(vals) == set(DERIVED_FIELDS) | set(GATE_FIELDS)
@@ -69,6 +69,29 @@ def test_the_fact_is_the_single_home(claims):
     assert vals == {"validators_count": vtotal, "validators_externally_tested": vtested,
                     "gates_count": gates_total, "mvp_blocking_count": mvp}
     assert vtotal > 0, "факт пуст — считать нечего, проверка ослепла бы"
+
+    # Прежние границы слова и буквальные имена (включая необычные basename).
+    cases = [
+        (("validate_",), "validate_()", 1),
+        (("validate_word",), "validate_word_suffix xvalidate_word évalidate_word validate_wordé", 0),
+        (("validate_unicode_é",), "(validate_unicode_é)", 1),
+        (("validate_case",), "Validate_case VALIDATE_CASE", 0),
+        (("validate_odd-name", "validate_odd"), "(validate_odd-name)", 2),
+        (("validate_odd.name",), "validate_oddXname", 0),
+        (("validate_odd.name",), "(validate_odd.name)", 1),
+    ]
+    for i, (names, text, covered) in enumerate(cases):
+        root = tmp_path / str(i)
+        validators = root / "ai_ops_kit" / "validation"
+        validators.mkdir(parents=True)
+        for name in names:
+            (validators / f"{name}.py").touch()
+        test = root / "tests" / "test_references.py"
+        test.parent.mkdir()
+        test.write_text(text, encoding="utf-8")
+        assert vrc.derived_verification_counts(root) == (len(names), covered)
+        test.write_text("", encoding="utf-8")
+        assert vrc.derived_verification_counts(root) == (len(names), 0)
 
 
 # ── positive: рост факта не требует правки реестра ──────────────────────────────────────────────

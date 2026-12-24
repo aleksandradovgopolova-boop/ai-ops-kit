@@ -120,7 +120,9 @@ def derived_verification_counts(pkg=PKG):
     vdir = pkg / "ai_ops_kit" / "validation"
     if not vdir.is_dir():
         return 0, 0
-    names = sorted(p.stem for p in vdir.glob("validate_*.py"))
+    names = {p.stem for p in vdir.glob("validate_*.py")}
+    words = {n for n in names if _re.fullmatch(r"\w+", n)}
+    other_names = names - words
     covered = set()
     tdir = pkg / "tests"
     if tdir.is_dir():
@@ -129,8 +131,10 @@ def derived_verification_counts(pkg=PKG):
                 txt = t.read_text(encoding="utf-8")
             except OSError:
                 continue
-            for n in names:
-                if n not in covered and _re.search(rf"\b{_re.escape(n)}\b", txt):
+            covered.update(words.intersection(_re.findall(r"\bvalidate_\w*\b", txt)))
+            # Для необычных имён файлов (точка, дефис и т. п.) оставляем точный поиск.
+            for n in other_names - covered:
+                if _re.search(rf"\b{_re.escape(n)}\b", txt):
                     covered.add(n)
     return len(names), len(covered)
 
