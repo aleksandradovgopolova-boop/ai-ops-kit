@@ -75,21 +75,78 @@ def test_toml_yields_packages_not_configuration_keys():
         assert key not in names, f"ключ настройки `{key}` снова считается пакетом"
 
 
-def test_the_parser_does_not_depend_on_the_python_version():
-    """Разбор ОДИН и работает на объявленном полу (3.9): `tomllib` появился только в 3.11.
-
-    Два пути разбора означали бы два поведения — на новых интерпретаторах один ответ, на полу
-    другой. Первая версия этой правки имела оба, и расхождение нашлось сразу: фолбэк принимал имя
-    ГРУППЫ (`dev`, `test`) за имя пакета. Собственный `validate_python_compat` кита отклонил
-    импорт, и это оказалось верно по существу, а не только по форме.
-    """
-    src = (PKG / "ai_ops_kit" / "security" / "security_scan.py").read_text(encoding="utf-8")
-    assert "import tomllib" not in src, "вернулась зависимость от Python 3.11 при объявленном поле 3.9"
-
+def test_the_parser_yields_declared_dependencies_on_supported_python():
+    """На текущем полу Python >=3.12 один стандартный разбор валидного TOML."""
     text = (PKG / "pyproject.toml").read_text(encoding="utf-8")
     names = sd._toml_dep_names(text, "pyproject.toml")
     assert names == {"pyyaml", "setuptools", "wheel", "pytest", "pytest-cov",
                      "hypothesis", "ruff", "mypy", "pre-commit"}, sorted(names)
+
+
+@pytest.mark.parametrize("name,text,expected", [
+    ("pyproject.toml", """[project]
+        dependencies = [
+          "pkg[fast]",
+          "requests; python_version < '3.12'",
+          "win-only; sys_platform == 'win32'",
+          "direct @ https://example.test/a.whl#sha256=123",
+        ]
+        [project.optional-dependencies]
+        test = ["pytest"]
+        [tool.poetry.group.dev.dependencies]
+        ruff = "1"
+        """, {"pkg", "requests", "win-only", "direct", "pytest", "ruff"}),
+    ("pyproject.toml", '[tool.poetry]\ndependencies = { python = "^3.12", requests = "^2" }',
+     {"python", "requests"}),
+    ("pyproject.toml", """[tool.poetry.dependencies]
+        foo = [{version = "<=1.9", python = ">=3.6,<3.8"},
+               {version = "^2.0", python = ">=3.8"}]
+        empty = []
+        invalid = ["1"]
+        mixed = [{version = "1"}, "2"]
+        """, {"foo"}),
+    ("Cargo.toml", """[workspace.dependencies]
+        reqwest = "0.12"
+        [dependencies]
+        serde.workspace = true
+        invalid = ["1"]
+        [dependencies.tokio]
+        version = "1"
+        features = ["macros"]
+        [target.'cfg(unix)'.dev-dependencies]
+        nix = "0.27"
+        [package.metadata.dependencies]
+        arbitrary_setting = "not a crate"
+        """, {"reqwest", "serde", "tokio", "nix"}),
+])
+def test_valid_toml_complex_declarations_are_detected(name, text, expected):
+    """Не пропустить valid marker/extras/URL/inline/dotted/subtable, не принять metadata за пакет."""
+    path = f"app/{name}"
+    assert ss.new_dependencies({}, {path: text}) == sorted(expected)
+    assert ss.new_dependencies_detailed({}, {path: text}) == [
+        {"name": dep, "version": None, "manifest": name, "operation": "add"}
+        for dep in sorted(expected)
+    ]
+
+
+@pytest.mark.parametrize("name,before,after,expected", [
+    ("pyproject.toml", '[project]\ndependencies=["known"]',
+     '[project]\ndependencies=[\n "known",\n "newdep"\n', ["newdep"]),
+    ("Cargo.toml", '[dependencies]\nserde="1"',
+     '[dependencies]\nserde="1"\nmalformed = {version =\nnewdep="1"', ["malformed", "newdep"]),
+    ("pyproject.toml", '[project]\ndependencies=["known"]',
+     '[project]\ndependencies=["known",' + '[' * 1200 + '"newdep"' + ']' * 1201,
+     ["newdep"]),
+    ("pyproject.toml", '[project]\ndependencies=["known"]',
+     '[project]\ndependencies=["known","newdep"]\n[tool]\nnumber=' + '9' * 4500,
+     ["newdep"]),
+])
+def test_malformed_toml_keeps_best_effort_detection(name, before, after, expected):
+    """Синтаксическая ошибка не превращает реальные добавления в отсутствующие."""
+    assert ss.new_dependencies({name: before}, {name: after}) == expected
+    assert ss.new_dependencies_detailed({name: before}, {name: after}) == [
+        {"name": dep, "version": None, "manifest": name, "operation": "add"} for dep in expected
+    ]
 
 
 def test_an_optional_dependency_group_name_is_not_a_package():
