@@ -120,9 +120,10 @@ def derived_verification_counts(pkg=PKG):
     vdir = pkg / "ai_ops_kit" / "validation"
     if not vdir.is_dir():
         return 0, 0
-    names = {p.stem for p in vdir.glob("validate_*.py")}
-    words = {n for n in names if _re.fullmatch(r"\w+", n)}
-    other_names = names - words
+    names = sorted(p.stem for p in vdir.glob("validate_*.py"))
+    # Windows glob может вернуть имя с другим регистром префикса/суффикса.
+    words = {n for n in names if n.startswith("validate_") and _re.fullmatch(r"\w+", n)}
+    other_names = set(names) - words
     covered = set()
     tdir = pkg / "tests"
     if tdir.is_dir():

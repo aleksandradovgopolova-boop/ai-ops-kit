@@ -60,7 +60,7 @@ def test_registry_no_longer_stores_the_number(claims):
         "которую каждый PR обязан синхронить; число должно ВЫВОДИТЬСЯ из факта")
 
 
-def test_the_fact_is_the_single_home(claims, tmp_path):
+def test_the_fact_is_the_single_home(claims, tmp_path, monkeypatch):
     """Единственное место, где живёт число, — сам факт; проверка читает его оттуда."""
     vals = vrc.derived_field_values(PKG)
     assert set(vals) == set(DERIVED_FIELDS) | set(GATE_FIELDS)
@@ -92,6 +92,28 @@ def test_the_fact_is_the_single_home(claims, tmp_path):
         assert vrc.derived_verification_counts(root) == (len(names), covered)
         test.write_text("", encoding="utf-8")
         assert vrc.derived_verification_counts(root) == (len(names), 0)
+
+    # Windows Path.glob не обязан учитывать регистр. Имитируем его результат
+    # независимо от чувствительности локальной файловой системы.
+    root = tmp_path / "case-insensitive"
+    validators = root / "ai_ops_kit" / "validation"
+    validators.mkdir(parents=True)
+    filenames = ["validate_dup.py", "validate_dup.PY", "Validate_Upper.py",
+                 "VALIDATE_All.PY", "validate_Valid.py", "validate_.py"]
+    original_glob = Path.glob
+
+    def insensitive_glob(path, pattern, *args, **kwargs):
+        if path == validators and pattern == "validate_*.py":
+            return iter(validators / name for name in filenames)
+        return original_glob(path, pattern, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "glob", insensitive_glob)
+    test = root / "tests" / "test_references.py"
+    test.parent.mkdir()
+    test.write_text("validate_dup Validate_Upper VALIDATE_All validate_Valid validate_", encoding="utf-8")
+    assert vrc.derived_verification_counts(root) == (6, 5)
+    test.write_text("validate_DUP validate_upper validate_all validate_valid", encoding="utf-8")
+    assert vrc.derived_verification_counts(root) == (6, 0)
 
 
 # ── positive: рост факта не требует правки реестра ──────────────────────────────────────────────
