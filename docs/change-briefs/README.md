@@ -294,3 +294,5 @@
 - [Единый выбор файла ещё четырёх необязательных настроек дочки](4.20-optional-child-config-followup.md).
 
 - [Единое извлечение ID из active-work](4.20-active-workitem-key.md).
+
+- [Однократные реальные прогоны вместо повторного сбора](4.20-single-pass-quality-probes.md).

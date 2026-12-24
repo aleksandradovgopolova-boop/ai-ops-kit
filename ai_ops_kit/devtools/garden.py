@@ -48,7 +48,7 @@ def collect() -> dict:
     report = {
         "schema_version": 1,
         "kind": "kit-garden-report",
-        "stale_duplicate_baseline_keys": sorted(dup.stale_baseline_keys()),
+        "stale_duplicate_baseline_keys": sorted(dup.stale_baseline_keys(groups=duplicate_groups)),
         "dishonest_gate_rows": [r.get("id") for r in recon.dishonest_rows()],
         "duplicate_group_count": len(duplicate_groups),
         "duplicate_functions": [

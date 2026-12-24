@@ -76,3 +76,31 @@ def test_signature_is_version_stable_shape():
     fn = ast.parse("def f(a):\n    b = a + 1\n    return b\n").body[0]
     sig = core.signature(fn)
     assert isinstance(sig, tuple) and all(isinstance(s, str) for s in sig), "подпись не версионно-стабильна"
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("write", [False, True])
+def test_cli_compares_or_writes_one_snapshot(tmp_path, monkeypatch, capsys, write):
+    baseline = tmp_path / "baseline.yaml"
+    old = [{"key": "old", "members": ["a.py::f", "b.py::g"]}]
+    new = [{"key": "new", "members": ["c.py::f", "d.py::g"]}]
+    original = core.render_baseline(old, "ai_ops_kit", cd.HEADER)
+    baseline.write_text(original, encoding="utf-8")
+    calls = []
+
+    def scan():
+        calls.append(1)
+        return new
+
+    monkeypatch.setattr(cd, "BASELINE", baseline)
+    monkeypatch.setattr(cd, "duplicate_groups", scan)
+    assert cd.main(["--write-baseline"] if write else []) == (0 if write else 1)
+    assert calls == [1]
+    out = capsys.readouterr().out
+    if write:
+        assert "baseline записан (1 групп)" in out
+        assert baseline.read_text(encoding="utf-8") == core.render_baseline(new, "ai_ops_kit", cd.HEADER)
+    else:
+        assert "новых сверх baseline: 1; устаревших записей baseline: 1" in out
+        assert "c.py::f, d.py::g" in out
+        assert baseline.read_text(encoding="utf-8") == original
