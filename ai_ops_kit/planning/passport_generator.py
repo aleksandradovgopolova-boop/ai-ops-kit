@@ -35,7 +35,6 @@ VERIFIED, INFERRED, UNKNOWN = "verified", "inferred", "unknown"
 # разделы — машинные снимки (версия, здоровье, статус…), их перегенерируют на релизе/вехе.
 OWNER_SECTIONS = ("Название и описание", "Аудитория и проблема", "Owner и команда")
 
-_H = re.compile(r"^#{1,6}\s+(.*\S)\s*$", re.MULTILINE)
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _L2 = re.compile(r"(?m)^## (.+?)[ \t]*$")  # заголовок раздела паспорта (level-2)
 
@@ -431,29 +430,6 @@ def merge_owner_sections(existing: str, generated: str, reg: dict | None = None)
         if title not in seen and title not in OWNER_SECTIONS:
             out.append(f"## {title}{body}")
     return "".join(out)
-
-
-def is_filled(text: str, required_sections: list) -> tuple[bool, list]:
-    """Заполнен ли паспорт СОДЕРЖАТЕЛЬНО, а не одними заголовками (F-018/F-027).
-
-    -> (filled, пустые_разделы). Пустой = между заголовком и следующим нет ни одной содержательной
-    строки (комментарии и пустые строки не считаются содержимым). Это и есть граница между «есть
-    файл» и «заполнен».
-    """
-    no_comments = _HTML_COMMENT.sub("", text)
-    positions = [(m.group(1).strip(), m.start(), m.end()) for m in _H.finditer(no_comments)]
-    empty = []
-    for sec in required_sections:
-        idx = next((i for i, (h, _, _) in enumerate(positions) if sec in h), None)
-        if idx is None:
-            empty.append(sec)
-            continue
-        body_start = positions[idx][2]
-        body_end = positions[idx + 1][1] if idx + 1 < len(positions) else len(no_comments)
-        body = no_comments[body_start:body_end].strip()
-        if not body:
-            empty.append(sec)
-    return (not empty, empty)
 
 
 def main(argv=None):

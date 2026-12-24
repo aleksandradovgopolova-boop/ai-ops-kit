@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from ai_ops_kit.planning import artifact_registry as AR
-from ai_ops_kit.planning import passport_generator as PG
+from ai_ops_kit.planning import artifact_sections as AS
 
 PKG = next(p for p in Path(__file__).resolve().parents if (p / "VERSION").is_file())
 PASSPORT = PKG / ".ai" / "project" / "context" / "product" / "PRODUCT_PASSPORT.md"
@@ -40,8 +40,9 @@ class TestKitOwnPassport:
             "маркер версии шаблона отсутствует или отстал — паспорт перегенерировать")
 
     def test_all_required_sections_filled(self):
-        filled, empty = PG.is_filled(PASSPORT.read_text(encoding="utf-8"), REQUIRED)
-        assert filled, f"пустые (одни заголовки) разделы паспорта: {empty}"
+        empty = [s for s in AS.section_states(PASSPORT.read_text(encoding="utf-8"), REQUIRED)
+                 if s["state"] != AS.FILLED]
+        assert not empty, f"пустые (одни заголовки) разделы паспорта: {empty}"
 
     def test_version_fact_is_fresh(self):
         # Freshness-ратчет: паспорт называет ФАКТ версии из VERSION. Бамп версии без перегенерации
