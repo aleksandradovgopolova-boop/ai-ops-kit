@@ -12,6 +12,7 @@ from __future__ import annotations
 import ast
 import re
 from collections import defaultdict
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -145,80 +146,73 @@ class TestDomainDoesNotImportInfrastructure:
 # AC-11: Новый dependency не может создавать запрещённый cycle
 # ============================================================================
 
+@pytest.fixture(scope="module")
+def _layering_snapshot():
+    """Один реальный граф и спецификация для трёх независимых утверждений AC-11."""
+    from ai_ops_kit.validation import validate_layering
+
+    return validate_layering, validate_layering.load_spec(), validate_layering.build_graph()
+
+
+@pytest.fixture
+def layering_snapshot(_layering_snapshot):
+    validator, spec, edges = _layering_snapshot
+    return validator, deepcopy(spec), deepcopy(edges)
+
+
 class TestNoForbiddenCycles:
     """AC-11: Граф зависимостей не превышает ратчет-потолок.
 
     Использует существующий validate_layering.py — AST-анализатор импортов.
     """
 
-    def test_no_forbidden_cycles(self):
+    def test_no_forbidden_cycles(self, layering_snapshot):
         """validate_layering.py возвращает 0 — нет нарушений."""
-        import sys
-        sys.path.insert(0, str(AI_OPS_KIT / "validation"))
-        try:
-            import validate_layering
-            spec = validate_layering.load_spec()
-            edges = validate_layering.build_graph()
-            errors = validate_layering.check(spec, edges)
-            ratchet = validate_layering.ratchet_errors(spec, edges)
-            all_errors = errors + ratchet
-            assert not all_errors, (
-                f"AC-11: layering violations:\n" +
-                "\n".join(f"  - {e}" for e in all_errors)
-            )
-        finally:
-            sys.path.pop(0)
+        validate_layering, spec, edges = layering_snapshot
+        errors = validate_layering.check(spec, edges)
+        ratchet = validate_layering.ratchet_errors(spec, edges)
+        all_errors = errors + ratchet
+        assert not all_errors, (
+            f"AC-11: layering violations:\n" +
+            "\n".join(f"  - {e}" for e in all_errors)
+        )
 
-    def test_ratchet_not_exceeded(self):
+    def test_ratchet_not_exceeded(self, layering_snapshot):
         """Числа циклов не выше потолка в layering.yaml."""
-        import sys
-        sys.path.insert(0, str(AI_OPS_KIT / "validation"))
-        try:
-            import validate_layering
-            spec = validate_layering.load_spec()
-            edges = validate_layering.build_graph()
-            counts = validate_layering.cyclic_counts(edges)
-            baseline = spec.get("baseline", {})
-            for key in ("mutual_pairs", "cycles_longer_than_two"):
-                ceiling = baseline.get(key)
-                actual = counts.get(key, 0)
-                assert isinstance(ceiling, int), f"baseline.{key} не число"
-                assert actual <= ceiling, (
-                    f"AC-11: {key} = {actual} при потолке {ceiling}. "
-                    f"Новая взаимная связь или цикл; развязать или осознанно поднять потолок."
-                )
-        finally:
-            sys.path.pop(0)
+        validate_layering, spec, edges = layering_snapshot
+        counts = validate_layering.cyclic_counts(edges)
+        baseline = spec.get("baseline", {})
+        for key in ("mutual_pairs", "cycles_longer_than_two"):
+            ceiling = baseline.get(key)
+            actual = counts.get(key, 0)
+            assert isinstance(ceiling, int), f"baseline.{key} не число"
+            assert actual <= ceiling, (
+                f"AC-11: {key} = {actual} при потолке {ceiling}. "
+                f"Новая взаимная связь или цикл; развязать или осознанно поднять потолок."
+            )
 
-    def test_no_cross_layer_mutual_pairs(self):
+    def test_no_cross_layer_mutual_pairs(self, layering_snapshot):
         """Все взаимные пары — внутри capabilities. Cross-layer запрещены."""
-        import sys
-        sys.path.insert(0, str(AI_OPS_KIT / "validation"))
-        try:
-            import validate_layering
-            spec = validate_layering.load_spec()
-            edges = validate_layering.build_graph()
-            layer_idx = {}
-            for i, layer in enumerate(spec.get("layers", [])):
-                for p in layer.get("packages", []):
-                    layer_idx[p] = i
+        _validator, spec, edges = layering_snapshot
+        layer_idx = {}
+        for i, layer in enumerate(spec.get("layers", [])):
+            for p in layer.get("packages", []):
+                layer_idx[p] = i
 
-            # Находим все mutual pairs
-            mutual = []
-            for (a, b) in edges:
-                if (b, a) in edges:
-                    pair = tuple(sorted((a, b)))
-                    if pair not in mutual:
-                        mutual.append(pair)
+        # Находим все mutual pairs
+        mutual = []
+        for (a, b) in edges:
+            if (b, a) in edges:
+                pair = tuple(sorted((a, b)))
+                if pair not in mutual:
+                    mutual.append(pair)
 
-            for (a, b) in mutual:
-                la, lb = layer_idx.get(a, -1), layer_idx.get(b, -1)
-                assert la == lb, (
-                    f"AC-11: cross-layer mutual pair {a} <-> {b} "
-                    f"(слои {la} и {lb}). Все cross-layer пары должны быть развязаны."
-                )
-        finally:
-            sys.path.pop(0)
+        for (a, b) in mutual:
+            la, lb = layer_idx.get(a, -1), layer_idx.get(b, -1)
+            assert la == lb, (
+                f"AC-11: cross-layer mutual pair {a} <-> {b} "
+                f"(слои {la} и {lb}). Все cross-layer пары должны быть развязаны."
+            )
 
 
 # ============================================================================

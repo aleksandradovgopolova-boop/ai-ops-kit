@@ -339,8 +339,11 @@ def check_entry_point(root, mod):
 def check_communication_adapter(root, mod):
     dst = root / "CLAUDE.md"
     text = dst.read_text(encoding="utf-8") if dst.is_file() else ""
-    if mod.COMM_MARK_BEGIN in text and mod.COMM_MARK_END in text:
+    state = mod._communication_block_state(text)
+    if state == "valid":
         return APPLIED, "блок политики общения подключён к CLAUDE.md этого репозитория", ""
+    if state == "invalid":
+        return NOT_APPLIED, "повреждены маркеры политики общения в CLAUDE.md; нужна корректная пара", ""
     return NOT_APPLIED, ("в CLAUDE.md нет блока политики общения: каждая дочка получает его при "
                          "установке, а агент, работающий НАД китом, не получает — политика "
                          "доезжает до всех, кроме автора"), ""
@@ -372,12 +375,13 @@ def check_cursor_runtime_adapter(root, mod):
     agents = root / "AGENTS.md"
     text = agents.read_text(encoding="utf-8") if agents.is_file() else ""
     rules = root / ".cursor" / "rules" / "ai-ops-kit.mdc"
-    if mod.COMM_MARK_BEGIN in text and mod.COMM_MARK_END in text and rules.is_file():
+    state = mod._communication_block_state(text)
+    if state == "valid" and rules.is_file():
         return APPLIED, ("блок политики в AGENTS.md и `.cursor/rules/ai-ops-kit.mdc` "
                          "подключены для Cursor/Grok"), ""
     gaps = []
-    if mod.COMM_MARK_BEGIN not in text or mod.COMM_MARK_END not in text:
-        gaps.append("блок политики в AGENTS.md")
+    if state != "valid":
+        gaps.append("блок политики в AGENTS.md" if state == "absent" else "корректная пара маркеров в AGENTS.md")
     if not rules.is_file():
         gaps.append("`.cursor/rules/ai-ops-kit.mdc`")
     return NOT_APPLIED, f"рантаймы cursor/grok настроены, но нет: {', '.join(gaps)}", ""

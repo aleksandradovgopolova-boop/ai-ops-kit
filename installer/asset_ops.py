@@ -131,37 +131,49 @@ COMM_MARK_BEGIN = "<!-- AI-OPS-COMMUNICATION-POLICY:BEGIN — управляет
 COMM_MARK_END = "<!-- AI-OPS-COMMUNICATION-POLICY:END -->"
 
 
-def _install_communication_adapter(root: Path, dry=False):
-    """v3.35: политика коммуникации ДОЕЗЖАЕТ до runtime — блок в `CLAUDE.md` репозитория.
+def _communication_block_state(text: str) -> str:
+    counts = text.count(COMM_MARK_BEGIN), text.count(COMM_MARK_END)
+    if counts == (0, 0):
+        return "absent"
+    if counts == (1, 1) and text.index(COMM_MARK_BEGIN) < text.index(COMM_MARK_END):
+        return "valid"
+    return "invalid"
 
-    Прежде адаптер `claude-code-memory` был объявлен в `registry/communication-policy.yaml` («Claude
-    Code подхватывает его автоматически») и шаблон обещал «правьте политику и перегенерируйте», но
-    ни одна строка кода блок не доставляла: он лежал статическим файлом в managed-слое и в CLAUDE.md
-    не попадал никогда. Объявленный адаптер без доставки — то же, что capability без реализации.
 
-    ИДЕМПОТЕНТНО и БЕЗОПАСНО: блок ограничен маркерами, повторный запуск ЗАМЕНЯЕТ только его, текст
-    пользователя вне маркеров не трогается никогда. Это и есть «перегенерация», которую обещал
-    шаблон: правишь политику -> `./ai-ops update` -> блок обновлён, остальное на месте.
-    -> {"action": created|updated|unchanged|skipped-no-template, "path": str}
-    """
-    src = _delivery_source("templates", "runtime", "claude-communication.md")
+def _install_communication_block(src: Path, dst: Path, dry=False):
+    """Единая замена блока: неоднозначные маркеры не дают разрешения переписать файл."""
     if not src.is_file():
         return {"action": "skipped-no-template", "path": None}
+    old = dst.read_bytes().decode("utf-8") if dst.is_file() else ""
+    state = _communication_block_state(old)
+    if state == "invalid":
+        return {"action": "blocked", "path": str(dst),
+                "reason": "повреждены маркеры политики общения; адаптер не изменял файл"}
     body = src.read_text(encoding="utf-8").strip()
-    block = f"{COMM_MARK_BEGIN}\n{body}\n{COMM_MARK_END}\n"
-    dst = root / "CLAUDE.md"
-    old = dst.read_text(encoding="utf-8") if dst.is_file() else ""
-    if COMM_MARK_BEGIN in old and COMM_MARK_END in old:
+    sep = "\r\n" if "\r\n" in old else "\n"
+    block = sep.join((COMM_MARK_BEGIN, body.replace("\n", sep), COMM_MARK_END))
+    if state == "valid":
         head, _, rest = old.partition(COMM_MARK_BEGIN)
         _, _, tail = rest.partition(COMM_MARK_END)
-        new = head + block + tail.lstrip("\n")
+        new = head + block + (tail or sep)
         action = "unchanged" if new == old else "updated"
     else:
-        new = (old.rstrip("\n") + "\n\n" + block) if old.strip() else block
+        # Дописываем блок, не нормализуя и не обрезая байты документа владельца.
+        gap = "" if not old or old.endswith(sep * 2) else sep if old.endswith(sep) else sep * 2
+        new = old + gap + block + sep
         action = "updated" if old.strip() else "created"
     if not dry and new != old:
-        dst.write_text(new, encoding="utf-8", newline="\n")
+        dst.write_bytes(new.encode("utf-8"))
     return {"action": action, "path": str(dst)}
+
+
+def _install_communication_adapter(root: Path, dry=False):
+    """v3.35: доставить политику из шаблона в читаемый Claude Code файл CLAUDE.md.
+
+    Управляемый блок обновляется при init/update; текст владельца не является частью поставки.
+    """
+    src = _delivery_source("templates", "runtime", "claude-communication.md")
+    return _install_communication_block(src, root / "CLAUDE.md", dry=dry)
 
 
 def deliver_assets(root: Path = None, refresh_ci: bool = False, *, preserve_lint_hooks=False) -> dict:
@@ -210,6 +222,10 @@ def _assets_report_line(assets: dict) -> str:
     if (assets.get("communication_adapter") or {}).get("action") in ("created", "updated"):
         out += ("\nПолитика общения подключена к runtime (блок в CLAUDE.md между маркерами; "
                 "текст вне них не тронут).")
+    for comm in (assets.get("communication_adapter") or {},
+                 (assets.get("cursor_runtime_adapter") or {}).get("communication") or {}):
+        if comm.get("action") == "blocked":
+            out += f"\nПолитика общения не обновлена: {comm['path']} — {comm['reason']}."
     out += _core().cursor_runtime_assets_report_line(assets)
     out += _ao()._lint_hook_setup().lint_hook_report_line(assets.get("lint_hook"))
     out += _ao()._lint_hook_setup().lint_hook_report_line(assets.get("codex_lint_hook"))

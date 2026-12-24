@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import sys
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -37,9 +38,20 @@ def spec():
     return vl.load_spec()
 
 
-def test_repository_graph_respects_declared_layers(spec):
+@pytest.fixture(scope="module")
+def _real_graph_snapshot():
+    """Снимок настоящего графа; синтетические поверхности строятся отдельно."""
+    return vl.build_graph()
+
+
+@pytest.fixture
+def real_graph(_real_graph_snapshot):
+    return deepcopy(_real_graph_snapshot)
+
+
+def test_repository_graph_respects_declared_layers(spec, real_graph):
     """positive: то, что есть в коде, укладывается в объявленные границы."""
-    errors = vl.check(spec, vl.build_graph())
+    errors = vl.check(spec, real_graph)
     assert not errors, "нарушения слоёв:\n  " + "\n  ".join(errors)
 
 
@@ -136,14 +148,14 @@ def test_package_outside_layers_is_caught(spec):
     assert any("вне слоёв" in e for e in errors), errors
 
 
-def test_stale_known_violation_is_caught():
+def test_stale_known_violation_is_caught(real_graph):
     """fail-closed: реестр исключений вправе только сокращаться.
 
     Разрешение, пережившее свою причину, — тихая ложь: следующий прочитает его как «так можно».
     """
     spec = dict(vl.load_spec())
     spec["known_violations"] = ["security -> gates: выдуманное, в коде такого нет"]
-    errors = vl.check(spec, vl.build_graph())
+    errors = vl.check(spec, real_graph)
     assert any("исчезло из кода" in e for e in errors), (
         "протухшее исключение не поймано — реестр превратится в кладбище")
 
@@ -202,9 +214,9 @@ def test_relative_import_inside_own_package_is_not_an_edge(tmp_path):
     assert vl.build_graph(surface) == {}
 
 
-def test_ratchet_is_green_on_the_real_repository(spec):
+def test_ratchet_is_green_on_the_real_repository(spec, real_graph):
     """positive: замер в реестре совпадает с кодом, потолок не превышен."""
-    errors = vl.ratchet_errors(spec, vl.build_graph())
+    errors = vl.ratchet_errors(spec, real_graph)
     assert not errors, "ратчет циклов:\n  " + "\n  ".join(errors)
 
 
@@ -228,13 +240,13 @@ def test_cycle_count_is_independent_of_traversal_order():
     assert counts["mutual_pairs"] == 3, counts
 
 
-def test_ratchet_sees_the_real_graph(spec):
+def test_ratchet_sees_the_real_graph(spec, real_graph):
     """side-effect: доказать, что счёт меняется от РЕАЛЬНОГО графа, ПРЕЖДЕ чем верить реакции.
 
     Без этого шага тест «потолок не превышен» зелёный и на сломанном счётчике, всегда
     возвращающем ноль.
     """
-    edges = vl.build_graph()
+    edges = real_graph
     base = vl.cyclic_counts(edges)
 
     # РЕБРО ВЫБИРАЕТСЯ ИЗ ГРАФА, а не вписано именем. Здесь стояло `("gates", "providers")`, и
@@ -265,19 +277,19 @@ def test_ratchet_sees_the_real_graph(spec):
 
 
 @pytest.mark.parametrize("key", ["mutual_pairs", "cycles_longer_than_two"])
-def test_ratchet_catches_a_new_cycle(spec, key):
+def test_ratchet_catches_a_new_cycle(spec, key, real_graph):
     """fail-closed: новая взаимная связь внутри ядра краснеет, хотя слоями она разрешена.
 
     `check` о таких рёбрах молчит намеренно — они внутри `capabilities`. Именно поэтому нужен
     потолок: без него «не запрещено» читается как «расти можно».
     """
     tightened = dict(spec, baseline=dict(spec["baseline"], **{key: spec["baseline"][key] - 1}))
-    errors = vl.ratchet_errors(tightened, vl.build_graph())
+    errors = vl.ratchet_errors(tightened, real_graph)
     assert any(f"ратчет {key}" in e and "при потолке" in e for e in errors), errors
 
 
 @pytest.mark.parametrize("declared", [None, "31", True, {}])
-def test_ratchet_without_a_number_is_not_green(spec, declared):
+def test_ratchet_without_a_number_is_not_green(spec, declared, real_graph):
     """fail-closed: потолок без числа — не «ограничений нет», а нечем проверять.
 
     Пустой или испорченный baseline обязан краснеть. Иначе достаточно стереть ключ, чтобы ратчет
@@ -287,17 +299,17 @@ def test_ratchet_without_a_number_is_not_green(spec, declared):
                                  if k != "mutual_pairs"})
     if declared is not None:
         broken["baseline"] = dict(broken["baseline"], mutual_pairs=declared)
-    errors = vl.ratchet_errors(broken, vl.build_graph())
+    errors = vl.ratchet_errors(broken, real_graph)
     assert any("нет числа" in e for e in errors), (declared, errors)
 
 
-def test_graph_covers_the_real_repository():
+def test_graph_covers_the_real_repository(real_graph):
     """Страховка от тихой слепоты: связей между пакетами заведомо больше горстки.
 
     Точное число — предмет рефакторинга, а вот обвал до единиц означает, что сломался разбор,
     а не что код стал чище. Порог намеренно грубый: он ловит поломку парсера, а не колебания.
     """
-    edges = vl.build_graph()
+    edges = real_graph
     assert len(edges) >= 20, (
         f"межпакетных рёбер всего {len(edges)} — так не бывает при 95 модулях; "
         "скорее всего разбор импортов перестал понимать используемую форму")
