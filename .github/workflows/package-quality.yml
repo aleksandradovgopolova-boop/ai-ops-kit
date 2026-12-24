@@ -108,17 +108,17 @@ jobs:
       - run: pip install 'pyyaml==6.*' 'pytest==9.*' 'pytest-xdist==3.*' 'hypothesis==6.*' 'ruff==0.17.8'
       - name: "Run ${{ matrix.group }} checks"
         env:
-          AI_OPS_CI_SHARD_XML: ${{ github.event_name == 'pull_request' && github.head_ref == 'cleanup/subset-history-uninstall-next' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(matrix.group, 'fast-') && format('{0}/ci-shard.xml', runner.temp) || '' }}
+          AI_OPS_CI_SLOW_SHARD_XML: ${{ github.event_name == 'pull_request' && github.head_ref == 'cleanup/subset-history-uninstall-next' && github.event.pull_request.head.repo.full_name == github.repository && (matrix.group == 'selftests-a' || matrix.group == 'selftests-m') && format('{0}/slow-shard.xml', runner.temp) || '' }}
         run: bash ${{ matrix.script }}
-      # Одноразовый замер Linux для обновления весов fast-групп, без повторного прогона.
-      - name: "Save fast timing receipt"
-        if: success() && github.event_name == 'pull_request' && github.head_ref == 'cleanup/subset-history-uninstall-next' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(matrix.group, 'fast-')
+      # Одноразовый замер Linux групп selftests-a/m; не смешивать с весами fast.
+      - name: "Save slow timing receipt"
+        if: success() && github.event_name == 'pull_request' && github.head_ref == 'cleanup/subset-history-uninstall-next' && github.event.pull_request.head.repo.full_name == github.repository && (matrix.group == 'selftests-a' || matrix.group == 'selftests-m')
         continue-on-error: true
         timeout-minutes: 1
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci-shard-${{ matrix.group }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ci-shard.xml
+          name: slow-shard-${{ matrix.group }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/slow-shard.xml
           if-no-files-found: warn
           retention-days: 1
 

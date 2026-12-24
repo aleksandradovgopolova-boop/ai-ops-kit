@@ -72,8 +72,7 @@ def test_generic_tests_still_have_complete_quality_owners():
         assert commands == [['python3', '-m', 'pytest', '-o', 'faulthandler_timeout=60',
                              '-n', 'auto', '--dist', 'loadfile', 'tests/', '--ignore=tests/contracts', *['--ignore=' + f for f in PREFLIGHT_TESTS],
                              '-q', '-m', 'not slow',
-                             '--ci-shard', f'{shard}/4',
-                             '${AI_OPS_CI_SHARD_XML:+--junitxml=$AI_OPS_CI_SHARD_XML}']]
+                             '--ci-shard', f'{shard}/4']]
     script = (ROOT / '.github/ci-groups/contracts.sh').read_text()
     commands = [shlex.split(line) for line in script.splitlines() if line.startswith('python3 -m pytest')]
     assert commands == [['python3', '-m', 'pytest', '-n', 'auto', '--dist', 'loadfile',

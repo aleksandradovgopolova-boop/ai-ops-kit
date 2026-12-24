@@ -26,4 +26,4 @@ cd "$(dirname "$0")/../.."
 # скриптов те же), required-статусы branch protection целы. Границу уточнять по временам прогона.
 # Contract tests have one owner: the contracts job; compatibility jobs remain complete.
 python3 -m pytest -n auto --dist loadfile tests/ --ignore=tests/contracts -q -m "slow and not nightly and not release_gate" \
-  -k "(test_a or test_b or test_c or test_d or test_e or test_f or test_g or test_h or test_w) and not test_validate_release"
+  -k "(test_a or test_b or test_c or test_d or test_e or test_f or test_g or test_h or test_w) and not test_validate_release" ${AI_OPS_CI_SLOW_SHARD_XML:+--junitxml="$AI_OPS_CI_SLOW_SHARD_XML"}
