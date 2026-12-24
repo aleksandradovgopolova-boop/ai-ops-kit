@@ -24,4 +24,4 @@ cd "$(dirname "$0")/../.."
 # там те же -m и -k, только по этим двум файлам.
 # Contract tests have one owner: the contracts job; compatibility jobs remain complete.
 python3 -m pytest -n auto --dist loadfile tests/ --ignore=tests/contracts --ignore=tests/unit/test_upgrade_from_released_versions.py --ignore=tests/unit/test_prepared_session_update.py -q -m "slow and not nightly and not release_gate" \
-  -k "not (test_a or test_b or test_c or test_d or test_e or test_f or test_g or test_h or test_w) and not test_validate_release" ${AI_OPS_CI_SLOW_SHARD_XML:+--junitxml="$AI_OPS_CI_SLOW_SHARD_XML"}
+  -k "not (test_a or test_b or test_c or test_d or test_e or test_f or test_g or test_h or test_w) and not test_validate_release"
