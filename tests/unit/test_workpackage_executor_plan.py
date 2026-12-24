@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import io
 import tempfile
 
@@ -23,6 +24,7 @@ from _workpackage_helpers import (
     _mkrepo,
     _pass_reviewer,
     _prop_for,
+    three_area_sig as _three_area_sig,
 )
 
 
@@ -32,35 +34,40 @@ from _workpackage_helpers import (
 pytestmark = pytest.mark.slow
 
 
+@pytest.fixture(scope="module")
+def _happy_sequence(tmp_path_factory):
+    """Execute the identical positive scenario once in an isolated real repository."""
+    root = tmp_path_factory.mktemp("happy-sequence")
+    sig = _three_area_sig.__wrapped__()
+    cur = _mkrepo(root)
+    pkgs = atomic_planner.decompose(sig, wid="seq", child_root=root)["work_packages"]
+    with contextlib.redirect_stderr(io.StringIO()):
+        seq = execute_sequence("большой рефактор", sig, root, pkgs, _prop_for,
+                               feature="seq", base=cur, author=True, author_proposer=_author,
+                               review=True, reviewer_proposer=_pass_reviewer)
+    return root, seq
+
+
+@pytest.fixture
+def happy_sequence(_happy_sequence):
+    # Artifacts are read-only; each test gets its own mutable result.
+    root, seq = _happy_sequence
+    return root, copy.deepcopy(seq)
+
+
 # ─── v2.124: immutable SequencePlan + lifecycle ────────────────────────────────
 
 @pytest.mark.unit
 class TestSequencePlanImmutable:
-    def test_sequence_plan_yaml_written(self, three_area_sig):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            cur = _mkrepo(td)
-            pkgs = atomic_planner.decompose(three_area_sig, wid="seq", child_root=root)["work_packages"]
-            buf = io.StringIO()
-            with contextlib.redirect_stderr(buf):
-                execute_sequence("большой рефактор", three_area_sig, root, pkgs, _prop_for,
-                                 feature="seq", base=cur, author=True, author_proposer=_author,
-                                 review=True, reviewer_proposer=_pass_reviewer)
-            assert (root / "features" / "seq" / "sequence-plan.yaml").is_file()
+    def test_sequence_plan_yaml_written(self, happy_sequence):
+        root, _ = happy_sequence
+        assert (root / "features" / "seq" / "sequence-plan.yaml").is_file()
 
-    def test_sequence_base_sha_durable(self, three_area_sig):
+    def test_sequence_base_sha_durable(self, happy_sequence):
         import yaml as _yy
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            cur = _mkrepo(td)
-            pkgs = atomic_planner.decompose(three_area_sig, wid="seq", child_root=root)["work_packages"]
-            buf = io.StringIO()
-            with contextlib.redirect_stderr(buf):
-                execute_sequence("большой рефактор", three_area_sig, root, pkgs, _prop_for,
-                                 feature="seq", base=cur, author=True, author_proposer=_author,
-                                 review=True, reviewer_proposer=_pass_reviewer)
-            plan = _yy.safe_load((root / "features" / "seq" / "sequence-plan.yaml").read_text(encoding="utf-8"))
-            assert bool(plan.get("sequence_base_sha")) and bool(plan.get("base_ref"))
+        root, _ = happy_sequence
+        plan = _yy.safe_load((root / "features" / "seq" / "sequence-plan.yaml").read_text(encoding="utf-8"))
+        assert bool(plan.get("sequence_base_sha")) and bool(plan.get("base_ref"))
 
     def test_corrupt_plan_lifecycle_corrupted(self, three_area_sig):
         with tempfile.TemporaryDirectory() as td:
@@ -78,43 +85,19 @@ class TestSequencePlanImmutable:
             assert after == before
             assert seq_c.get("corrupt_sha256")
 
-    def test_per_package_lifecycle_snapshot(self, three_area_sig):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            cur = _mkrepo(td)
-            pkgs = atomic_planner.decompose(three_area_sig, wid="seq", child_root=root)["work_packages"]
-            buf = io.StringIO()
-            with contextlib.redirect_stderr(buf):
-                seq = execute_sequence("большой рефактор", three_area_sig, root, pkgs, _prop_for,
-                                       feature="seq", base=cur, author=True, author_proposer=_author,
-                                       review=True, reviewer_proposer=_pass_reviewer)
-            assert all((root / "features" / "seq" / "work-packages" / p["id"] / "run-plan.yaml").is_file()
-                       for p in seq["packages"])
+    def test_per_package_lifecycle_snapshot(self, happy_sequence):
+        root, seq = happy_sequence
+        assert all((root / "features" / "seq" / "work-packages" / p["id"] / "run-plan.yaml").is_file()
+                   for p in seq["packages"])
 
-    def test_aggregate_ready_in_report(self, three_area_sig):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            cur = _mkrepo(td)
-            pkgs = atomic_planner.decompose(three_area_sig, wid="seq", child_root=root)["work_packages"]
-            buf = io.StringIO()
-            with contextlib.redirect_stderr(buf):
-                seq = execute_sequence("большой рефактор", three_area_sig, root, pkgs, _prop_for,
-                                       feature="seq", base=cur, author=True, author_proposer=_author,
-                                       review=True, reviewer_proposer=_pass_reviewer)
-            assert "aggregate_ready" in seq
+    def test_aggregate_ready_in_report(self, happy_sequence):
+        _, seq = happy_sequence
+        assert "aggregate_ready" in seq
 
-    def test_aggregate_verify_on_final_sha(self, three_area_sig):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            cur = _mkrepo(td)
-            pkgs = atomic_planner.decompose(three_area_sig, wid="seq", child_root=root)["work_packages"]
-            buf = io.StringIO()
-            with contextlib.redirect_stderr(buf):
-                seq = execute_sequence("большой рефактор", three_area_sig, root, pkgs, _prop_for,
-                                       feature="seq", base=cur, author=True, author_proposer=_author,
-                                       review=True, reviewer_proposer=_pass_reviewer)
-            assert (seq.get("aggregate") or {}).get("verified") is True
-            assert (seq.get("aggregate") or {}).get("final_sha") == seq["final_sha"]
+    def test_aggregate_verify_on_final_sha(self, happy_sequence):
+        _, seq = happy_sequence
+        assert (seq.get("aggregate") or {}).get("verified") is True
+        assert (seq.get("aggregate") or {}).get("final_sha") == seq["final_sha"]
 
 
 # ─── sandbox inheritance ──────────────────────────────────────────────────────

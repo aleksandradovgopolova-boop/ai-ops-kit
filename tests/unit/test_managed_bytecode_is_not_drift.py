@@ -98,7 +98,7 @@ def test_added_file_is_still_drift(managed):
 
 # ─── охранник на РАСХОЖДЕНИЕ двух реализаций ─────────────────────────────────────────────────────
 @pytest.mark.unit
-def test_installer_and_scanner_agree_about_bytecode(managed):
+def test_installer_and_scanner_agree_about_bytecode(managed, monkeypatch):
     """Два ответа на один вопрос обязаны совпадать — именно их расхождение и дало F-025.
 
     `installer.detect_drift` исключал байткод, сканер — нет. Тест сравнивает вердикты, а не
@@ -115,9 +115,24 @@ def test_installer_and_scanner_agree_about_bytecode(managed):
     assert inst.detect_drift(managed) == [], "установщик считает байткод дрейфом"
     assert _verify(managed).returncode == 0, "сканер считает байткод дрейфом"
 
-    (managed / "rules" / "dod.md").write_text("# DoD\nправка\n", encoding="utf-8")
-    assert inst.detect_drift(managed), "установщик перестал видеть настоящую правку"
+    target = managed / "rules" / "dod.md"
+    target.write_text("# DoD\nправка\n", encoding="utf-8")
     assert _verify(managed).returncode != 0, "сканер перестал видеть настоящую правку"
+
+    from unittest.mock import Mock, call
+
+    state = inst._core()._load("managed_state")
+    expected = json.loads((managed / ".checksums.json").read_text(encoding="utf-8"))["files"]["rules/dod.md"]
+    actual = state.sha256(target)
+    sha256 = Mock(wraps=state.sha256)
+    monkeypatch.setattr(state, "sha256", sha256)
+    (managed / "README.md").write_text("Корневой README\n", encoding="utf-8")
+    (managed / "rules" / "README.md").write_text("Вложенный README\n", encoding="utf-8")
+    assert inst.detect_drift(managed) == [
+        {"path": "rules/dod.md", "kind": "changed", "checksum_expected": expected, "checksum_actual": actual},
+        {"path": "rules/README.md", "kind": "added"},
+    ]
+    assert sha256.call_args_list == [call(managed / "agents" / "core" / "builder.md"), call(target)]
 
 
 # ─── сценарий из ревью: install -> validate x2 -> дерево не изменилось ───────────────────────────

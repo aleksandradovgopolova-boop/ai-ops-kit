@@ -330,6 +330,7 @@
 - [Единый расчёт номера строки текстовых экстракторов](4.20-surface-line-numbers.md).
 
 - [Однопроходный подсчёт внешнего покрытия валидаторов](4.20-single-pass-validator-coverage.md).
+- [Один поиск первого артефакта пост-релизной петли](4.20-post-release-glob.md).
 
 - [Хук линта при явном выборе пакетов](4.20-subset-lint-hook.md).
 
@@ -340,3 +341,9 @@
 - [Одноразовые замеры длительности fast-шардов в PR](4.20-ci-shard-timing-receipts.md).
 
 - [Детерминированное доказательство контролируемого замедления](4.20-bench-command-jitter.md).
+
+- [Один отпечаток изменённого managed-файла](4.20-drift-single-digest.md).
+
+- [Прозрачный замер минимального профиля без workflow](4.20-minimal-footprint-fixture-isolation.md).
+
+- [Повторное использование результата work-package sequence в тестах](workpackage-readonly-sequence-fixture.md).

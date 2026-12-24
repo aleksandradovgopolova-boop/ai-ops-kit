@@ -95,8 +95,8 @@ def test_minimal_profile_is_rules_and_hooks_without_workflows(minimal):
     assert "Traceback" not in engine.stderr
 
 
-def test_owner_turns_workflows_on_by_choice(minimal):
-    root, home = minimal
+def test_owner_turns_workflows_on_by_choice(tmp_path):
+    root, home = _install(tmp_path, "minimal", "--minimal")
     cfg_path = root / ".ai-ops.yaml"
     cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
     cfg["ci_workflows"] = True
@@ -110,6 +110,7 @@ def test_owner_turns_workflows_on_by_choice(minimal):
 def test_readme_names_the_measured_footprint(minimal, tmp_path):
     full_root, _ = _install(tmp_path, "full")
     measured = {"full": _footprint(full_root), "minimal": _footprint(minimal[0])}
+    assert not any(f.startswith(".github/") for f in measured["minimal"][0]), "README описывает профиль без workflow"
     text = (KIT / "README.md").read_text(encoding="utf-8")
     stated = re.search(r"Полный профиль кладёт в репозиторий около (\d+) файлов \(около (\d+) тыс\. строк\)", text)
     stated_min = re.search(r"около (\d+) файлов \(около (\d+) тыс\. строк\), без workflow", text)

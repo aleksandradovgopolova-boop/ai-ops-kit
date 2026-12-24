@@ -106,11 +106,7 @@ def _resolve_prr(prr_ref, child_root: Path):
         if p.is_file():
             return p, None
         return None, f"PRR по ссылке не найден: {prr_ref}"
-    for pattern in _PRR_SEARCH_GLOBS:
-        found = sorted(child_root.glob(pattern))
-        if found:
-            return found[0], None
-    return None, None  # PRR нет — это unknown, честно, без ошибки
+    return _find_first(child_root, _PRR_SEARCH_GLOBS), None  # PRR нет — это unknown, честно, без ошибки
 
 
 def _events_state(met) -> str:
@@ -505,21 +501,13 @@ def discover_and_run(child_root) -> dict | None:
     Единый путь автообнаружения для inbox/next (#567) и explain (#566) — один механизм, не второй.
     -> результат `run_post_release` либо None (контракта нет — тогда и петли нет)."""
     root = Path(child_root)
-
-    def _first(globs):
-        for pat in globs:
-            found = sorted(root.glob(pat))
-            if found:
-                return found[0]
-        return None
-
-    cpath = _first(_OUTCOME_CONTRACT_GLOBS)
+    cpath = _find_first(root, _OUTCOME_CONTRACT_GLOBS)
     if cpath is None:
         return None
     contract, _ = _load_doc(cpath)
     if not isinstance(contract, dict) or contract.get("kind") != "OutcomeContract":
         return None
-    rpath = _first(_OUTCOME_READOUT_GLOBS)
+    rpath = _find_first(root, _OUTCOME_READOUT_GLOBS)
     readout = _load_doc(rpath)[0] if rpath is not None else None
     return run_post_release(None, root, contract=contract, readout=readout)
 
