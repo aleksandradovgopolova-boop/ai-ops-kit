@@ -288,3 +288,5 @@
 - [Снимки неизменного дерева в тестах security и architecture](4.20-repository-test-snapshots.md).
 
 - [Безопасная единая доставка блока политики общения](4.20-safe-communication-markers.md).
+
+- [Единое чтение необязательных политик дочки](4.20-optional-child-config.md).

@@ -34,13 +34,13 @@ import sys
 import time
 from pathlib import Path
 
-import yaml
-
 try:                                    # ai_ops_kit/shared/gitio.py (в дочке — .ai/managed/ai_ops_kit/shared/gitio.py)
     from ai_ops_kit.shared.gitio import git
+    from ai_ops_kit.shared.child_config import read_optional_config
 except ImportError:                     # pragma: no cover — путь подмешивает вызывающий
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from ai_ops_kit.shared.gitio import git
+    from ai_ops_kit.shared.child_config import read_optional_config
 
 DEFAULTS = {
     "enforce": "advise",                # advise | block — сила МЯГКИХ правил
@@ -193,16 +193,7 @@ def read_state(root, base="main", branch=None):
 
 def policy_from_config(root):
     """`engineering_operating_model.branch` из .ai-ops.yaml. Нет файла/ключа/битый yaml -> {}."""
-    for name in (".ai-ops.yaml", ".ai-ops.yml"):
-        cfg = Path(root) / name
-        if not cfg.is_file():
-            continue
-        try:
-            data = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
-        except Exception:  # noqa: BLE001 — битый конфиг не должен ронять проверку ветки
-            return {}
-        return ((data.get("engineering_operating_model") or {}).get("branch") or {})
-    return {}
+    return (read_optional_config(root).get("engineering_operating_model") or {}).get("branch") or {}
 
 
 def assess(root, base="main", engine_delivery=True):
