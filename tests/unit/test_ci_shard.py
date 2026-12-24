@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -61,6 +62,32 @@ def test_ci_groups_cover_every_shard_of_one_command():
     assert len(cmds) == 1, f"группы fast-* гонят разные команды: {cmds}"
     n = specs[0][1]
     assert sorted(specs) == [(k, n) for k in range(1, n + 1)], specs
+
+
+def test_partition_resolves_each_file_once_and_preserves_order(pytestconfig, monkeypatch):
+    hook = pytestconfig.pluginmanager.get_plugin(str(TESTS / "conftest.py"))
+    assert hook is not None
+    paths = [KIT / f for f in FILES[:3]] + [KIT.parent / "outside-fixture.py"]
+    items = [SimpleNamespace(path=p, nodeid=str(i)) for i, p in enumerate(paths * 4)]
+    rels = [str(paths[-1]) if p == paths[-1] else p.relative_to(KIT).as_posix() for p in paths]
+    groups = ci_shard.assign(rels, ci_shard.load_weights(), 2)
+    expected = [i for i in items if groups[rels[paths.index(i.path)]] == 1]
+    rejected = [i for i in items if i not in expected]
+    assert expected and rejected
+    dropped = []
+    config = SimpleNamespace(rootpath=KIT, hook=SimpleNamespace(pytest_deselected=lambda items: dropped.extend(items)))
+    calls, resolve = [], Path.resolve
+
+    def tracked(path, *args, **kwargs):
+        calls.append(path)
+        return resolve(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "resolve", tracked)
+        hook._keep_ci_shard(config, items, "1/2")
+    assert len(calls) == len(set(calls)) == len(paths) + 1  # root + each distinct file
+    assert set(calls) == {KIT, *paths}
+    assert items == expected and dropped == rejected
 
 
 def test_real_collection_splits_into_disjoint_complete_groups(tmp_path):

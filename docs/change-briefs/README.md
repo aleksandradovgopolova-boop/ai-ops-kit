@@ -12,6 +12,8 @@
 
 - [Согласованные источники дочки и семантический текст метрик — #1786](1786-child-console-source-consistency.md).
 
+- [Единый выбор источника истины в проекте и оверлеях](4.20-overlay-resolution.md).
+
 - [Пульт дочки берёт свои пути и свой North Star — #1626](1626-console-source-paths.md).
 - [Основной Python не повторяет contracts в pipeline-e2e — #1626](1626-pipeline-e2e-dedup.md).
 - [Внешний отчёт по критериям — первый срез #1404](1404-external-result-audit.md).
@@ -296,3 +298,5 @@
 - [Единое извлечение ID из active-work](4.20-active-workitem-key.md).
 
 - [Однократные реальные прогоны вместо повторного сбора](4.20-single-pass-quality-probes.md).
+
+- [Одно разрешение пути файла при разделении коллекции](4.20-single-pass-collection-partition.md).

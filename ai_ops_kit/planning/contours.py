@@ -236,13 +236,16 @@ def signals_for(model: dict, cid: str, overrides: dict | None = None,
     return out
 
 
-def _resolve(child_root: Path, rel: str) -> Path | None:
-    """Путь источника истины с учётом project/custom-оверлея. -> существующий путь или None."""
+def resolve_overlay(child_root: Path, rel: str, *, files_only: bool = False) -> Path | None:
+    """Первый существующий путь (или только файл) в корне, project/custom-оверлеях."""
     for pre in _OVERLAYS:
         p = Path(child_root) / (pre + rel)
-        if p.exists():
+        if (p.is_file() if files_only else p.exists()):
             return p
     return None
+
+
+_resolve = resolve_overlay
 
 
 def sot_state(child_root: Path, model: dict | None = None) -> dict:

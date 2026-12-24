@@ -21,6 +21,7 @@ import json
 import sys
 from pathlib import Path
 
+from ai_ops_kit.planning import contours as _contours
 from ai_ops_kit.planning.product_templates import (
     _empty_sections,
     _has_section,
@@ -54,16 +55,11 @@ def section_states(text: str, required_sections: list) -> list:
 
 def _resolve(root: Path, rel: str):
     """Путь артефакта: корень репо, затем оверлеи .ai/project и .ai/custom (как в repo_audit)."""
-    for pre in ("", ".ai/project/", ".ai/custom/"):
-        p = root / (pre + rel)
-        if p.is_file():
-            return p
-    return None
+    return _contours.resolve_overlay(root, rel, files_only=True)
 
 
 def report(child_root, model: dict | None = None) -> dict:
     """Секционные состояния всех обязательных артефактов, объявивших required_sections. -> отчёт."""
-    from ai_ops_kit.planning import contours as _contours
     model = model or _contours.load_model()
     root = Path(child_root)
     artifacts = []
