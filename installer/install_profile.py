@@ -38,7 +38,7 @@ ENTRYPOINTS = (
 TEAM_SESSION_ENTRYPOINTS = ("templates/runtime/team_hook.py",)
 # Не-код, который читают правила, хуки и проверки. Код ai_ops_kit сюда не входит — только замыкание.
 ASSETS = ("rules/", "schemas/", "registry/", "config/", "manifest/", "standards/", "security/",
-          "context/", "templates/runtime/", "quality/", "VERSION", "LICENSE")
+          "context/", "templates/runtime/", "templates/lint/profiles.yaml", "quality/", "VERSION", "LICENSE")
 
 
 def read(root) -> str:

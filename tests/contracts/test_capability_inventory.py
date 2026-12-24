@@ -66,12 +66,12 @@ def test_named_process_entries_have_documented_reasons():
 
 
 @pytest.mark.contract
-def test_committed_page_is_generated_not_hand_written():
+def test_committed_page_is_generated_not_hand_written(actual_inventory):
     """`docs/capability-map.md` == вывод генератора. Отредактировали руками или устарело — красное."""
     page = PKG_ROOT / ci.PAGE_REL
     assert page.is_file(), (
         f"{ci.PAGE_REL} нет — сгенерируйте: python3 -m ai_ops_kit.devtools.capability_inventory --write")
-    assert page.read_text(encoding="utf-8") == ci.render_markdown(), (
+    assert page.read_text(encoding="utf-8") == ci.render_markdown(actual_inventory), (
         f"{ci.PAGE_REL} устарел или правлен рукой — перегенерируйте: "
         f"python3 -m ai_ops_kit.devtools.capability_inventory --write")
 
