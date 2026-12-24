@@ -49,6 +49,11 @@ class FakeClient:
         self._issues[number] = s.Issue(number, old.title, body, old.state)
         self.log.append(("edit", number))
 
+    def reopen(self, number):
+        old = self._issues[number]
+        self._issues[number] = s.Issue(number, old.title, old.body, "open")
+        self.log.append(("reopen", number))
+
     def close(self, number):
         old = self._issues[number]
         self._issues[number] = s.Issue(number, old.title, old.body, "closed")
@@ -121,6 +126,34 @@ def test_obsolete_issue_is_closed_when_direction_gone():
     plan = s.sync(empty, [], c, apply=True)
     assert plan.closes, "устаревшие issue должны закрываться"
     assert all(i.state == "closed" for i in c.list())
+
+
+@pytest.mark.parametrize("body_drift", [False, True])
+def test_returning_direction_and_work_reopen_existing_issues(body_drift):
+    rep = _report(now=[("green-means-checked", [("x", False)])])
+    items = _plan_items(("w1", "green-means-checked", "todo"))
+    c = FakeClient()
+    s.sync(rep, items, c, apply=True)
+    original = {i.number: i for i in c.list()}
+    s.sync(_report(), [], c, apply=True)
+    if body_drift:
+        for number in original:
+            c.edit(number, original[number].body + "\nУстаревшее тело")
+    c.log.clear()
+
+    preview = s.sync(rep, items, c)
+    assert {a.number for a in preview.updates} == set(original)
+    assert c.log == [] and all(i.state == "closed" for i in c.list())
+
+    actual = s.sync(rep, items, c, apply=True)
+    assert actual == preview
+    assert {i.number: i for i in c.list()} == original
+    expected = [("reopen", n) for n in original]
+    if body_drift:
+        expected = [(action, n) for n in original for action in ("reopen", "edit")]
+    assert c.log == expected
+    c.log.clear()
+    assert s.sync(rep, items, c, apply=True).in_sync and not c.log
 
 
 def test_dry_run_makes_no_changes():

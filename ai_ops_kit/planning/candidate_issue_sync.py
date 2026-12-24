@@ -40,6 +40,7 @@ from ai_ops_kit.planning.roadmap_issue_sync import (  # переиспользу
     Action,
     Client,
     Issue,
+    IssueReconciler,
     SyncPlan,
 )
 
@@ -128,9 +129,6 @@ def candidate_body(c: dict) -> str:
                                     extra="\n".join(extra))
 
 
-def _canonical(body: str) -> str:
-    return (body or "").strip()
-
 
 def _is_desired(c: dict, include_roadmap_directions: bool) -> bool:
     """Политика дедупа против roadmap-sync (см. docstring модуля). Шов — один флаг."""
@@ -154,40 +152,7 @@ def sync(candidates: list[dict], client: Client, apply: bool = False,
 
     if any("-->" in key or "\r" in key or "\n" in key or key != key.strip() for key in desired_keys):
         raise InvalidCandidateId("Идентификатор кандидата содержит крайний пробел, перенос строки или конец HTML-комментария")
-    existing = client.list()
-    by_key: dict[str, Issue] = {}
-    for iss in existing:
-        k = parse_key(iss)
-        if k is not None:
-            # Открытая перекрывает закрытую при коллизии ключа: сверяем с живой.
-            if k not in by_key or iss.state == "open":
-                by_key[k] = iss
-
-    plan = SyncPlan()
-
-    # 1) Желаемые кандидаты: создать новых, обновить дрейфнувших/переоткрыть закрытых.
+    reconciler = IssueReconciler(client, parse_key, LABEL, apply)
     for c in desired:
-        key = str(c["id"])
-        title = candidate_title(c)
-        body = candidate_body(c)
-        cur = by_key.get(key)
-        if cur is None:
-            num = client.create(title, body, [LABEL]) if apply else None
-            plan.actions.append(Action("create", key, title, num))
-        elif cur.state == "closed" or _canonical(cur.body) != _canonical(body):
-            if apply:
-                if cur.state == "closed":
-                    client.reopen(cur.number)
-                if _canonical(cur.body) != _canonical(body):
-                    client.edit(cur.number, body)
-            plan.actions.append(Action("update", key, title, cur.number))
-
-    # 2) Устаревшие: наши issue (с маркером candidate-sync) вне желаемого — закрыть
-    #    (направление получило работу / находка закрыта или уже принята в план).
-    for key, iss in by_key.items():
-        if iss.state == "open" and key not in desired_keys:
-            if apply:
-                client.close(iss.number)
-            plan.actions.append(Action("close", key, iss.title, iss.number))
-
-    return plan
+        reconciler.ensure(str(c["id"]), candidate_title(c), candidate_body(c))
+    return reconciler.finish()

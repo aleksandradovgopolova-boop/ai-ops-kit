@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from importlib.util import find_spec
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -215,25 +216,29 @@ PROVIDER_CONTRACTS = ("ai_ops_kit.providers.orchestrator_http", "ai_ops_kit.prov
                       "ai_ops_kit.providers.skill_context", "ai_ops_kit.gates.gate_evidence")
 
 
-def _mypy(tmp_path, source):
-    probe = tmp_path / "contract_consumer.py"
+def _write_probe(probe, source):
     probe.write_text(source, encoding="utf-8")
     # Наличие импортов в файле доказываем до запуска; stderr/код 2 не принимаем за type-error.
     assert probe.read_text(encoding="utf-8") == source
-    assert "from ai_ops_kit.engine.run_context import RunContext" in probe.read_text(encoding="utf-8")
+    assert "from ai_ops_kit.engine.run_context import RunContext" in source
+
+
+def _mypy(tmp_path, *probes):
     return subprocess.run(
         [sys.executable, "-m", "mypy", "--config-file", str(ROOT / "pyproject.toml"),
-         "--strict", "--no-incremental", "--cache-dir", str(tmp_path / "cache"), str(probe)],
+         "--strict", "--no-incremental", "--cache-dir", str(tmp_path / "cache"), *map(str, probes)],
         cwd=ROOT, capture_output=True, text=True, timeout=30,
     )
 
 
 def test_real_contract_consumer_passes_strict(tmp_path):
-    result = _mypy(tmp_path, CONSUMER)
+    probe = tmp_path / "contract_consumer.py"
+    _write_probe(probe, CONSUMER)
+    result = _mypy(tmp_path, probe)
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-@pytest.mark.parametrize(("before", "after", "error"), [
+MUTATIONS = [
     ('# guarded state boundary', 'unguarded_payload = guarded["data"]', '[typeddict-item]'),
     ('guarded_absent: str = guarded["state"]', 'absent_payload = guarded["data"]', '[typeddict-item]'),
     ('guarded_reason: str = guarded["reason"]', 'corrupt_payload = guarded["data"]', '[typeddict-item]'),
@@ -330,14 +335,38 @@ def test_real_contract_consumer_passes_strict(tmp_path):
     ('ctx.rev_prop = lambda prompt: "Recommendation: pass"', 'ctx.rev_prop = lambda prompt: 42', '[assignment]'),
     ('ctx.auth_prop = lambda prompt: "kind: requirements-artifact"', 'ctx.auth_prop = lambda prompt: 42', '[assignment]'),
     ('ctx.writer_prov = lambda prompt: "raw model response"', 'ctx.writer_prov = lambda prompt: {"raw": "text"}', '[assignment]'),
-])
-def test_bad_contract_values_are_rejected_after_actual_mutation(tmp_path, before, after, error):
-    assert CONSUMER.count(before) == 1
-    mutated = CONSUMER.replace(before, after)
-    assert mutated != CONSUMER and after in mutated
-    result = _mypy(tmp_path, mutated)
+]
+
+
+@pytest.fixture(scope="module")
+def mutation_diagnostics(tmp_path_factory):
+    """Один свежий граф зависимостей mypy, отдельный модуль и доказательство для каждой мутации."""
+    root = tmp_path_factory.mktemp("typing-mutations")
+    probes = {}
+    for i, case in enumerate(MUTATIONS):
+        before, after, _error = case
+        assert CONSUMER.count(before) == 1
+        mutated = CONSUMER.replace(before, after)
+        assert mutated != CONSUMER and after in mutated
+        probe = root / f"contract_mutant_{i:03}.py"
+        _write_probe(probe, mutated)
+        probes[probe.name] = (probe, case)
+    result = _mypy(root, *(probe for probe, _case in probes.values()))
     assert result.returncode == 1, result.stdout + result.stderr
-    assert error in result.stdout, result.stdout + result.stderr
+    diagnostics = {case: [] for case in MUTATIONS}
+    for line in result.stdout.splitlines():
+        if ": error:" not in line:
+            continue
+        match = re.search(r"(?:^|[/\\])(?P<name>contract_mutant_\d+\.py):\d+(?::\d+)?: error:", line)
+        assert match and match["name"] in probes, f"Ошибка вне отдельной пробы: {line}"
+        diagnostics[probes[match["name"]][1]].append(line)
+    return diagnostics
+
+
+@pytest.mark.parametrize(("before", "after", "error"), MUTATIONS)
+def test_bad_contract_values_are_rejected_after_actual_mutation(mutation_diagnostics, before, after, error):
+    diagnostics = mutation_diagnostics[before, after, error]
+    assert any(line.rstrip().endswith(error) for line in diagnostics), diagnostics
 
 
 def test_effective_options_match_strict_without_leaking_to_other_modules():

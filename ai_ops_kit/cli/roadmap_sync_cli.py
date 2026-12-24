@@ -102,6 +102,14 @@ def run_roadmap_sync(child_root, a):
         reason = (e.stderr or e.stdout or str(e)).strip().splitlines()[-1:] or [str(e)]
         print(f"  · не проверено: GitHub недоступен — {reason[0]}")
         return 2
+    return render_sync_plan(result, apply, js,
+                            in_sync_message="Issue-трекер уже сведён с роадмапом — заводить и закрывать нечего.",
+                            closed_reason="направление/работа больше не открыты",
+                            command="roadmap sync-issues")
+
+
+def render_sync_plan(result, apply, js, *, in_sync_message, closed_reason, command, suffix=""):
+    """Единый JSON и формат плана, предметные сообщения остаются у команд."""
     if js:
         print(json.dumps({
             "apply": apply, "in_sync": result.in_sync,
@@ -111,18 +119,18 @@ def run_roadmap_sync(child_root, a):
         }, ensure_ascii=False, indent=2))
         return 0
     if result.in_sync:
-        print("Issue-трекер уже сведён с роадмапом — заводить и закрывать нечего.")
+        print(in_sync_message)
         return 0
     verb = "Выполнено" if apply else "План (сухой прогон)"
     print(f"{verb}: завести {len(result.creates)}, обновить {len(result.updates)}, "
-          f"закрыть {len(result.closes)}.")
+          f"закрыть {len(result.closes)}.{suffix}")
     for x in result.creates:
         tag = f"#{x.number}" if x.number else "(new)"
         print(f"  + завести {tag}: {x.title}")
     for x in result.updates:
         print(f"  ~ обновить #{x.number}: {x.title}")
     for x in result.closes:
-        print(f"  − закрыть #{x.number}: {x.title} (направление/работа больше не открыты)")
+        print(f"  − закрыть #{x.number}: {x.title} ({closed_reason})")
     if not apply:
-        print("\nЭто предпросмотр. Применить: `roadmap sync-issues --apply`.")
+        print(f"\nЭто предпросмотр. Применить: `{command} --apply`.")
     return 0
