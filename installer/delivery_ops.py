@@ -509,9 +509,10 @@ def copy_managed_file(src, dst, rel):
     shutil.copystat(src, dst)
 
 
-def managed_set(root=None):
+def managed_set(root=None, *, ownership=None):
     """Runtime-ассеты манифеста с фильтром profile/packages целевого root.
-    Без root сохранён текущий child; явный root позволяет init не читать конфиг caller."""
+    Без root сохранён текущий child. Без packages карта не нужна; декларации валидирует
+    validate_package_boundaries. Диагностика может передать один снимок ownership."""
     pairs = []
     for pattern in manifest().get("update_policy", {}).get("managed_set", []):
         for src in sorted(_ao().PKG.glob(pattern)):
@@ -521,40 +522,37 @@ def managed_set(root=None):
                     pairs.append((src, rel))
     import install_profile                     # #1644: минимальный профиль — правила и хуки
     selected = selected_packages() if root is None else selected_packages(root)
-    return install_profile.select(filter_by_packages(pairs, selected, package_ownership()),
-                                  _ao().PKG, _ao().REPO_ROOT if root is None else root)
+    if selected:
+        pairs = filter_by_packages(pairs, selected, package_ownership() if ownership is None else ownership)
+    return install_profile.select(pairs, _ao().PKG, _ao().REPO_ROOT if root is None else root)
 
 
 def delivery_breakdown(top=10):
-    """ЧТО занимает поставку: разбивка по каталогам и крупнейшие файлы. -> dict.
-
-    ЗАЧЕМ (замер 20.08.2026). Потолок объёма ловил РОСТ и не показывал СОСТАВ: четыре подъёма подряд
-    обсуждались числом «3.5 -> 3.7 -> 3.75 -> 3.8», и ни в одном не было видно, что именно лежит в
-    поставке. Первый же взгляд на состав дал находку, которую до этого не называл никто:
-    `manifest/ai-ops-manifest.yaml` — 252 581 Б в ОДНОМ файле, 6.6% поставки, вчетверо больше
-    релизной прозы, из-за которой отдельно велась работа.
-
-    Разбивка считается по тому же списку, что и сама поставка (`managed_set`), поэтому не может
-    разойтись с ней: одна формула, а не два подсчёта.
-    """
-    by_dir, count = {}, {}
+    """Фактические байты managed_content: каталоги, объявленные пакеты и крупнейшие файлы.
+    Одна проекция managed_set; None в package обозначает неназначенный остаток, не пакет."""
+    by_dir, by_package = {}, {}
     files = []
     source_bytes = 0
-    for src, rel in managed_set():
+    ownership = package_ownership()
+    for src, rel in managed_set(ownership=ownership):
         raw = src.read_bytes()
         source_bytes += len(raw)
         size = len(managed_content(rel, raw))
         head = rel.split("/")[0] if "/" in rel else "(корень)"
-        by_dir[head] = by_dir.get(head, 0) + size
-        count[head] = count.get(head, 0) + 1
+        for group, key in ((by_dir, head), (by_package, ownership.get(rel))):
+            row = group.setdefault(key, [0, 0])
+            row[0] += size
+            row[1] += 1
         files.append((size, rel))
-    total = sum(by_dir.values())
+    total = sum(size for size, _ in files)
     files.sort(reverse=True)
+
+    def rows(groups, label):
+        return [{label: k, "bytes": b, "files": n, "share": round(100.0 * b / total, 1) if total else 0.0}
+                for k, (b, n) in sorted(groups.items(), key=lambda kv: -kv[1][0])]
+
     return {"total_bytes": total, "source_bytes": source_bytes, "saved_bytes": source_bytes - total,
-            "file_count": sum(count.values()),
-            "by_dir": [{"dir": k, "bytes": v, "files": count[k],
-                        "share": round(100.0 * v / total, 1) if total else 0.0}
-                       for k, v in sorted(by_dir.items(), key=lambda kv: -kv[1])],
+            "file_count": len(files), "by_dir": rows(by_dir, "dir"), "by_package": rows(by_package, "package"),
             "largest": [{"path": r, "bytes": b,
                          "share": round(100.0 * b / total, 1) if total else 0.0}
                         for b, r in files[:top]]}
@@ -571,6 +569,9 @@ def delivery_breakdown_lines(top=10):
     out.append(f"  крупнейшие файлы (top {top}):")
     for f in rep["largest"]:
         out.append(f"    {f['bytes']:8d} Б  {f['share']:5.1f}%  {f['path']}")
+    out.append("  по объявленным пакетам:")
+    for d in rep["by_package"]:
+        out.append(f"    {d['bytes']:8d} Б  {d['share']:5.1f}%  {d['files']:4d} файл(ов)  {d['package'] or '(не назначено)'}")
     return out
 
 

@@ -219,3 +219,66 @@ def test_delivered_engine_does_not_import_undelivered_validators(installed):
     assert not missing, (
         "поставка зовёт валидаторы, которых в ней нет — механизм будет падать ImportError "
         "у владельца: " + "; ".join(f"{n} (из {w})" for n, w in missing.items()))
+
+
+def test_quality_projection_runs_receipt_without_execution(tmp_path, ai_ops):
+    """Реальный выбор пакетов, не имитация отсутствующего импорта."""
+    import ambient
+
+    child = tmp_path / "child"
+    child.mkdir()
+    (child / ".ai-ops.yaml").write_text("install_profile: full\npackages: [ai-ops-core, ai-ops-quality]\n",
+                                       encoding="utf-8")
+    managed = child / ".ai/managed"
+    for source, rel in ai_ops.managed_set(child):
+        target = managed / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        ai_ops.copy_managed_file(source, target, rel)
+    assert not (managed / "ai_ops_kit/shared/lifecycle_store.py").exists()
+    code = """
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+from types import SimpleNamespace
+
+managed = Path(sys.argv[1])
+sys.path.insert(0, str(managed))
+from ai_ops_kit.gates import evidence_collector as ec
+assert Path(ec.__file__).is_relative_to(managed)
+assert importlib.util.find_spec("ai_ops_kit.shared.lifecycle_store") is None
+root = Path(sys.argv[2])
+calls = []
+def execute(action, cwd, policy):
+    result = subprocess.run([sys.executable, "-c", action["command"]], cwd=cwd)
+    calls.append(result.returncode)
+    return {"allowed": True, "ok": result.returncode == 0, "exit_code": result.returncode}
+policy = SimpleNamespace(decide=lambda action: {"allow": True})
+broker = SimpleNamespace(execute=execute)
+context = lambda: {"complete": True, "toolchain": "1"*64, "dependencies": "2"*64, "environment": "3"*64}
+def check(command, path=root):
+    return ec._execute_with_receipt(path, policy, broker, "test", command, {}, context)
+ev, first = check("pass")
+assert ev["ok"] and first["status"] == "PASS" and not first["reused"]
+assert json.loads(Path(first["source"]).read_text())["status"] == "PASS"
+ev, second = check("pass")
+assert ev["ok"] and second["reused"] and calls == [0]
+ev, failed = check("raise SystemExit(7)")
+assert not ev["ok"] and failed["status"] == "FAIL" and calls == [0, 7]
+blocked = root / "blocked"
+blocked.mkdir()
+(blocked / ".ai/runtime").mkdir(parents=True)
+(blocked / ".ai/runtime/verification").touch()
+try:
+    check("pass", blocked)
+except OSError:
+    pass
+else:
+    raise AssertionError("failed durable write may not yield PASS")
+assert "ai_ops_kit.shared.lifecycle_store" not in sys.modules
+"""
+    root = tmp_path / "product"
+    root.mkdir()
+    result = ambient.run(["-B", "-c", code, managed, root], tmp_path, tmp_path, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr

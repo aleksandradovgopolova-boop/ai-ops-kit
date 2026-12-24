@@ -869,6 +869,7 @@ workflow (release.yml: VERSION в main -> тег + Release; идемпотент
 - `qualification/decision-plane/` — фиксированный smoke-корпус, локальный baseline JSON/Markdown и инструкция живого сравнения current / LLM / Jev; ограничения и незавершённые прогоны объявлены явно
 - `ai_ops_kit/providers/skill_context.py` — разрешение объявленных skills до вызова executor; unavailable блокирует стадию (#1251)
 - `ai_ops_kit/shared/claim_provenance.py` — происхождение FACT/JUDGMENT/REASONING/HUMAN_DECISION (#1254), используется gate evidence
+- `ai_ops_kit/shared/durable_io.py` — общий atomic/fsync/readback writer для lifecycle и verification receipts, без зависимости Quality от Execution.
 - `docs/decision-plane-runtime.md` — границы skills binding, обязательной policy и происхождения (#1251/#1252/#1254)
 - `ai_ops_kit/devtools/skills_qualification.py` — offline/live квалификация объявленных skills, контекста и обязательного floor (#1251/#1252)
 - `qualification/skills-safety/` — фиксированные корпуса, before/after evidence и измерения контекста без Jev

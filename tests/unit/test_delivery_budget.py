@@ -63,6 +63,10 @@ class TestBreakdownIsHonest:
         rep = ai_ops.delivery_breakdown()
         assert sum(d["bytes"] for d in rep["by_dir"]) == rep["total_bytes"]
         assert sum(d["files"] for d in rep["by_dir"]) == rep["file_count"]
+        assert sum(d["bytes"] for d in rep["by_package"]) == rep["total_bytes"]
+        assert sum(d["files"] for d in rep["by_package"]) == rep["file_count"]
+        assert {d["package"] for d in rep["by_package"]} == {
+            None, "ai-ops-core", "ai-ops-product", "ai-ops-quality", "ai-ops-execution"}
         measured = sum(src.stat().st_size for src, _ in ai_ops.managed_set())
         assert rep["source_bytes"] == measured
         assert rep["total_bytes"] + rep["saved_bytes"] == measured
@@ -80,6 +84,26 @@ class TestBreakdownIsHonest:
         lines = "\n".join(ai_ops.delivery_breakdown_lines(top=3))
         assert "по каталогам" in lines and "крупнейшие файлы" in lines, lines
         assert "ai_ops_kit" in lines, lines
+        assert "по объявленным пакетам" in lines and "(не назначено)" in lines
+
+    def test_explicit_selection_report_reuses_ownership_snapshot(self, ai_ops, tmp_path, monkeypatch):
+        cfg = tmp_path / ".ai-ops.yaml"
+        cfg.write_text("packages: [ai-ops-core, ai-ops-quality]\n", encoding="utf-8")
+        monkeypatch.setattr(ai_ops, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(ai_ops, "CHILD_CONFIG", cfg)
+        delivery = ai_ops._core()._load("delivery_ops")
+        calls, original = [], delivery.package_ownership
+
+        def tracked_ownership():
+            calls.append(True)
+            return original()
+
+        monkeypatch.setattr(delivery, "package_ownership", tracked_ownership)
+        report = ai_ops.delivery_breakdown()
+        assert len(calls) == 1
+        assert {d["package"] for d in report["by_package"]} == {None, "ai-ops-core", "ai-ops-quality"}
+        assert sum(d["bytes"] for d in report["by_package"]) == report["total_bytes"]
+        assert sum(d["files"] for d in report["by_package"]) == report["file_count"]
 
 
 # ─── side-effect proof: потолок один, и он в реестре ────────────────────────────────────────────

@@ -2463,7 +2463,7 @@ functions:
   ? ai_ops_kit/shared/generate_runtime.py::_load_generated_command_runtimes@7d7b3da2083e0ba253cbfb27c68e7435c38558799c0dfcc41b38b63ce940c36c
   : 12.0
   ai_ops_kit/shared/gitio.py::resolve_base@5899f3c917eed5b3d56e90567d1137452419d914b1f0bc271e8ad6fcc7aa8cc7: 60.327392578125
-  ai_ops_kit/shared/lifecycle_store.py::_durable@42ae1ee83ca127bd0c69c38998b54ed970bf8b13273e3e62dae7a4b47e7304cf: 36.57444170096022
+  ai_ops_kit/shared/durable_io.py::_durable@42ae1ee83ca127bd0c69c38998b54ed970bf8b13273e3e62dae7a4b47e7304cf: 36.57444170096022
   ? ai_ops_kit/shared/lifecycle_store.py::durable_create_batch@d4af3c7bc8a575e87aaf5b990d131464f35629d1ca4fbc52e37a08e3be903f9c
   : 20.046429970545987
   ai_ops_kit/shared/lifecycle_store.py::load_guarded@24532b90a8e8f4bc4554fb40656ca8f59d6614bda086532b20b158f8dc12fb5e: 11.0

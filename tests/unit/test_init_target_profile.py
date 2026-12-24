@@ -65,11 +65,23 @@ def test_managed_selection_is_explicit_repeatable_and_keeps_default_caller(tmp_p
     assert core.selected_packages(full) is None
     assert core.selected_packages(minimal) == ['target-only']
     assert core.selected_packages() == ['caller-only']
+    delivery = core._load("delivery_ops")
+    own_calls, original = [], delivery.package_ownership
+
+    def tracked_ownership():
+        own_calls.append(True)
+        return original()
+
+    monkeypatch.setattr(delivery, "package_ownership", tracked_ownership)
     first = {rel for _, rel in core.managed_set(full)}
+    assert not own_calls  # default has no selection; its declarations are not consulted
     small = {rel for _, rel in core.managed_set(minimal)}
+    assert len(own_calls) == 1  # explicit selection still expands the ownership map
     assert 'ai_ops_kit/cli/ai_ops_cli.py' in first - small
     assert {rel for _, rel in core.managed_set(full)} == first
+    assert len(own_calls) == 1
     assert {rel for _, rel in core.managed_set()} == small
+    assert len(own_calls) == 2
     assert installer.REPO_ROOT == caller and installer.CHILD_CONFIG == caller / '.ai-ops.yaml'
 
 
