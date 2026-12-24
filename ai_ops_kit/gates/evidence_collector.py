@@ -32,6 +32,7 @@ from pathlib import Path
 import yaml
 
 from ai_ops_kit.shared import _bootstrap  # noqa: E402
+from ai_ops_kit.shared.child_config import read_optional_config
 from ai_ops_kit.shared import project_detector       # noqa: E402
 from ai_ops_kit.gates import verification_tiers     # noqa: E402  v3.26.0
 from ai_ops_kit.shared import lifecycle_store as receipts
@@ -107,20 +108,12 @@ def lint_policy(root) -> tuple:
     -> `invalid`, и потребитель трактует его строже, а не мягче (fail-closed): опечатка в
     `required` не должна тихо превращать обязательную проверку в совет. Нечитаемый файл — как у
     прочих читателей конфига кита: намерения владельца из него не извлечь, работает умолчание."""
-    for fname in (".ai-ops.yaml", ".ai-ops.yml"):
-        cfg = Path(root) / fname
-        if not cfg.is_file():
-            continue
-        try:
-            data = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
-        except (OSError, yaml.YAMLError):
-            return "advisory", None
-        std = data.get("standard") if isinstance(data, dict) else None
-        declared = std.get("lint") if isinstance(std, dict) else None
-        if declared is None:
-            return "advisory", None
-        return (declared if declared in CODE_STYLE_POLICIES else "invalid"), declared
-    return "advisory", None
+    data = read_optional_config(root, read_errors=(OSError, yaml.YAMLError))
+    std = data.get("standard") if isinstance(data, dict) else None
+    declared = std.get("lint") if isinstance(std, dict) else None
+    if declared is None:
+        return "advisory", None
+    return (declared if declared in CODE_STYLE_POLICIES else "invalid"), declared
 
 
 def style_finding(profile, root):
