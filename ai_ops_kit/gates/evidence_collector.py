@@ -35,7 +35,7 @@ from ai_ops_kit.shared import _bootstrap  # noqa: E402
 from ai_ops_kit.shared.child_config import read_optional_config
 from ai_ops_kit.shared import project_detector       # noqa: E402
 from ai_ops_kit.gates import verification_tiers     # noqa: E402  v3.26.0
-from ai_ops_kit.shared import lifecycle_store as receipts
+from ai_ops_kit.shared import claim_provenance as receipts
 # профиль стиля дочки (#1183): линия и её сравнение — в checks (слой ниже gates, импорт вниз разрешён)
 from ai_ops_kit.checks import lint_baseline, lint_profile
 # текст находки «стиль кода никто не держит» — в слое речи (ui ниже gates, импорт вниз разрешён)

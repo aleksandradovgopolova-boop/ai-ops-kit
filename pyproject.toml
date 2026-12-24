@@ -260,6 +260,7 @@ module = [
     "ai_ops_kit.providers.orchestrator_usage",
     # Хранилище состояния и фасад выбора провайдера (#1412, четвёртый срез).
     "ai_ops_kit.shared.lifecycle_store",
+    "ai_ops_kit.shared.durable_io",
     "ai_ops_kit.providers.orchestrator_providers",
     # Сборка и вызов провайдеров, машинный замок писателя (#1412, пятый срез).
     "ai_ops_kit.providers.provider_calls",

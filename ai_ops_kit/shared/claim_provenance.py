@@ -1,7 +1,7 @@
 """Происхождение утверждений и content receipts проверок.
 
 Тип утверждения не подтверждает истинность (#1254); применимость PASS доказывает
-совпадение содержимого входов. Durable I/O остаётся в LifecycleStore.
+совпадение содержимого входов. Durable I/O общий с LifecycleStore (shared.durable_io).
 """
 from __future__ import annotations
 
@@ -82,9 +82,9 @@ def file_digest(path: str | Path) -> str:
 
 
 def atomic_json(path: str | Path, data: dict) -> None:
-    """Та же надёжная запись LifecycleStore, без параллельного I/O-контракта."""
-    from ai_ops_kit.shared import lifecycle_store
-    result = lifecycle_store.durable_write_json(path, data)
+    """Та же надёжная запись shared writer, без параллельного I/O-контракта."""
+    from ai_ops_kit.shared.durable_io import durable_write_json
+    result = durable_write_json(path, data)
     if not result.get("ok"):
         raise OSError(result.get("error", "receipt write failed"))
 
