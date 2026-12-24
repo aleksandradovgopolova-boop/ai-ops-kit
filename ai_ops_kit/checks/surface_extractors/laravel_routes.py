@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _join_route_path
 
 # ─── индикаторы Laravel-роутинга ──────────────────────────────────────────────────────────────────
 # Файл считается таблицей маршрутов Laravel только при явном индикаторе: фасад `Route::` в тексте,
@@ -138,15 +138,6 @@ def _is_concatenated(rest: str) -> bool:
     return rest.lstrip().startswith(".")
 
 
-def _full(prefix_segs: list, raw_path: str) -> str:
-    """Склеить сегменты префикса (группы) и путь в один URL с единственным ведущим "/"."""
-    parts = [s.strip("/") for s in prefix_segs if s and s.strip("/")]
-    rp = raw_path.strip("/")
-    if rp:
-        parts.append(rp)
-    return "/" + "/".join(parts) if parts else "/"
-
-
 def _resource_routes(prefix_segs: list, name: str, api: bool) -> list:
     """Стандартные RESTful-маршруты Laravel для `resource`/`apiResource` → список (method, path).
 
@@ -156,7 +147,7 @@ def _resource_routes(prefix_segs: list, name: str, api: bool) -> list:
     (inferred), а не литералы в исходнике: `only:`/`except:`-сужения НЕ применяются (см. honest_limits),
     выдаётся полный набор соответствующего типа.
     """
-    base = _full(prefix_segs, name)
+    base = _join_route_path(*prefix_segs, name)
     routes = [
         ("GET", base),                     # index
         ("GET", base + "/create"),         # create (форма — только web)
@@ -219,7 +210,7 @@ def extract_laravel_routes(parsed: ParsedFile) -> list:
                 continue
             if _is_concatenated(line[mv.end():]):
                 continue
-            path = _full(prefix_segs, mv.group(3))
+            path = _join_route_path(*prefix_segs, mv.group(3))
             out.append(Surface(
                 kind="route", ref=f"{parsed.rel_path}:{lineno}|{mv.group(1).upper()} {path}",
                 confidence="inferred", extractor="laravel-routes"))

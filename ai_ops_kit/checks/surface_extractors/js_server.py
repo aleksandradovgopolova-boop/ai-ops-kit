@@ -27,14 +27,9 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _join_route_path, _lineno
 
 # ─── общий примитив ───────────────────────────────────────────────────────────────────────────────
-
-
-def _lineno(source: str, pos: int) -> int:
-    """Номер строки (1-базный) позиции pos в source — по числу переводов строки до неё."""
-    return source.count("\n", 0, pos) + 1
 
 
 def _route(rel_path: str, lineno: int, path_value: str, extractor: str) -> Surface:
@@ -81,12 +76,6 @@ _NEST_METHOD_RE = re.compile(
     r"@(Get|Post|Put|Delete|Patch|Options|Head|All)\s*\(\s*(?:(['\"])(.*?)\2)?")
 
 
-def _join_nest_path(prefix: str, sub: str) -> str:
-    """Склеить префикс контроллера и путь метода в один URL с единственным ведущим "/"."""
-    segs = [s.strip("/") for s in (prefix, sub) if s and s.strip("/")]
-    return "/" + "/".join(segs) if segs else "/"
-
-
 def extract_nest_routes(parsed: ParsedFile) -> list:
     """Серверные маршруты NestJS: `@Get("/x")` + `@Controller("/prefix")` → route (inferred).
 
@@ -110,7 +99,7 @@ def extract_nest_routes(parsed: ParsedFile) -> list:
                 prefix = pfx
             else:
                 break
-        path_value = _join_nest_path(prefix, sub)
+        path_value = _join_route_path(prefix, sub)
         out.append(_route(parsed.rel_path, _lineno(src, m.start()), path_value, "nest"))
     return out
 

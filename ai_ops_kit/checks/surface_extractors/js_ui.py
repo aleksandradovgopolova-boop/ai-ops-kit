@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _lineno
 
 # JSX-объявление экрана: <Route ... path="/x" ...> / <Route path='/x'/>. `\b` после Route отсекает
 # контейнер <Routes>. Путь — строковый литерал в одинарных/двойных кавычках; `{...}`/backtick мимо.
@@ -33,11 +33,6 @@ _VUE_ROUTER_HINTS = ("createRouter", "VueRouter", "vue-router")
 # forChild` и аннотацию типа `const routes: Routes = [...]`. `\b`/`:` сужают, чтобы слово Routes в
 # другом смысле не считалось индикатором.
 _ANGULAR_ROUTER_INDICATOR_RE = re.compile(r"@angular/router|\bRouterModule\b|:\s*Routes\b")
-
-
-def _lineno(source: str, pos: int) -> int:
-    """Номер строки (1-базный) байтовой позиции pos в source — по числу переводов строки до неё."""
-    return source.count("\n", 0, pos) + 1
 
 
 def _screen(rel_path: str, lineno: int, path_value: str, extractor: str) -> Surface:

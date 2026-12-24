@@ -74,6 +74,17 @@ def _imports_module(tree: ast.AST, modname: str) -> bool:
     return False
 
 
+def _lineno(source: str, pos: int) -> int:
+    """Номер строки (1-базный) позиции pos в source — по числу переводов строки до неё."""
+    return source.count("\n", 0, pos) + 1
+
+
+def _join_route_path(*parts: str) -> str:
+    """Склеить URL-сегменты, не нормализуя внутренние слэши и остальной текст."""
+    segs = [s.strip("/") for s in parts if s and s.strip("/")]
+    return "/" + "/".join(segs) if segs else "/"
+
+
 def _matching_brace(text: str, open_idx: int) -> int:
     """Индекс `}` в паре к `{` на позиции open_idx, либо -1 (пары нет — обрыв файла).
 

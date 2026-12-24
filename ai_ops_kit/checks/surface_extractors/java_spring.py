@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _join_route_path, _lineno
 
 # ─── индикатор Spring-веба ──────────────────────────────────────────────────────────────────────
 # Файл считается Spring-контроллером только при явном индикаторе — иначе одноимённая чужая аннотация
@@ -69,11 +69,6 @@ _NAMED_ARG_HEAD_RE = re.compile(r'^\s*\w+\s*=')                  # аргуме�
 # Результаты разбора аргументов метод-аннотации: "lit" — доказанный литеральный путь; "prefix" — пути
 # нет, маршрут сводится к префиксу класса/корню; "skip" — слот пути есть, но путь НЕ литерал → пропуск.
 _PREFIX = ("prefix", "")
-
-
-def _lineno(source: str, pos: int) -> int:
-    """Номер строки (1-базный) позиции pos в source — по числу переводов строки до неё."""
-    return source.count("\n", 0, pos) + 1
 
 
 def _class_prefix(args: str | None) -> str:
@@ -118,12 +113,6 @@ def _method_path(args: str | None) -> tuple:
     return ("skip", "")                                  # позиционная константа/массив → не литерал
 
 
-def _join(prefix: str, sub: str) -> str:
-    """Склеить префикс класса и путь метода в один URL с единственным ведущим "/"."""
-    segs = [s.strip("/") for s in (prefix, sub) if s and s.strip("/")]
-    return "/" + "/".join(segs) if segs else "/"
-
-
 def extract_spring_routes(parsed: ParsedFile) -> list:
     """Серверные HTTP-маршруты Spring: @*Mapping (+ class-@RequestMapping-префикс) по ТЕКСТУ → inferred.
 
@@ -157,7 +146,7 @@ def extract_spring_routes(parsed: ParsedFile) -> list:
                 prefix = pfx
             else:
                 break
-        path_value = _join(prefix, sub)
+        path_value = _join_route_path(prefix, sub)
         out.append(Surface(kind="route", ref=f"{parsed.rel_path}:{_lineno(src, m.start())}|{path_value}",
                            confidence="inferred", extractor="spring-web"))
     return out

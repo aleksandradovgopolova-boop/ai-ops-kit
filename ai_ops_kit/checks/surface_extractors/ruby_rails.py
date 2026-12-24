@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _join_route_path
 
 # ─── индикатор Rails-роутинга ─────────────────────────────────────────────────────────────────────
 # Файл считается таблицей маршрутов Rails только при явном индикаторе: вызов `Rails.application.
@@ -103,15 +103,6 @@ def _is_literal_path(value: str) -> bool:
     return bool(value) and "#{" not in value
 
 
-def _full(prefix_segs: list, raw_path: str) -> str:
-    """Склеить сегменты префикса (namespace/scope) и путь в один URL с единственным ведущим "/"."""
-    parts = [s.strip("/") for s in prefix_segs if s and s.strip("/")]
-    rp = raw_path.strip("/")
-    if rp:
-        parts.append(rp)
-    return "/" + "/".join(parts) if parts else "/"
-
-
 def _resource_routes(prefix_segs: list, name: str, plural: bool) -> list:
     """Стандартные RESTful-маршруты Rails для `resources`/`resource` → список (method, path).
 
@@ -120,7 +111,7 @@ def _resource_routes(prefix_segs: list, name: str, plural: bool) -> list:
     и без `:id` (Rails не генерирует их для сингулярного ресурса). Развёртка — КОНВЕНЦИЯ Rails
     (inferred), а не литералы в исходнике: `only:`/`except:`-фильтры НЕ применяются (см. honest_limits).
     """
-    base = _full(prefix_segs, name)
+    base = _join_route_path(*prefix_segs, name)
     if plural:
         return [
             ("GET", base),                 # index
@@ -198,13 +189,13 @@ def extract_rails_routes(parsed: ParsedFile) -> list:
             mv = _VERB_RE.match(line)
             if mv is not None and _is_literal_path(mv.group(3)) \
                     and not line[mv.end():].lstrip().startswith("+"):
-                path = _full(prefix_segs, mv.group(3))
+                path = _join_route_path(*prefix_segs, mv.group(3))
                 out.append(Surface(
                     kind="route", ref=f"{parsed.rel_path}:{lineno}|{mv.group(1).upper()} {path}",
                     confidence="inferred", extractor="rails-routes"))
             elif _ROOT_RE.match(line) is not None:
                 out.append(Surface(
-                    kind="route", ref=f"{parsed.rel_path}:{lineno}|GET {_full(prefix_segs, '')}",
+                    kind="route", ref=f"{parsed.rel_path}:{lineno}|GET {_join_route_path(*prefix_segs, '')}",
                     confidence="inferred", extractor="rails-routes"))
             else:
                 mr = _RESOURCE_RE.match(line)

@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _mask_text_noise, _matching_brace
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _lineno, _mask_text_noise, _matching_brace
 
 # ─── имена корневых типов ────────────────────────────────────────────────────────────────────────
 # Конвенциональные корневые типы GraphQL. Переименование через `schema { query: X }` НЕ разрешаем
@@ -53,11 +53,6 @@ _ROOT_BLOCK_HEAD_RE = re.compile(
 
 # Идентификатор GraphQL (имя поля/типа): буква/подчёркивание, затем буквы/цифры/подчёркивания.
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-
-
-def _lineno(source: str, pos: int) -> int:
-    """Номер строки (1-базный) позиции pos в source — по числу переводов строки до неё."""
-    return source.count("\n", 0, pos) + 1
 
 
 def _mask_comments_and_strings(src: str) -> str:
