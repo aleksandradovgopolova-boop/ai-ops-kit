@@ -282,3 +282,5 @@
 - [Один обход YAML-реестров трёх parent-валидаторов](4.20-registry-scan.md).
 
 - [Единая сверка GitHub Issues для роадмапа и кандидатов](4.20-issue-reconciliation.md).
+
+- [Пакетная проверка независимых строгих типовых мутаций](4.20-batched-strict-probes.md).
