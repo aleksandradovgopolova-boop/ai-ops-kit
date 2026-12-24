@@ -81,6 +81,8 @@ ALLOWLIST_MODULES: frozenset[str] = frozenset({
     f"{PKG_NAME}.devtools.windows_quarantine",
     f"{PKG_NAME}.intelligence.nightly_review",
     f"{PKG_NAME}.lifecycle.merge_memory",
+    # Реальный process-entry: templates/ci/ai-ops-record.yml и commands/task/ai-finish-task.md.
+    f"{PKG_NAME}.lifecycle.run_report",
     # Точка входа `ai-ops` (pyproject.toml -> [project.scripts]): console_scripts запускает
     # процессом (pip/pipx), а не импортом — нулевой импортер здесь норма по устройству.
     f"{PKG_NAME}.cli.entry",

@@ -73,6 +73,9 @@ ALLOWLIST_MODULES: dict[str, str] = {
         "требованию) — запись оставлена, т.к. process-вход по расписанию сохраняется",
     f"{PKG}.lifecycle.merge_memory":
         "commands/task/ai-finish-task.md зовёт `ai_ops_kit.lifecycle.merge_memory record …`",
+    f"{PKG}.lifecycle.run_report":
+        "templates/ci/ai-ops-record.yml и commands/task/ai-finish-task.md запускают "
+        "`python3 -m ai_ops_kit.lifecycle.run_report … --record` отдельным процессом",
     f"{PKG}.cli.entry":
         "точка входа `ai-ops` из pyproject.toml -> [project.scripts]; console_scripts запускает "
         "процессом (pip/pipx), а не импортом — нулевой импортер здесь норма по устройству",
