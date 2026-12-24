@@ -12,9 +12,13 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
+import ambient
 import pytest
 
 from ai_ops_kit.planning import artifact_registry as AR
@@ -88,3 +92,32 @@ def test_validator_names_the_empty_sections(installer, tmp_path):
     (r / ".ai-ops" / "PRODUCT_PASSPORT.md").write_text(hollow, encoding="utf-8")
     reason = VPL.report(r)["artifacts"]["product_passport"]["reason"]
     assert "пуст" in reason and secs[0] in reason
+
+
+@pytest.mark.unit
+def test_direct_validator_preserves_managed_integrity(tmp_path):
+    """R-39: дочерний CLI и его реальный подпроцесс не меняют managed даже без env-флага."""
+    managed = tmp_path / ".ai/managed"
+    shutil.copytree(PKG / "ai_ops_kit", managed / "ai_ops_kit",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shutil.copyfile(PKG / "VERSION", managed / "VERSION")
+    registry = managed / "registry" / "artifact-registry.yaml"
+    registry.parent.mkdir()
+    # Sentinel подтверждает, что отчёт читает именно эту копию, а не ambient-установку.
+    registry.write_text(json.dumps({"registry_type": "artifact-registry", "artifacts": [
+        {"id": "managed-copy-probe", "kind": "directory", "path": "missing-probe-dir"},
+    ]}), encoding="utf-8")
+    env = ambient.env(tmp_path)
+    for key in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX"):
+        env.pop(key, None)
+    before = {p.relative_to(managed): p.read_bytes() for p in managed.rglob("*") if p.is_file()}
+    validator = managed / "ai_ops_kit/validation/validate_product_layer.py"
+    cp = subprocess.run(ambient.command([validator, tmp_path, "--json"]), cwd=tmp_path,
+                        env=env, capture_output=True, text=True, timeout=30)
+    assert cp.returncode == 1, cp.stdout + cp.stderr
+    rep = json.loads(cp.stdout)
+    assert set(rep["artifacts"]) == {"managed-copy-probe"}
+    assert rep["artifacts"]["managed-copy-probe"]["state"] == "missing"
+    after = {p.relative_to(managed): p.read_bytes() for p in managed.rglob("*") if p.is_file()}
+    assert after.keys() == before.keys(), sorted(after.keys() - before.keys())
+    assert after == before

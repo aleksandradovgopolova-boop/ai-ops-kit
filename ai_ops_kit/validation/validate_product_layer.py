@@ -39,7 +39,7 @@ def _report(repo_root) -> tuple[dict | None, str | None]:
     """
     try:
         r = subprocess.run(
-            [sys.executable, "-m", "ai_ops_kit.planning.product_templates", "state",
+            [sys.executable, "-B", "-m", "ai_ops_kit.planning.product_templates", "state",
              str(repo_root), "--json"],
             capture_output=True, text=True, timeout=120, check=False,
             env={**os.environ, "PYTHONPATH": str(PKG)})
