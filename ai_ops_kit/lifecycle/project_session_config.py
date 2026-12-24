@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from ai_ops_kit.lifecycle.session_migration_store import reading
+from ai_ops_kit.lifecycle.session_read_budget import reading
 
 MARKER = "ai-ops-kit:project-session"
 BEGIN = "<!-- AI-OPS-PROJECT-SESSION:BEGIN -->"

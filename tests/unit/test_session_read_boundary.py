@@ -7,7 +7,7 @@ import pytest
 
 from ai_ops_kit.context import repo_graph
 from ai_ops_kit.lifecycle import project_session as sessions
-from ai_ops_kit.lifecycle import session_migration_store as store
+from ai_ops_kit.lifecycle import session_migration_store as store, session_read_budget
 from ai_ops_kit.shared import gitio, lifecycle_store
 from test_project_session import project as _project_fixture
 
@@ -25,6 +25,8 @@ def test_shared_root_lookup_preserves_real_subdirectory_normalization(project):
 
 
 def test_root_lookup_keeps_bounded_git_inside_reentrant_read_phase(project, monkeypatch):
+    for name in ("HookReadInterrupted", "_read_deadline", "_reading", "_read_timeout_action", "hook_read_budget", "reading"):
+        assert getattr(store, name) is getattr(session_read_budget, name)
     calls = []
     def execute(arguments, *, timeout):
         assert store._reading.get() is True

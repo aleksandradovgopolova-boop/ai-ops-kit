@@ -36,4 +36,3 @@ def load_declaration(child_root, *, declaration_file=DECL_FILE, config_rel=CONFI
         except (OSError, yaml.YAMLError):
             return {}
     return {}
-
