@@ -23,7 +23,12 @@ import re
 import sys
 from pathlib import Path
 
-import yaml
+try:
+    from ai_ops_kit.validation import _bootstrap  # noqa: F401
+except ImportError:
+    import _bootstrap  # noqa: F401
+
+from ai_ops_kit.checks.registry_scan import check_yaml_registry  # noqa: E402
 
 PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is_file()),
             Path(__file__).resolve().parents[1])
@@ -144,24 +149,7 @@ def check(data: dict):
 
 
 def check_registry(fl_dir: Path):
-    errors, ids = [], set()
-    files = sorted(Path(fl_dir).glob("FL-*.yaml")) if Path(fl_dir).is_dir() else []
-    for f in files:
-        try:
-            data = yaml.safe_load(f.read_text(encoding="utf-8"))
-        except yaml.YAMLError as ex:
-            errors.append(f"{f.name}: не парсится YAML ({ex})")
-            continue
-        for x in check(data):
-            errors.append(f"{f.name}: {x}")
-        aid = (data or {}).get("id")
-        if isinstance(aid, str):
-            if f.stem != aid:
-                errors.append(f"{f.name}: имя файла != id ({aid})")
-            if aid in ids:
-                errors.append(f"дубликат id {aid}")
-            ids.add(aid)
-    return errors, ids
+    return check_yaml_registry(fl_dir, "FL-*.yaml", "id", check)
 
 
 def main(argv):

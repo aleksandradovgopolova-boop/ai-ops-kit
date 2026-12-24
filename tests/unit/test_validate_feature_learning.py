@@ -4,6 +4,7 @@ from __future__ import annotations
 import tempfile
 
 import pytest
+import yaml
 
 from validate_feature_learning import (
     DEFAULT_DIR,
@@ -13,7 +14,6 @@ from validate_feature_learning import (
     check,
     check_registry,
     json,
-    yaml,
 )
 
 
@@ -175,3 +175,22 @@ class TestCompletionSemantics:
             {"option": "a", "chosen": True, "reason": "r"},
             {"option": "b", "chosen": True, "reason": "r"}]})
         assert any("chosen=true" in x for x in errs)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("module,prefix", [
+    ("validate_budget_contract", "BUD"),
+    ("validate_regression_corpus", "RC"),
+    ("validate_feature_learning", "FL"),
+])
+def test_registry_reports_non_mapping_yaml_without_crashing(tmp_path, module, prefix, capsys):
+    from importlib import import_module
+
+    name = f"{prefix}-001.yaml"
+    (tmp_path / name).write_text("- invalid\n", encoding="utf-8")
+    validator = import_module(module)
+    errors, ids = validator.check_registry(tmp_path)
+    assert not ids
+    assert len(errors) == 1 and errors[0].startswith(f"{name}: ") and "не объект" in errors[0]
+    assert validator.main([str(tmp_path), "--json"]) == 1
+    assert json.loads(capsys.readouterr().out)["errors"] == errors
