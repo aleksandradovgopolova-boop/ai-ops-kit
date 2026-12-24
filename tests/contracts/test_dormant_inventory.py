@@ -232,20 +232,30 @@ def _find_dormant(zero_importer: set[str], allow_prefixes: tuple[str, ...],
             if m not in allow_modules and not (m.startswith(allow_prefixes) and m in entries)}
 
 
-def _dormant_now() -> set[str]:
-    """Генуинно-дормантные модули на текущем дереве (0 не-тестовых импортеров, не легит-вход)."""
-    modules = _pkg_modules()
-    importers = _nontest_importers(modules)
+def _dormant_now(modules=None, importers=None) -> set[str]:
+    """Генуинно-дормантные модули; без входов — свежий снимок для внешних проверок."""
+    modules = _pkg_modules() if modules is None else modules
+    importers = _nontest_importers(modules) if importers is None else importers
     zero = {m for m in modules if not importers[m]}
     entries = set(process_entries(PKG_ROOT, modules, SKIP_DIRS))
     return _find_dormant(zero, ALLOWLIST_PREFIXES, set(ALLOWLIST_MODULES), entries)
 
 
-@pytest.mark.contract
-def test_importer_counter_is_correct_on_known_facts(tmp_path):
-    """Счётчик импортеров верен: дормант=0, проведённый>0, самоимпорт и тест-импорт не считаются."""
+@pytest.fixture(scope="module")
+def importer_inventory():
     modules = _pkg_modules()
-    importers = _nontest_importers(modules)
+    return modules, _nontest_importers(modules)
+
+
+@pytest.fixture(scope="module")
+def dormant_inventory(importer_inventory):
+    return frozenset(_dormant_now(*importer_inventory))
+
+
+@pytest.mark.contract
+def test_importer_counter_is_correct_on_known_facts(tmp_path, importer_inventory):
+    """Счётчик импортеров верен: дормант=0, проведённый>0, самоимпорт и тест-импорт не считаются."""
+    modules, importers = importer_inventory
 
     # Реальные факты дерева. `security_review_cascade` остаётся дормантным (0 импортеров, PARK #589)
     # — берём его как эталон нуля; `decision_loop` с #564 ПРОВЕДЁН в маршрут, поэтому импортер уже есть.
@@ -270,9 +280,9 @@ def test_importer_counter_is_correct_on_known_facts(tmp_path):
 
 
 @pytest.mark.contract
-def test_no_new_built_not_wired_module_beyond_ceiling():
+def test_no_new_built_not_wired_module_beyond_ceiling(dormant_inventory):
     """РАТЧЕТ (вверх нельзя): новый 0-импортерный модуль вне allowlist и вне потолка — красное."""
-    dormant = _dormant_now()
+    dormant = dormant_inventory
     # advisory: инвентарь дормантного печатается, чтобы человек видел долг (pytest покажет на ошибке).
     print("\nДормантный инвентарь (0 не-тестовых импортеров, не легит-вход):")
     for m in sorted(dormant):
@@ -287,14 +297,14 @@ def test_no_new_built_not_wired_module_beyond_ceiling():
 
 
 @pytest.mark.contract
-def test_known_dormant_list_only_shrinks():
+def test_known_dormant_list_only_shrinks(dormant_inventory):
     """Ратчет вниз: каждая строка потолка (а) существует и (б) всё ещё дормантна (0 импортеров)."""
     missing = [m for m in sorted(KNOWN_DORMANT)
                if not (PKG_ROOT / (m.replace(".", "/") + ".py")).is_file()]
     assert not missing, (
         "в KNOWN_DORMANT перечислены модули, которых нет — список стал кладбищем:\n  "
         + "\n  ".join(missing))
-    dormant = _dormant_now()
+    dormant = dormant_inventory
     resurrected = [m for m in sorted(KNOWN_DORMANT) if m not in dormant]
     assert not resurrected, (
         "эти модули БОЛЬШЕ не дормантны — их провели в контур или объявили легит-входом. Уберите их "
@@ -302,21 +312,10 @@ def test_known_dormant_list_only_shrinks():
 
 
 @pytest.mark.contract
-def test_the_guard_sees_the_frozen_dormant_set():
-    """Охрана обязана ВИДЕТЬ потолок как дормантный: иначе и новый дормант она пропустит."""
-    dormant = _dormant_now()
-    not_detected = set(KNOWN_DORMANT) - dormant
-    assert not not_detected, (
-        "детектор ослеп на признанном дормантном наборе (значит и новый built-not-wired пропустит): "
-        + ", ".join(sorted(not_detected)))
-
-
-@pytest.mark.contract
-def test_legitimate_standalone_entry_is_not_flagged():
+def test_legitimate_standalone_entry_is_not_flagged(importer_inventory, dormant_inventory):
     """Легит-вход (валидатор и диспетчируемый CLI-main) НЕ попадает в дормантные, хотя 0 импортеров."""
-    modules = _pkg_modules()
-    importers = _nontest_importers(modules)
-    dormant = _dormant_now()
+    _, importers = importer_inventory
+    dormant = dormant_inventory
 
     validator = f"{PKG}.validation.validate_layering"
     assert importers[validator] == set(), "валидатор ожидаемо без импортеров (его зовут процессом)"
@@ -357,7 +356,7 @@ def test_planted_new_dormant_module_reddens():
 
 
 @pytest.mark.contract
-def test_non_source_trees_are_not_counted_as_importers():
+def test_non_source_trees_are_not_counted_as_importers(importer_inventory):
     """Копии пакета вне рабочего дерева НЕ считаются импортёрами (иначе дормант ложно «проведён»).
 
     Обход идёт от КОРНЯ репо, а под ним могут лежать не-исходные деревья с полными копиями пакета:
@@ -380,7 +379,7 @@ def test_non_source_trees_are_not_counted_as_importers():
 
     # Интеграция: реальный обход зовёт предикат — на текущем дереве security_review_cascade остаётся
     # 0-импортерным даже если рядом (в .ai/.venv) лежит его копия, потому что такие деревья пропускаются.
-    importers = _nontest_importers(_pkg_modules())
+    _, importers = importer_inventory
     assert importers[f"{PKG}.security.security_review_cascade"] == set(), \
         "security_review_cascade обязан остаться дормантным — копии из не-исходных деревьев не в счёт"
 
