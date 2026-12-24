@@ -302,9 +302,22 @@ def test_graphql_data_model_fields_excluded_from_full_schema(tmp_path):
 
 def test_graphql_comments_and_docstrings_give_no_false_operations(tmp_path):
     """Текст в `#`-комментарии и `\"\"\"docstring\"\"\"` не должен дать ложное поле."""
-    _write(tmp_path, "schema/api.graphql", _GRAPHQL_COMMENTS)
-    ops = _api_ops(extract_surfaces(tmp_path), "graphql-schema")
-    assert ops == {"realField"}
+    # Экранированные кавычка/перевод строки, затем оборванные строка и блок после реальной схемы.
+    source = _GRAPHQL_COMMENTS + (
+        'type Query {\n'
+        '  "escaped \\" fakeQuote: String \\\n'
+        '  fakeNextLine: String"\n'
+        '  edge: String\n'
+        '}\n'
+        '"unclosed\n'
+        '"""unclosed'
+    )
+    _write(tmp_path, "schema/api.graphql", source)
+    surfaces = extract_surfaces(tmp_path)
+    ops = _api_ops(surfaces, "graphql-schema")
+    assert ops == {"realField", "edge"}
+    line = source.count("\n", 0, source.index("edge:")) + 1
+    assert any(s["ref"] == f"schema/api.graphql:{line}|edge" for s in surfaces)
     assert "fakeField" not in ops and "commentedOut" not in ops
 
 
@@ -632,9 +645,21 @@ def test_grpc_service_prefix_disambiguates_same_rpc_name(tmp_path):
 
 def test_grpc_comments_and_strings_give_no_false_operations(tmp_path):
     """Текст `rpc …` в `//`/`/* */`-комментарии и в строковом литерале опции не даёт ложных rpc."""
-    _write(tmp_path, "proto/echo.proto", _GRPC_COMMENTS)
-    ops = _api_ops(extract_surfaces(tmp_path), "grpc-proto")
-    assert ops == {"EchoService/Echo"}
+    # Одинарная строка proto с экранированием и неполный комментарий после сервиса.
+    source = _GRPC_COMMENTS + (
+        'service Extra {\n'
+        "  option x = 'escaped \\' rpc FakeQuote(Req) returns (Resp); \\\n"
+        "  rpc FakeNextLine(Req) returns (Resp);';\n"
+        '  rpc Real(Req) returns (Resp);\n'
+        '}\n'
+        '/* unclosed'
+    )
+    _write(tmp_path, "proto/echo.proto", source)
+    surfaces = extract_surfaces(tmp_path)
+    ops = _api_ops(surfaces, "grpc-proto")
+    assert ops == {"EchoService/Echo", "Extra/Real"}
+    line = source.count("\n", 0, source.index("rpc Real")) + 1
+    assert any(s["ref"] == f"proto/echo.proto:{line}|Extra/Real" for s in surfaces)
     assert not any("Fake" in s or "CommentedOut" in s or "StringLiteral" in s for s in ops)
 
 

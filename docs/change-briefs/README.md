@@ -308,3 +308,5 @@
 - [Вердикт Blueprint без зависимости Execution от Product](4.20-execution-blueprint-verdict.md).
 
 - [Единый детектор дормантных модулей](4.20-inventory-single-source.md).
+
+- [Общее маскирование шума текстовых экстракторов](4.20-surface-maskers.md).
