@@ -100,14 +100,13 @@ class TestClassifierSeparatesBehaviorFromReading:
 
 class TestValidatorOnTheRepoIsGreen:
     def test_main_exits_zero(self, capsys):
+        """Один вызов валидатора: floor проходит, advisory остаётся видимым."""
         rc = main([])
         out = capsys.readouterr().out
         assert rc == 0, out
         assert "TEST-TAXONOMY-OK" in out, out
-
-    def test_current_share_meets_baseline(self):
-        """Замер кита не ниже baseline — иначе ратчет был бы красным на самом ките."""
-        assert check(measure(), load_baseline()) == []
+        assert "TEST-TAXONOMY-ADVISORY" in out, out
+        assert "advisory, не энфорсится" in out, out
 
 
 # ─── side-effect proof: baseline живёт в реестре, а не в assert ─────────────────────────────────
@@ -121,7 +120,7 @@ class TestTheBaselineHasOneHome:
     # ТОЧНОЕ РАВЕНСТВО baseline == замер СНЯТО (issue #680). Оно форсило ре-снап baseline на ЛЮБОЕ
     # изменение состава тестов — даже когда доля поведенческих не падала (14 ре-базлайнов за 08.09).
     # Это был налог, а не защита: реальная граница — НИЖНЯЯ (доля не падает ниже baseline), и её
-    # держат `test_current_share_meets_baseline` (замер кита не ниже floor -> baseline не завышен) и
+    # держат `test_main_exits_zero` (main проверяет замер кита против floor) и
     # `check()` в валидаторе (перекрёстное умножение). baseline теперь = ПОЛ доли, обновляемый
     # записью в `raises` только когда доля законно падает, а не снимок, совпадающий по числам.
     # Устаревший-вниз baseline безвреден (пол консервативен); устаревший-вверх ловит share-floor.
@@ -214,20 +213,6 @@ class TestFunctionLevelAdvisoryIsVisibleButNotEnforced:
         assert fn_metric["structural_fn_count"] == 1, fn_metric
         assert fn_metric["total_fn_count"] == 2, fn_metric
         assert fn_metric["behavioral_fn_share_pct"] == 50.0, fn_metric
-
-    def test_function_counter_does_not_change_the_enforced_verdict(self, capsys):
-        """Advisory-строка печатается, но энфорсимый вердикт и exit code — прежние.
-
-        Гарантия жёсткой границы P2: функциональный счётчик ничего не краснит и не зеленит; он лишь
-        добавляет строку вывода поверх неизменной файловой метрики."""
-        rc = main([])
-        out = capsys.readouterr().out
-        assert rc == 0, out
-        # энфорсимая метрика на месте и без изменений
-        assert "TEST-TAXONOMY-OK" in out, out
-        # advisory присутствует и честно помечена как не-энфорсимая
-        assert "TEST-TAXONOMY-ADVISORY" in out, out
-        assert "advisory, не энфорсится" in out, out
 
     def test_advisory_render_is_pure_and_marks_itself_advisory(self):
         """render_function_advisory — чистая печать над замером, помеченная advisory."""

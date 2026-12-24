@@ -271,3 +271,5 @@
 
 - [Устойчивость CI к дефициту раннеров — #1806](ci-runner-resilience.md).
 - [Выпуск не ждёт пульт](release-unblock-dashboard.md).
+
+- [Сокращение поставки и повторных тестов](lean-child-delivery.md).
