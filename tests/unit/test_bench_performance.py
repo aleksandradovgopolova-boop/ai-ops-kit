@@ -212,17 +212,28 @@ class TestCommandSuites:
         marker = tmp_path / "marker"
         delay.write_text("0", encoding="utf-8")
         case = {"command": ["{python}", "-c",
-                            f"from pathlib import Path; import time; time.sleep(float(Path({str(delay)!r}).read_text())); "
-                            f"Path({str(marker)!r}).write_text('executed')"], "timeout_seconds": 5}
+                            f"from pathlib import Path; import json,time; requested=float(Path({str(delay)!r}).read_text()); "
+                            "started=time.monotonic_ns(); time.sleep(requested); "
+                            f"Path({str(marker)!r}).write_text(json.dumps(['executed',requested,time.monotonic_ns()-started]))"],
+                "timeout_seconds": 5}
         quick = bench_performance.measure_command(case, tmp_path, tmp_path / "quick")
+        quick_marker = json.loads(marker.read_text(encoding="utf-8"))
+        marker.unlink()
         delay.write_text("0.25", encoding="utf-8")
         slow = bench_performance.measure_command(case, tmp_path, tmp_path / "slow")
-        assert marker.read_text(encoding="utf-8") == "executed"
-        assert slow["returncode"] == quick["returncode"] == 0
-        assert slow["elapsed_ms"] - quick["elapsed_ms"] > 150
+        slow_marker = json.loads(marker.read_text(encoding="utf-8"))
+        for sample, (executed, requested, waited_ns), expected in (
+                (quick, quick_marker, 0), (slow, slow_marker, 0.25)):
+            assert executed == "executed" and requested == expected
+            assert waited_ns >= expected * 1_000_000_000
+            assert sample["elapsed_ms"] >= waited_ns / 1_000_000
+            assert sample["returncode"] == 0 and sample["error"] is None
+            assert sample["peak_rss_bytes"] > 0 and sample["cpu_seconds"] >= 0
+        # The quick process is real, but runner scheduling can inflate its elapsed time.
+        # Compare the measured slow receipt to the controlled 100 ms baseline, not that noise.
         baseline, current = measured_receipt(), measured_receipt()
-        set_receipt_metric(baseline, "median_ms", "elapsed_ms", quick["elapsed_ms"])
         set_receipt_metric(current, "median_ms", "elapsed_ms", slow["elapsed_ms"])
+        assert bench_performance.compare_suites(baseline, baseline)["status"] == "OK"
         assert bench_performance.compare_suites(current, baseline)["status"] == "REGRESSION"
 
     @pytest.mark.parametrize("change", ["schema", "cases", "environment", "iterations", "warmup", "suite_sha256", "missing_metric", "error", "zero", "nan"])
