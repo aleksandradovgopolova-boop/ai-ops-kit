@@ -174,11 +174,16 @@ def _dead_shipped(modules: dict[str, Path], live: set[str]) -> set[str]:
     return dead
 
 
-@pytest.mark.contract
-def test_no_new_unreachable_shipped_module():
-    """Поставляемый модуль вне замыкания достижимости обязан быть признан (KNOWN_UNREACHABLE)."""
+@pytest.fixture(scope="module")
+def dead_shipped_inventory():
     modules = _pkg_modules()
-    dead = _dead_shipped(modules, _reachable(modules))
+    return frozenset(_dead_shipped(modules, _reachable(modules)))
+
+
+@pytest.mark.contract
+def test_no_new_unreachable_shipped_module(dead_shipped_inventory):
+    """Поставляемый модуль вне замыкания достижимости обязан быть признан (KNOWN_UNREACHABLE)."""
+    dead = dead_shipped_inventory
     new_dead = dead - KNOWN_UNREACHABLE
     assert not new_dead, (
         "поставляемые модули недостижимы ни из одной точки входа (CLI/движок/установщик/валидатор/"
@@ -190,10 +195,9 @@ def test_no_new_unreachable_shipped_module():
 
 
 @pytest.mark.contract
-def test_known_unreachable_list_only_shrinks():
+def test_known_unreachable_list_only_shrinks(dead_shipped_inventory):
     """Ратчет: имя в KNOWN_UNREACHABLE обязано (а) существовать и (б) всё ещё быть недостижимым."""
-    modules = _pkg_modules()
-    dead = _dead_shipped(modules, _reachable(modules))
+    dead = dead_shipped_inventory
     missing = [r for r in sorted(KNOWN_UNREACHABLE) if not (PKG_ROOT / r).is_file()]
     assert not missing, (
         "в KNOWN_UNREACHABLE перечислены файлы, которых нет — список стал кладбищем:\n  "
@@ -202,15 +206,3 @@ def test_known_unreachable_list_only_shrinks():
     assert not resurrected, (
         "эти модули БОЛЬШЕ не мертвы — их подключили или убрали из поставки. Уберите их из "
         "KNOWN_UNREACHABLE, иначе список перестаёт что-либо значить:\n  " + "\n  ".join(resurrected))
-
-
-@pytest.mark.contract
-def test_the_guard_detects_the_island_it_was_written_for():
-    """Охрана обязана ВИДЕТЬ мёртвый остров: без списка-исключения он попал бы в мёртвые."""
-    modules = _pkg_modules()
-    dead = _dead_shipped(modules, _reachable(modules))
-    # каждый объявленный член острова действительно вычисляется как недостижимый
-    not_detected = KNOWN_UNREACHABLE - dead
-    assert not not_detected, (
-        f"детектор ослеп на признанном острове (значит и новый мёртвый модуль пропустит): "
-        f"{sorted(not_detected)}")
