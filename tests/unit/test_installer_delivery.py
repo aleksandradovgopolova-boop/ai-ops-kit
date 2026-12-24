@@ -95,6 +95,8 @@ def test_delivery_excludes_kit_development_assets(installed):
     # DEV_ONLY); плоского tools/ больше нет.
     assert not (managed / "ai_ops_kit" / "devtools").exists(), \
         "каталог разработки ai_ops_kit/devtools/ уехал в child"
+    assert not (managed / "ai_ops_kit/security/security_review_cascade.py").exists(), \
+        "PARK #589: экспериментальный каскад не должен ехать в дочку"
     for dev_val in ("validate_package_boundaries.py", "validate_qualification.py",
                     "validate_release_claims.py", "validate_container_assets.py"):
         assert not (managed / "ai_ops_kit" / "validation" / dev_val).exists(), \
