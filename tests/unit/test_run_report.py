@@ -4,7 +4,12 @@
 """
 from __future__ import annotations
 
+import importlib.util
+import shutil
+import sys
 import tempfile
+
+import ambient
 
 import pytest
 
@@ -136,3 +141,59 @@ class TestRecordReport:
         record_report(r, fdir, hist)
         metrics = effect_metrics.build(hist)
         assert metrics["per_feature"]["demo-r"]["runs"] == 3, "плоский файл или шард потерян при чтении"
+
+
+@pytest.mark.unit
+def test_execution_projection_evaluates_blueprint_without_product(feature_dir, tmp_path, monkeypatch):
+    """Real projected tree: the executing status path needs no product report/generator."""
+    root = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location("_projection_execution", root / "installer/ai_ops.py")
+    installer = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, installer)
+    spec.loader.exec_module(installer)
+    (tmp_path / ".ai-ops.yaml").write_text(
+        "install_profile: full\npackages: [ai-ops-core, ai-ops-quality, ai-ops-execution]\n",
+        encoding="utf-8")
+    managed = tmp_path / ".ai/managed"
+    core = installer._core()
+    for src, rel in core.managed_set(tmp_path):
+        dest = managed / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(core.managed_content(rel, src.read_bytes()))
+    for absent in ("lifecycle/run_report.py", "shared/generate_artifacts.py"):
+        assert not (managed / "ai_ops_kit" / absent).exists()
+
+    fdir, _ = feature_dir
+    # Copy an actual generated blueprint, not a mocked verdict.
+    filled, corrupt = tmp_path / "filled", tmp_path / "corrupt"
+    shutil.copytree(fdir, filled)
+    for file in (filled / "discovery").glob("*.md"):
+        file.write_text(file.read_text(encoding="utf-8") + "\nсодержание\n", encoding="utf-8")
+    shutil.copytree(filled, corrupt)
+    (corrupt / ".generation.json").write_text("{broken", encoding="utf-8")
+
+    probe = """
+import json, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root))
+from ai_ops_kit.lifecycle import workitem
+assert Path(workitem.__file__).resolve().is_relative_to(root.resolve())
+assert Path(workitem.run_report.__file__).resolve().is_relative_to(root.resolve())
+evidence = {
+    "intake_completeness": {"status": "pass", "provided": ["classified_type", "size", "risk"]},
+    "evidence": {"status": "pass", "provided": ["source_per_claim", "capability_status"]},
+}
+results = [workitem.derive_status("RESEARCH", Path(p), evidence) for p in sys.argv[2:]]
+assert "ai_ops_kit.lifecycle.run_report" not in sys.modules
+assert "ai_ops_kit.shared.generate_artifacts" not in sys.modules
+print(json.dumps(results))
+"""
+    result = ambient.run(["-B", "-c", probe, managed, fdir, filled, corrupt],
+                         cwd=tmp_path, base=tmp_path, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    problem, okay, unreadable = json.loads(result.stdout)
+    assert problem["status"] == "blocked" and problem["blueprint_verdict"] == "PROBLEM"
+    assert okay["status"] == "done" and okay["blueprint_verdict"] in ("OK", "WARN")
+    assert unreadable["status"] == "blocked" and unreadable["blueprint_verdict"] is None
+    assert "JSONDecodeError" in unreadable["blueprint_verdict_error"]

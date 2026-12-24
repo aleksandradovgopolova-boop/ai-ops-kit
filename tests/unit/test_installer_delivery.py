@@ -235,7 +235,7 @@ def test_quality_projection_runs_receipt_without_execution(tmp_path, ai_ops):
         target.parent.mkdir(parents=True, exist_ok=True)
         ai_ops.copy_managed_file(source, target, rel)
     assert not (managed / "ai_ops_kit/shared/lifecycle_store.py").exists()
-    code = """
+    code = r"""
 import importlib.util
 import json
 from pathlib import Path
@@ -277,8 +277,45 @@ except OSError:
 else:
     raise AssertionError("failed durable write may not yield PASS")
 assert "ai_ops_kit.shared.lifecycle_store" not in sys.modules
+
+# The quality documentation gate reads real Git evidence, not execution internals.
+from ai_ops_kit.gates import gate_runners
+root /= "documentation"
+root.mkdir()
+def git(*args):
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=Test",
+                    "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false",
+                    *args], check=True, capture_output=True)
+def commit():
+    git("add", "-A")
+    git("commit", "-qm", "test")
+git("init", "-q")
+status, checks, provided = gate_runners._documentation_updated_run(root)
+assert status == "warn" and not provided
+assert {"id": "diff_base_available", "status": "warn"} in checks
+(root / "pyproject.toml").write_text('changelog_fragments_dir = "newsfragments"\n')
+(root / "src.py").write_text("x = 1\n")
+commit()
+(root / "src.py").write_text("x = 2\n")
+commit()
+status, checks, provided = gate_runners._documentation_updated_run(root)
+assert status == "warn" and not provided
+assert {"id": "docs_touched", "status": "fail"} in checks
+(root / "README.md").write_text("Documentation\n")
+(root / "newsfragments").mkdir()
+(root / "newsfragments/change.fix.md").write_text("Release note\n")
+commit()
+status, checks, provided = gate_runners._documentation_updated_run(root)
+assert status == "pass" and all(c["status"] == "pass" for c in checks)
+assert sorted(provided) == ["docs_updated_or_explicit_none", "release_notes_entry"]
+from ai_ops_kit.gates import documentation_evidence, regression_evidence
+from ai_ops_kit.shared import gitio
+assert all(Path(m.__file__).is_relative_to(managed)
+           for m in (gate_runners, documentation_evidence, regression_evidence, gitio))
+assert "ai_ops_kit.shared.lifecycle_store" not in sys.modules
 """
     root = tmp_path / "product"
     root.mkdir()
-    result = ambient.run(["-B", "-c", code, managed, root], tmp_path, tmp_path, timeout=30)
+    result = ambient.run(["-B", "-c", code, managed, root], tmp_path, tmp_path, timeout=30,
+                         AI_OPS_DIFF_BASE="")
     assert result.returncode == 0, result.stdout + result.stderr

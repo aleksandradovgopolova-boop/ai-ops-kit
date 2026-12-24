@@ -7,6 +7,8 @@ ID и пути WorkItem проверяются до записи; существ
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
 from pathlib import Path
@@ -163,3 +165,16 @@ def validate_feature_links(features_dir: str | Path, wid: object) -> None:
             path = Path(parent) / name
             if path.is_symlink():
                 artifact_path(features_dir, wid, path.relative_to(directory).as_posix())
+
+
+# Метаданные скелетов: одинаковый отпечаток для генератора и read-only проверки.
+GENERATION_FILE = ".generation.json"
+
+
+def artifact_sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def load_generation(feature_dir: Path) -> dict:
+    p = feature_dir / GENERATION_FILE
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"artifacts": {}}

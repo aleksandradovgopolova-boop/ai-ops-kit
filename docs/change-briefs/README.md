@@ -304,3 +304,5 @@
 - [Границы пакетов: измерение фактической поставки](4.20-package-delivery-observability.md).
 
 - [Нейтральная durable запись receipts (Quality → Execution)](4.20-quality-receipt-boundary.md).
+
+- [Вердикт Blueprint без зависимости Execution от Product](4.20-execution-blueprint-verdict.md).

@@ -32,7 +32,6 @@ from __future__ import annotations
 # поэтому модуль грузится и на Python 3.9 (дефолт macOS CommandLineTools). finding
 # квалификационного прогона: без этого импорт падал TypeError на 3.9.
 
-import hashlib
 import json
 import sys
 import tempfile
@@ -40,18 +39,20 @@ from pathlib import Path
 
 import yaml
 
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True  # прямой запуск и -m не создают новый managed-байткод
+
+if not __package__:  # сохраняем прежний запуск файла напрямую, без PYTHONPATH
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from ai_ops_kit.shared.work_areas import GENERATION_FILE, artifact_sha as sha, load_generation  # noqa: E402
+
 PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is_file()),
             Path(__file__).resolve().parents[1])
 BLUEPRINT_TEMPLATE = PKG / "templates" / "blueprint" / "FeatureBlueprint.yaml"
-GENERATION_FILE = ".generation.json"
 STAGES = ["discovery", "definition", "ux", "architecture", "delivery",
           "analytics", "documentation", "release", "monitoring", "adoption", "retrospective"]
 HEADER = ("<!-- скелет сгенерирован ai-ops generate_artifacts из {template} "
           "для функции {fid}; заполните содержание -->\n")
-
-
-def sha(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def load_blueprint(feature_dir: Path) -> dict:
@@ -59,11 +60,6 @@ def load_blueprint(feature_dir: Path) -> dict:
     if not bp_path.exists():
         raise SystemExit(f"нет {bp_path}")
     return yaml.safe_load(bp_path.read_text(encoding="utf-8"))
-
-
-def load_generation(feature_dir: Path) -> dict:
-    p = feature_dir / GENERATION_FILE
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"artifacts": {}}
 
 
 def save_generation(feature_dir: Path, gen: dict) -> None:
