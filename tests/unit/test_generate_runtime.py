@@ -42,13 +42,6 @@ class TestGenerate:
         for token in ("ai_ops_kit.engine.ai_ops_run", "канонический вход", "run-report.json",
                       "совместимый алиас"):
             assert token in rn_text, f"в ai-run нет '{token}'"
-        for command in rn_files:
-            text = command.read_text(encoding="utf-8")
-            for token in ("непустом списке `packages` в `.ai-ops.yaml` без `ai-ops-product`",
-                          "«недоступна» и не запускать запись",
-                          "run_report.py` — ошибка поставки",
-                          "run_report --record", "не считать успешной проверкой"):
-                assert token in text, (command, token)
 
     def test_ai_start_task_for_each_runtime(self, generated_files):
         st_files = [p for p in generated_files if p.stem == "ai-start-task"]

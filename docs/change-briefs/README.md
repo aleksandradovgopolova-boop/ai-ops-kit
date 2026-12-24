@@ -337,6 +337,4 @@
 
 - [Исходная установка для тестов удаления](4.20-uninstall-pristine-fixture.md).
 
-- [История эффекта при выборочной поставке без Product](4.20-subset-report-history.md).
-
 - [Одноразовые замеры длительности fast-шардов в PR](4.20-ci-shard-timing-receipts.md).

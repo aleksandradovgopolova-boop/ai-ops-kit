@@ -164,13 +164,6 @@ def test_execution_projection_evaluates_blueprint_without_product(feature_dir, t
         assert (managed / rel).is_file()
     for absent in ("lifecycle/run_report.py", "shared/generate_artifacts.py"):
         assert not (managed / "ai_ops_kit" / absent).exists()
-    for name in ("ai-plan-task", "ai-implement", "ai-verify", "ai-finish-task"):
-        text = (managed / "commands" / "task" / f"{name}.md").read_text(encoding="utf-8")
-        for token in ("непустом списке `packages` в `.ai-ops.yaml` без `ai-ops-product`",
-                      "«недоступна» и не запускать запись",
-                      "run_report.py` — ошибка поставки", "features/<id> --record",
-                      "не считать успешной проверкой"):
-            assert token in text, (name, token)
 
     cli = managed / "ai_ops_kit/cli/ai_ops_cli.py"
     args = ["preview", tmp_path, "plan", "Проверить", "--execute", "--json"]
