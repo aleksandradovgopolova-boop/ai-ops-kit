@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
+import ambient
 import pytest
 
 from ai_ops_kit.checks import environment_map
@@ -138,9 +137,11 @@ def test_direct_policy_cli_leaves_managed_tree_clean(tmp_path, script, extra_fil
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(pkg / rel, dest)
     (tmp_path / ".ai-ops.yaml").write_text(CONFIG, encoding="utf-8")
-    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
+    env = ambient.env(tmp_path)
+    for key in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX"):
+        env.pop(key, None)
     before = {p.relative_to(managed): p.read_bytes() for p in managed.rglob("*") if p.is_file()}
-    result = subprocess.run([sys.executable, str(managed / script), str(tmp_path), *args],
+    result = subprocess.run(ambient.command([managed / script, tmp_path, *args]),
                             cwd=tmp_path, env=env, text=True, capture_output=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads(result.stdout)
