@@ -19,7 +19,7 @@ def installer():
     return _load_installer()
 
 
-def test_projection_preserves_ast_lines_strings_and_directives(installer):
+def test_projection_preserves_ast_lines_strings_and_directives(installer, monkeypatch):
     raw = (b'#!/usr/bin/env python3\n# coding: utf-8\n'
            b'"""Module documentation."""\n'
            b'# Ordinary explanatory comment\n\n'
@@ -38,6 +38,38 @@ def test_projection_preserves_ast_lines_strings_and_directives(installer):
         assert text in out
     assert out.count(b'\n') == raw.count(b'\n')
     assert installer.managed_content('ai_ops_kit/example.py', out) == out
+
+    # Тот же критерий структурного равенства, включая атрибуты и type_comments.
+    from installer.managed_state import same_parsed_ast
+    trees = [ast.parse(data, type_comments=True) for data in (raw, out)]
+    dump = ast.dump
+    calls = []
+
+    def record_dump(tree, **kwargs):
+        calls.append(kwargs)
+        return dump(tree, **kwargs)
+
+    with monkeypatch.context() as m:
+        m.setattr(ast, 'dump', record_dump)
+        assert same_parsed_ast(*trees) and not calls
+        shifted = ast.parse(b'\n' + out, type_comments=True)
+        assert not same_parsed_ast(trees[0], shifted)
+        assert calls == [{'include_attributes': True}] * 2
+
+    for a, b in [
+        ('x=1 # type: int', 'x=1 # type: str'),
+        ('x=1 # type: ignore[A]', 'x=1 # type: ignore[B]'),
+        ('x=1', 'x=True'),
+        ('x=1', 'x=1.0'),
+        ('x="a"', 'x=b"a"'),
+        ('x=1j', 'x=2j'),
+        ('x=[1]', 'x=[1, 2]'),
+        ('x = 1', 'x=1'),
+        ('x=1 # note', 'x=1 # other'),
+    ]:
+        pair = [ast.parse(text, type_comments=True) for text in (a, b)]
+        assert same_parsed_ast(*pair) == (dump(pair[0], include_attributes=True)
+                                        == dump(pair[1], include_attributes=True))
 
 
 @pytest.mark.parametrize('path,raw', [

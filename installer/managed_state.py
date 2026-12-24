@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import os
@@ -44,6 +45,30 @@ META = {".checksums.json", ".provenance.json", ".update-lock"}
 
 def sha256(p: Path):
     return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def same_parsed_ast(before, after):
+    """Сравнение полей и координат без строкового dump; при расхождении — прежний критерий."""
+    missing = object()
+    pending = [(before, after)]
+    while pending:
+        left, right = pending.pop()
+        if left is right:
+            continue
+        if type(left) is not type(right):
+            break
+        if isinstance(left, ast.AST):
+            for name in (*left._fields, *left._attributes):
+                pending.append((getattr(left, name, missing), getattr(right, name, missing)))
+        elif isinstance(left, list):
+            if len(left) != len(right):
+                break
+            pending.extend(zip(left, right))
+        elif repr(left) != repr(right):
+            break
+    else:
+        return True
+    return ast.dump(before, include_attributes=True) == ast.dump(after, include_attributes=True)
 
 
 def _dir_signature(d: Path):

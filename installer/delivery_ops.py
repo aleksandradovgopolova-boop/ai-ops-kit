@@ -1,8 +1,8 @@
 """Состав поставки и её бюджет: managed_set (что едет в дочку), владение пакетами, runtime-vs-dev фильтр, разбивка/потолки объёма поставки.
 
 Под-хаб установщика (вынесен из монолита `installer/ai_ops.py`). `installer/` — НЕ пакет: модуль
-грузит фасад `installer/core.py` ленивым sibling-импортом и проставляет сюда живые глобалы
-работающего экземпляра установщика (`_AO_NS`). Глобалы и мелкие хелперы установщика
+грузит фасад `installer/core.py` ленивым sibling-импортом и читает живые глобалы
+работающего экземпляра установщика (`core._AO_NS`). Глобалы и мелкие хелперы установщика
 (`PKG`/`AI_DIR`/`REPO_ROOT`/`MANAGED`/`CHILD_CONFIG`/`CI`, `ChildConfigError`, загрузчики сателлитов
 `_plan_merge_setup`/`_ci_setup`/`_child_scaffolding`) читаются через `_ao()`; хаб-функции из ДРУГИХ
 под-хабов — через `_core().X` (фасад находит нужный под-хаб). Функции этого же под-хаба зовутся по
@@ -25,9 +25,12 @@ import sys
 from pathlib import Path
 
 import yaml
+if __package__:
+    from .managed_state import same_parsed_ast
+else:
+    from managed_state import same_parsed_ast
 
 _HERE = Path(__file__).resolve()
-_AO_NS = None
 
 
 def _ao():
@@ -458,7 +461,7 @@ def _compact_python(data):
     try:
         encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
         text = data.decode(encoding)
-        before = ast.dump(ast.parse(text, type_comments=True), include_attributes=True)
+        before = ast.parse(text, type_comments=True)
         lines = io.StringIO(text).readlines()
         tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
         trivia = {tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.INDENT,
@@ -488,7 +491,7 @@ def _compact_python(data):
                 tail = lines[row - 1][token.end[1]:]
                 lines[row - 1] = tail if col and not tail.strip() else lines[row - 1][:col] + tail
         compact = "".join(lines)
-        if ast.dump(ast.parse(compact, type_comments=True), include_attributes=True) != before:
+        if not same_parsed_ast(before, ast.parse(compact, type_comments=True)):
             return data
         return compact.encode(encoding)
     except (SyntaxError, tokenize.TokenError, UnicodeError, LookupError):
