@@ -84,6 +84,13 @@ def test_doctor_is_red_without_promised_claude_hooks_and_skills(tmp_path):
     root = _make_child_repo(tmp_path / "child")
     assert _run_cli(root, "init", ".", env=ENV).returncode == 0
     assert _complete(root)[0]
+    for rel in ("templates/runtime/lint_hook.py", "templates/lint/profiles.yaml"):
+        path = root / ".ai/managed" / rel
+        content = path.read_bytes()
+        path.unlink()  # a registered hook without its file is not a functioning hook
+        check = _layer(root)["слой Claude Code доставлен"]
+        assert check["ok"] is False and rel in check["detail"]
+        path.write_bytes(content)
     settings = root / ".claude" / "settings.json"
     doc = json.loads(settings.read_text(encoding="utf-8"))
     doc.get("hooks", {}).pop("PostToolUse", None)
@@ -108,4 +115,6 @@ def test_lint_hook_off_is_not_demanded(tmp_path):
     data.setdefault("standard", {})["lint_hook"] = "off"
     cfg.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
     (root / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+    for rel in ("templates/runtime/lint_hook.py", "templates/lint/profiles.yaml"):
+        (root / ".ai/managed" / rel).unlink()
     assert _layer(root)["слой Claude Code доставлен"]["ok"] is True

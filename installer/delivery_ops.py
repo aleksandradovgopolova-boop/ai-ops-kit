@@ -167,15 +167,16 @@ def selected_packages(root=None):
     return list(pkgs) if isinstance(pkgs, list) and pkgs else None
 
 
-def filter_by_packages(pairs, selected, ownership):
+def filter_by_packages(pairs, selected, ownership, *, required=()):
     """Оставить managed-файлы по выбору пакетов. Инвариант честности: файл, не назначенный
     НИ ОДНОМУ пакету, ставится ВСЕГДА (структура ещё не разбита целиком — срез 3); файл,
-    принадлежащий пакету, ставится только если пакет выбран. selected=None -> всё."""
+    принадлежащий пакету, ставится только если пакет выбран или путь обязателен для слоя.
+    selected=None -> всё."""
     if not selected:
         return pairs
     sel = set(selected)
     return [(src, rel) for (src, rel) in pairs
-            if ownership.get(rel) is None or ownership.get(rel) in sel]
+            if rel in required or ownership.get(rel) is None or ownership.get(rel) in sel]
 
 
 # ─── Разделение поставки: runtime vs dev (v3.28.x, P2-7) ────────────────────────────────
@@ -522,9 +523,11 @@ def managed_set(root=None, *, ownership=None):
                     pairs.append((src, rel))
     import install_profile                     # #1644: минимальный профиль — правила и хуки
     selected = selected_packages() if root is None else selected_packages(root)
+    target = _ao().REPO_ROOT if root is None else root
     if selected:
-        pairs = filter_by_packages(pairs, selected, package_ownership() if ownership is None else ownership)
-    return install_profile.select(pairs, _ao().PKG, _ao().REPO_ROOT if root is None else root)
+        pairs = filter_by_packages(pairs, selected, package_ownership() if ownership is None else ownership,
+                                   required=install_profile.lint_hook_files(_ao().PKG, target))
+    return install_profile.select(pairs, _ao().PKG, target)
 
 
 def delivery_breakdown(top=10):

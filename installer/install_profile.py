@@ -117,6 +117,13 @@ def code_closure(pkg, starts=ENTRYPOINTS) -> set:
     return rels
 
 
+def lint_hook_files(pkg, root) -> set:
+    """Default-on hook is a layer promise even when its owning packages are not selected."""
+    from lint_hook_setup import lint_hook_enabled
+    return (code_closure(pkg, ("templates/runtime/lint_hook.py",)) | {"templates/lint/profiles.yaml"}
+            if lint_hook_enabled(root) else set())
+
+
 def select(pairs, pkg, root) -> list:
     """Отфильтровать managed-набор по профилю дочки. Полный профиль — без изменений."""
     if read(root) == "full":

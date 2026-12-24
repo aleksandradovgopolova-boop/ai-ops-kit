@@ -227,16 +227,25 @@ def test_quality_projection_runs_receipt_without_execution(tmp_path, ai_ops):
 
     child = tmp_path / "child"
     child.mkdir()
-    (child / ".ai-ops.yaml").write_text("install_profile: full\npackages: [ai-ops-core, ai-ops-quality]\n",
-                                       encoding="utf-8")
+    cfg = child / ".ai-ops.yaml"
+    config = "install_profile: full\npackages: [ai-ops-core, ai-ops-quality]\n"
+    cfg.write_text(config, encoding="utf-8")
     managed = child / ".ai/managed"
-    for source, rel in ai_ops.managed_set(child):
+    pairs = ai_ops.managed_set(child)
+    cfg.write_text(config + "standard: {lint_hook: off}\n", encoding="utf-8")
+    assert {rel for _, rel in pairs} - {rel for _, rel in ai_ops.managed_set(child)} == {
+        "templates/runtime/lint_hook.py", "templates/lint/profiles.yaml"}
+    cfg.write_text(config, encoding="utf-8")
+    for source, rel in pairs:
         target = managed / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         ai_ops.copy_managed_file(source, target, rel)
     assert not (managed / "ai_ops_kit/shared/lifecycle_store.py").exists()
+    assert not (managed / "ai_ops_kit/shared/generate_artifacts.py").exists()
+    ai_ops.write_checksums(managed)
     code = r"""
 import importlib.util
+import runpy
 import json
 from pathlib import Path
 import subprocess
@@ -245,6 +254,12 @@ from types import SimpleNamespace
 
 managed = Path(sys.argv[1])
 sys.path.insert(0, str(managed))
+from ai_ops_kit.validation.ai_managed_checksums import verify
+assert verify(managed) == 0
+hook = runpy.run_path(str(managed / "templates/runtime/lint_hook.py"))
+modules = hook["_kit"](managed.parent.parent)
+assert modules and all(Path(m.__file__).is_relative_to(managed) for m in modules)
+assert modules[0].read_template("eslint")
 from ai_ops_kit.gates import evidence_collector as ec
 assert Path(ec.__file__).is_relative_to(managed)
 assert importlib.util.find_spec("ai_ops_kit.shared.lifecycle_store") is None
