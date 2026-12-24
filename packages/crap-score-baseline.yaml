@@ -2148,8 +2148,8 @@ functions:
   ai_ops_kit/lifecycle/project_session.py::artifact_inputs@c1af1c797a7221a7e2ecd7490dfc07e0b696e764918731058d1fa1f31f02ea91: 23.411078717201168
   ai_ops_kit/lifecycle/project_session.py::_verify@66e629545013d0711b2ce56c21d9c93453f2eeecd7f18eadb28a3afcac3f5344: 22.196717979982726
   ai_ops_kit/lifecycle/project_session.py::execute@d1766d2781f68a825d7a455d7cfb59da3e0e854a9e62ecbec47f9979714044bc: 39.14953846153846
-  ai_ops_kit/lifecycle/run_report.py::graph_findings@bf6d2f0f5e722789f0d96cc897b378cd1442db98714522de946117e33f24dbe7: 18.137629392039656
-  ai_ops_kit/lifecycle/run_report.py::build_report@bee124880f9b2b1e6ab63b167dfff2805f6d645ad97c97df2327b8ddefd2ec98: 40.24503703703704
+  ai_ops_kit/checks/feature_blueprint.py::graph_findings@bf6d2f0f5e722789f0d96cc897b378cd1442db98714522de946117e33f24dbe7: 18.137629392039656
+  ai_ops_kit/checks/feature_blueprint.py::build_report@2cf3b9f85eb75f2853c0e0dc173773c7f419b797cb4471c90d2e0da499516c57: 40.24503703703704
   ai_ops_kit/lifecycle/run_report.py::find_child_root@c70d6186132d6eb68e021255b6a4f08343d4fa30aa80eef8a3c3247f32071a18: 20.0
   ai_ops_kit/lifecycle/run_report.py::print_report@db10299520dd7c5ecfd4a42315b467e992161172d86da284ce52188740ed6106: 72.0
   ai_ops_kit/lifecycle/run_report.py::main@f6b90b2987f5399ba92149676074bafb05ea200a6db4d80624763e2c8acccd74: 110.0

@@ -279,7 +279,7 @@ unified_product_path:
   entry_point: commands/task/ai-start-task.md  # единственная точка входа -> создаёт WorkItem
   record: "features/<id>/workitem.yaml"        # в child; один id = id фичи
   single_status: [done, blocked, needs_human_decision, needs_more_evidence]
-  status_source: [ai_ops_kit/gates/gate_executor.py, ai_ops_kit/lifecycle/run_report.py]   # детерминированный вывод
+  status_source: [ai_ops_kit/gates/gate_executor.py, ai_ops_kit/checks/feature_blueprint.py]   # детерминированный вывод
 
 decision_intelligence:
   # v2.10: Decision Intelligence (идея team-os-toolkit init-team-decisions).

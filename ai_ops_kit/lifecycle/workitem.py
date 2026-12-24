@@ -47,7 +47,7 @@ from ai_ops_kit.shared import _bootstrap  # noqa: E402,F401 — кладёт val
                                          # модуля ниже удалён ревизией 2026-08-11 как дубль
 from ai_ops_kit.checks.plan_artifact import load_run_plan_gates  # noqa: E402
 from ai_ops_kit.gates import gate_executor          # noqa: E402
-from ai_ops_kit.lifecycle import run_report             # noqa: E402
+from ai_ops_kit.checks import feature_blueprint as run_report  # noqa: E402 — общий read-only вердикт
 # v3.38 (K5): ai_route загружается лениво — lifecycle не импортирует engine.
 from ai_ops_kit.lifecycle import lifecycle_intent       # noqa: E402  v3.27.0 WP1
 from ai_ops_kit.shared.work_areas import artifact_path  # noqa: E402

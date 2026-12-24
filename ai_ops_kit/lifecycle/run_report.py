@@ -37,6 +37,9 @@ from secrets import token_hex
 
 import yaml
 
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True  # сырая команда -m не пишет новый байткод managed
+
 PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is_file()),
             Path(__file__).resolve().parents[1])
 STAGES = ["discovery", "definition", "ux", "architecture", "delivery",
@@ -50,115 +53,13 @@ STAGES = ["discovery", "definition", "ux", "architecture", "delivery",
 # Проверяющая логика feature-blueprint и кросс-артефактов живёт ВНИЗ, в пакете `checks` (слой
 # primitives): рантайм зовёт её вниз, без восходящего ребра lifecycle -> validation (лента №5).
 from ai_ops_kit.checks import feature_blueprint as vfb
-from ai_ops_kit.checks import cross_artifacts as vca
-from ai_ops_kit.shared import generate_artifacts as ga
+from ai_ops_kit.checks import cross_artifacts as vca  # noqa: F401 — прежний экспорт
+from ai_ops_kit.shared import generate_artifacts as ga  # noqa: F401 — прежний экспорт
 
 
-def graph_findings(feature_dir: Path, graph_path: Path, current_stage: str):
-    """Реальность vs blueprint: релиз в графе при ранней стадии blueprint."""
-    findings = []
-    try:
-        g = yaml.safe_load(graph_path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as exc:
-        return [("WARN", f"knowledge graph не читается: {exc}")]
-    nodes = {n["id"]: n for n in g.get("nodes") or [] if isinstance(n, dict) and n.get("id")}
-    my_node = None
-    for n in nodes.values():
-        bp = n.get("blueprint")
-        if n.get("type") == "feature" and bp:
-            if (graph_path.parent / bp).resolve() == (feature_dir / "blueprint.yaml").resolve():
-                my_node = n
-                break
-    if my_node is None:
-        return [("WARN", "feature не привязана к knowledge graph (нет узла с blueprint на этот каталог)")]
-    released = any(e.get("from") == my_node["id"] and e.get("type") == "delivered-by"
-                   for e in g.get("edges") or [])
-    if released and current_stage in STAGES and STAGES.index(current_stage) < STAGES.index("release"):
-        findings.append(("PROBLEM",
-                         f"реальность обогнала blueprint: в графе фича delivered-by (выпущена), "
-                         f"а current_stage='{current_stage}' — стадии между "
-                         f"{current_stage} и release не заполнены и не declined"))
-    return findings
-
-
-def build_report(feature_dir: Path, graph_path: Path | None):
-    report = {"feature_dir": str(feature_dir), "blueprint_errors": [],
-              "stages": {}, "findings": [], "verdict": None}
-
-    report["blueprint_errors"] = vfb.validate_dir(feature_dir)
-    for e in report["blueprint_errors"]:
-        report["findings"].append(("PROBLEM", f"blueprint: {e}"))
-
-    bp = {}
-    bp_path = feature_dir / "blueprint.yaml"
-    if bp_path.exists():
-        try:
-            bp = yaml.safe_load(bp_path.read_text(encoding="utf-8")) or {}
-        except yaml.YAMLError:
-            bp = {}
-    current = ((bp.get("feature") or {}).get("current_stage")) or "?"
-    report["current_stage"] = current
-    reached_set = set(STAGES[:STAGES.index(current) + 1]) if current in STAGES else set()
-    gen = ga.load_generation(feature_dir).get("artifacts", {})
-
-    filled = declined = missing = skeletons = total = 0
-    for st in STAGES:
-        entries = (bp.get("artifacts") or {}).get(st) or []
-        row = {"filled": 0, "draft_or_done_untouched": 0, "planned": 0, "declined": 0, "missing": 0}
-        for e in entries:
-            if not isinstance(e, dict) or not e.get("path"):
-                continue
-            total += 1
-            status = e.get("status", "planned")
-            path = feature_dir / e["path"]
-            if status == "declined":
-                declined += 1
-                row["declined"] += 1
-                continue
-            if not path.exists():
-                missing += 1
-                row["missing" if status != "planned" else "planned"] += 1
-                if status in ("done", "draft"):
-                    report["findings"].append(
-                        ("PROBLEM", f"{st}/{e['path']}: status={status}, но файла нет"))
-                continue
-            rec = gen.get(e["path"])
-            untouched = bool(rec) and ga.sha(path.read_bytes()) == rec.get("generated_sha")
-            if untouched:
-                skeletons += 1
-                row["draft_or_done_untouched" if status in ("done", "draft") else "planned"] += 1
-                if status in ("done", "draft"):
-                    report["findings"].append(
-                        ("PROBLEM", f"{st}/{e['path']}: помечен {status}, но это незаполненный скелет"))
-                elif st in reached_set:
-                    report["findings"].append(
-                        ("PROBLEM", f"{st}/{e['path']}: незаполненный скелет достигнутой стадии — "
-                                    "заполните или пометьте declined с причиной"))
-            else:
-                filled += 1
-                row["filled"] += 1
-        report["stages"][st] = row
-
-    report["coverage"] = {"total": total, "filled": filled, "declined": declined,
-                          "skeletons": skeletons, "missing_or_planned": total - filled - declined - skeletons}
-
-    if graph_path and graph_path.exists():
-        report["findings"] += graph_findings(feature_dir, graph_path, current)
-
-    # кросс-артефактная консистентность (v2.3): tracking-plan <-> dashboard-spec
-    ca_problems, ca_warns, _skip = vca.check_feature(feature_dir)
-    report["findings"] += [("PROBLEM", p) for p in ca_problems]
-    report["findings"] += [("WARN", w) for w in ca_warns]
-
-    retro = (bp.get("artifacts") or {}).get("retrospective") or []
-    retro_done = any(isinstance(e, dict) and e.get("status") in ("done", "draft")
-                     and (feature_dir / e.get("path", "")).exists() for e in retro)
-    if not retro_done:
-        report["findings"].append(("WARN", "retrospective не заполнена — уроки прогона не зафиксированы"))
-
-    problems = [f for lvl, f in report["findings"] if lvl == "PROBLEM"]
-    report["verdict"] = "PROBLEM" if problems else ("WARN" if report["findings"] else "OK")
-    return report
+# Совместимость: публичный отчёт и CLI остаются в прежнем модуле, проверка общая с WorkItem.
+build_report = vfb.build_report
+graph_findings = vfb.graph_findings
 
 
 def find_child_root(feature_dir: Path):
