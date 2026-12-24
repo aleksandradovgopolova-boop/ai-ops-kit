@@ -757,6 +757,7 @@ Bounded context «Research» (extractable module): контракты ResearchRe
 - `ai_ops_kit/engine/parallel_executor.py` — bounded parallel-2 executor поверх decision-слоя (v3.7.1)
 - `ai_ops_kit/engine/parallel_planner.py` — планирование параллельных пакетов (disjoint-scope)
 - `ai_ops_kit/security/security_review_cascade.py` — асимметричный fail-closed security-судья (detector->verifier->reducer); experimental/qualification-only, НЕ в strict-path (v3.8.4)
+- `ai_ops_kit/shared/child_config.py` — единое чтение необязательных настроек из первого существующего конфига дочки
 - `ai_ops_kit/shared/budget.py` — execution budget: потолок вызовов модели (v2.38)
 - `ai_ops_kit/shared/project_detector.py` — детект стека -> RepositoryProfile (build/lint/test команды, v2.41)
 - `ai_ops_kit/gates/evidence_collector.py` — stack-aware сбор evidence: гоняет команды профиля через Broker -> gate implementation_verification (v2.44)

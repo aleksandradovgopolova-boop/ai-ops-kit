@@ -33,6 +33,8 @@ from pathlib import Path
 
 import yaml
 
+from ai_ops_kit.shared.child_config import read_optional_config
+
 # K4 РАЗВЯЗАНА (2026-09-10): environment_map — детекция окружения, примитив; переехал в `checks`
 # (слой primitives). gates -> checks вниз по слоям, статический импорт разрешён. Гейт больше не
 # тянет engops ни статически, ни динамически — ребро gates->engops (нарушение kernel-boundary) снято.
@@ -138,17 +140,8 @@ def should_run_deploy_readiness(changed_files, signals=None):
 
 def _deploy_config(root: Path):
     """`engineering_operating_model.deploy` из .ai-ops.yaml. -> dict (возможно пустой)."""
-    for fname in (".ai-ops.yaml", ".ai-ops.yml"):
-        cfg = root / fname
-        if not cfg.is_file():
-            continue
-        try:
-            data = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
-        except Exception:  # noqa: BLE001
-            return {}
-        d = (data.get("engineering_operating_model") or {}).get("deploy") or {}
-        return d if isinstance(d, dict) else {}
-    return {}
+    d = (read_optional_config(root).get("engineering_operating_model") or {}).get("deploy") or {}
+    return d if isinstance(d, dict) else {}
 
 
 def _config_markers(root: Path):

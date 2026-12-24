@@ -25,6 +25,8 @@ from pathlib import Path
 
 import yaml
 
+from ai_ops_kit.shared.child_config import read_optional_config
+
 # Кандидаты в порядке приоритета; первый существующий и управляемый выигрывает.
 # Явный `living_status.doc` из .ai-ops.yaml добавляется перед ними.
 _DEFAULT_CANDIDATES = ("context/product/ProductStatus.md", "PROJECT_STATUS.md")
@@ -36,17 +38,8 @@ _REVIEWED_RE = re.compile(r"^(\s*)reviewed_at\s*:.*$", re.MULTILINE)
 
 def _config_doc_rel(root: Path) -> str | None:
     """Путь living-status из `.ai-ops.yaml` дочки (`living_status.doc`). -> относительный путь или None."""
-    for fname in (".ai-ops.yaml", ".ai-ops.yml"):
-        cfg = root / fname
-        if not cfg.is_file():
-            continue
-        try:
-            data = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
-        except Exception:  # noqa: BLE001 — битый конфиг не должен рушить доставку
-            return None
-        doc = (data.get("living_status") or {}).get("doc")
-        return doc if isinstance(doc, str) and doc.strip() else None
-    return None
+    doc = (read_optional_config(root).get("living_status") or {}).get("doc")
+    return doc if isinstance(doc, str) and doc.strip() else None
 
 
 def _frontmatter(md: str) -> dict:

@@ -8,10 +8,6 @@ kind: code-duplication-ratchet
 scan_root: ai_ops_kit
 min_stmts: 10
 groups:
-  - key: 89d90017b17e6b6b
-    members:
-      - ai_ops_kit/engops/branch_policy.py::policy_from_config
-      - ai_ops_kit/engops/commit_policy.py::policy_from_config
   - key: fa4b40716f25638b
     members:
       - ai_ops_kit/validation/validate_model_qualification.py::derive_cascade_status

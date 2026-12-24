@@ -37,16 +37,13 @@ import re
 import sys
 from pathlib import Path
 
-import yaml
-
-try:                                     # #1633: один список форматов секретов на весь кит
+try:  # #1633: единый список форматов секретов; также сохраняем запуск файла напрямую
     from ai_ops_kit.shared import secret_formats
-except ImportError:                      # запуск КАК СКРИПТ: пакета в sys.path нет — грузим по пути
-    import importlib.util as _ilu
-    _spec = _ilu.spec_from_file_location(
-        "ai_ops_secret_formats", Path(__file__).resolve().parents[1] / "shared" / "secret_formats.py")
-    secret_formats = _ilu.module_from_spec(_spec)
-    _spec.loader.exec_module(secret_formats)
+    from ai_ops_kit.shared.child_config import read_optional_config
+except ImportError:  # pragma: no cover — запуск из каталога вне пакета
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from ai_ops_kit.shared import secret_formats
+    from ai_ops_kit.shared.child_config import read_optional_config
 
 # --- зоны репозитория: смешивать в одном коммите нельзя -----------------------------------------
 # kit_managed  — слой, которым владеет `ai-ops update` (перезаписывается целиком);
@@ -256,30 +253,12 @@ def check_commit(files, message="", workitem=None, task_type="ENGINEERING",
 
 def policy_from_config(root):
     """Прочитать `engineering_operating_model.commit` из .ai-ops.yaml. Нет файла/ключа -> {}."""
-    for name in (".ai-ops.yaml", ".ai-ops.yml"):
-        cfg = Path(root) / name
-        if not cfg.is_file():
-            continue
-        try:
-            data = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
-        except Exception:  # noqa: BLE001 — битый конфиг не должен ронять проверку коммита
-            return {}
-        return ((data.get("engineering_operating_model") or {}).get("commit") or {})
-    return {}
+    return (read_optional_config(root).get("engineering_operating_model") or {}).get("commit") or {}
 
 
 def protected_from_config(root):
     """protected_paths из .ai-ops.yaml (список). Нет — пустой список."""
-    for name in (".ai-ops.yaml", ".ai-ops.yml"):
-        cfg = Path(root) / name
-        if not cfg.is_file():
-            continue
-        try:
-            data = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
-        except Exception:  # noqa: BLE001
-            return []
-        return list(data.get("protected_paths") or [])
-    return []
+    return list(read_optional_config(root).get("protected_paths") or [])
 
 
 def _fmt(v):
@@ -297,8 +276,9 @@ def _fmt(v):
 def summary_line(root):
     """Строка для doctor: объявленная политика коммитов (без обращения к git)."""
     pol = dict(DEFAULTS)
-    pol.update({k: v for k, v in policy_from_config(root).items() if k in DEFAULTS})
-    src = "из .ai-ops.yaml" if policy_from_config(root) else "по умолчанию"
+    declared = policy_from_config(root)
+    pol.update({k: v for k, v in declared.items() if k in DEFAULTS})
+    src = "из .ai-ops.yaml" if declared else "по умолчанию"
     return (f"политика коммитов ({src}): enforce={pol['enforce']}, "
             f"max_files={pol['max_files']}, workitem={'да' if pol['require_workitem'] else 'нет'}, "
             f"evidence={'да' if pol['require_evidence'] else 'нет'}")

@@ -33,13 +33,13 @@ import statistics
 import sys
 from pathlib import Path
 
-import yaml
-
 try:
     from ai_ops_kit.shared import usage_ledger
+    from ai_ops_kit.shared.child_config import read_optional_config
 except ImportError:  # pragma: no cover — путь подмешивает вызывающий
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from ai_ops_kit.shared import usage_ledger
+    from ai_ops_kit.shared.child_config import read_optional_config
 
 ESTIMATE_STATUS = ("measured_history", "estimated_lower_bound", "unavailable")
 VERDICTS = ("proceed", "proceed_unknown", "confirm_required", "block")
@@ -181,17 +181,8 @@ def check_economics(est, limits=None, policy=None):
 
 def policy_from_config(root):
     """`engineering_operating_model.economics` из .ai-ops.yaml. Нет/битый -> {}."""
-    for name in (".ai-ops.yaml", ".ai-ops.yml"):
-        cfg = Path(root) / name
-        if not cfg.is_file():
-            continue
-        try:
-            data = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
-        except Exception:  # noqa: BLE001
-            return {}
-        e = (data.get("engineering_operating_model") or {}).get("economics") or {}
-        return e if isinstance(e, dict) else {}
-    return {}
+    e = (read_optional_config(root).get("engineering_operating_model") or {}).get("economics") or {}
+    return e if isinstance(e, dict) else {}
 
 
 def assess(child_root, limits=None):
