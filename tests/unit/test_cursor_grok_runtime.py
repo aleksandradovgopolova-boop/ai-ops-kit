@@ -93,3 +93,90 @@ def test_generate_filter_cursor_only(tmp_path):
     only = generate(tmp_path, verbose=False, runtimes=["grok"])
     assert all("grok" in str(p) for p in only)
     assert not any("claude-code" in str(p) for p in only)
+
+@pytest.fixture(params=["CLAUDE.md", "AGENTS.md"])
+def communication_adapter(request, tmp_path, monkeypatch):
+    import ai_ops
+    import asset_ops
+    import cursor_runtime_setup
+    import delivery_ops as flat_delivery
+    from ai_ops_kit.validation import own_medicine_checks as checks
+
+    name = request.param
+    core = ai_ops._core()
+    source = tmp_path / "templates" / "runtime"
+    source.mkdir(parents=True)
+    for template in ("claude-communication.md", "cursor-communication.md", "cursor-ai-ops-rules.mdc"):
+        (source / template).write_text("new managed policy\n", encoding="utf-8")
+    monkeypatch.setattr(asset_ops, "_delivery_source", lambda *rel: tmp_path.joinpath(*rel))
+    monkeypatch.setattr(cursor_runtime_setup, "_cursor_runtime_layer_active", lambda: True)
+    monkeypatch.setattr(flat_delivery, "_configured_runtimes", lambda: ["cursor"])
+
+    def deliver(dry=False):
+        if name == "CLAUDE.md":
+            return {"communication_adapter": core._install_communication_adapter(tmp_path, dry=dry)}
+        return {"cursor_runtime_adapter": core._install_cursor_runtime_adapter(tmp_path, dry=dry)}
+
+    def observed(assets):
+        return (assets["communication_adapter"] if name == "CLAUDE.md"
+                else assets["cursor_runtime_adapter"]["communication"])
+
+    def status():
+        if name == "CLAUDE.md":
+            return checks.check_communication_adapter(tmp_path, ai_ops)[0]
+        return checks.check_cursor_runtime_adapter(tmp_path, ai_ops)[0]
+
+    return (tmp_path / name, deliver, observed, status, core)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("malformed", ["reverse", "begin-only", "end-only", "duplicate"])
+def test_policy_adapter_refuses_ambiguous_markers_without_overwriting(communication_adapter, malformed):
+    dst, deliver, observed, status, core = communication_adapter
+    begin, end = core.COMM_MARK_BEGIN, core.COMM_MARK_END
+    markers = {"reverse": end + "\n" + begin, "begin-only": begin,
+               "end-only": end, "duplicate": begin + "\n" + end + "\n" + begin + "\n" + end}
+    original = ("owner prefix\n" + markers[malformed] + "\nowner tail\n").encode()
+    dst.write_bytes(original)
+    before = deliver(dry=True)
+    result = deliver()
+    assert observed(before) == observed(result)
+    assert observed(result)["action"] == "blocked"
+    assert dst.read_bytes() == original
+    assert "не обновлена" in core._assets_report_line(result)
+    assert status() == "not_applied"
+    if dst.name == "AGENTS.md":
+        assert result["cursor_runtime_adapter"]["rules"]["action"] == "created"
+        assert (dst.parent / ".cursor/rules/ai-ops-kit.mdc").is_file()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("sep", ["\n", "\r\n", "mixed"])
+def test_policy_adapter_updates_only_valid_block_and_preserves_blank_lines(communication_adapter, sep):
+    dst, deliver, observed, status, core = communication_adapter
+    begin, end = core.COMM_MARK_BEGIN, core.COMM_MARK_END
+    managed_sep = "\r\n" if sep == "mixed" else sep
+    prefix = "owner prefix\n" if sep == "mixed" else "owner prefix" + sep
+    suffix = "\r\n\n\r\nowner tail\n" if sep == "mixed" else sep * 3 + "owner tail" + sep
+    original = (prefix + managed_sep.join((begin, "old", end)) + suffix).encode()
+    dst.write_bytes(original)
+    assert observed(deliver(dry=True))["action"] == "updated"
+    assert dst.read_bytes() == original
+    assert not (dst.parent / ".cursor").exists()
+    assert observed(deliver())["action"] == "updated"
+    assert dst.read_bytes() == original.replace(
+        (managed_sep + "old" + managed_sep).encode(),
+        (managed_sep + "new managed policy" + managed_sep).encode())
+    assert observed(deliver())["action"] == "unchanged"
+    assert status() == "applied"
+
+
+@pytest.mark.unit
+def test_policy_adapter_appends_without_changing_existing_owner_bytes(communication_adapter):
+    dst, deliver, observed, status, core = communication_adapter
+    original = b"owner prefix\r\n\r\n\r\n"
+    dst.write_bytes(original)
+    assert observed(deliver())["action"] == "updated"
+    assert dst.read_bytes().startswith(original + core.COMM_MARK_BEGIN.encode())
+    assert observed(deliver())["action"] == "unchanged"
+    assert status() == "applied"

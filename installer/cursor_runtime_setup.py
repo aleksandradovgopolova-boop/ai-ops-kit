@@ -8,8 +8,10 @@ from pathlib import Path
 _HERE = Path(__file__).resolve()
 _AO_NS = None
 
-COMM_MARK_BEGIN = "<!-- AI-OPS-COMMUNICATION-POLICY:BEGIN — управляется китом, не править вручную -->"
-COMM_MARK_END = "<!-- AI-OPS-COMMUNICATION-POLICY:END -->"
+if __package__:
+    from .asset_ops import COMM_MARK_BEGIN, COMM_MARK_END  # noqa: F401
+else:
+    from asset_ops import COMM_MARK_BEGIN, COMM_MARK_END  # noqa: F401
 
 
 def _ao():
@@ -35,32 +37,16 @@ def _install_cursor_runtime_adapter(root: Path, dry=False):
         return {"skipped": "runtime-not-configured"}
     comm_src = _core()._delivery_source("templates", "runtime", "cursor-communication.md")
     rules_src = _core()._delivery_source("templates", "runtime", "cursor-ai-ops-rules.mdc")
-    comm_res = {"action": "skipped-no-template", "path": None}
-    if comm_src.is_file():
-        body = comm_src.read_text(encoding="utf-8").strip()
-        block = f"{COMM_MARK_BEGIN}\n{body}\n{COMM_MARK_END}\n"
-        dst = root / "AGENTS.md"
-        old = dst.read_text(encoding="utf-8") if dst.is_file() else ""
-        if COMM_MARK_BEGIN in old and COMM_MARK_END in old:
-            head, _, rest = old.partition(COMM_MARK_BEGIN)
-            _, _, tail = rest.partition(COMM_MARK_END)
-            new = head + block + tail.lstrip("\n")
-            action = "unchanged" if new == old else "updated"
-        else:
-            new = (old.rstrip("\n") + "\n\n" + block) if old.strip() else block
-            action = "updated" if old.strip() else "created"
-        if not dry and new != old:
-            dst.write_text(new, encoding="utf-8", newline="\n")
-        comm_res = {"action": action, "path": str(dst)}
+    comm_res = _core()._install_communication_block(comm_src, root / "AGENTS.md", dry=dry)
     rules_res = {"action": "skipped-no-template", "path": None}
     if rules_src.is_file():
         rdst = root / ".cursor" / "rules" / "ai-ops-kit.mdc"
-        rdst.parent.mkdir(parents=True, exist_ok=True)
         text = rules_src.read_text(encoding="utf-8")
         action = "unchanged"
         if not rdst.is_file() or rdst.read_text(encoding="utf-8") != text:
             action = "created" if not rdst.is_file() else "updated"
             if not dry:
+                rdst.parent.mkdir(parents=True, exist_ok=True)
                 rdst.write_text(text, encoding="utf-8", newline="\n")
         rules_res = {"action": action, "path": str(rdst)}
     return {"communication": comm_res, "rules": rules_res}
