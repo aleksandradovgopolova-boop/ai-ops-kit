@@ -177,6 +177,7 @@ def stock_prepared(tmp_path, monkeypatch, request):
     for name in ('installer/team_setup.py', 'templates/runtime/team_hook.py',
                  'ai_ops_kit/lifecycle/session_prepared_update.py',
                  'ai_ops_kit/lifecycle/project_session.py',
+                 str(Path(*sessions.hook_group.__module__.split('.')).with_suffix('.py')),
                  'ai_ops_kit/lifecycle/session_migration_store.py',
                  'ai_ops_kit/cli/project_session_migrate.py',
                  'ai_ops_kit/cli/project_session_resume.py',
@@ -248,10 +249,20 @@ def test_incompatible_source_or_shared_driver_is_refused_before_installer(stock_
         sessions.git(source, 'commit', '-qm', 'source without continuation capability')
         revision = sessions.git(source, 'rev-parse', 'HEAD')
     else:
-        path = source / 'ai_ops_kit/lifecycle/project_session.py'
+        path = source / Path(*sessions.hook_group.__module__.split('.')).with_suffix('.py')
         text = path.read_text(encoding="utf-8")
-        assert '"timeout": 15' in text
+        assert text.count('"timeout": 15') == 1
         path.write_text(text.replace('"timeout": 15', '"timeout": 14'), encoding="utf-8")
+        # Check the actual relocated implementation in the mutated source before asserting refusal.
+        hook = subprocess.run([sys.executable, '-P', '-c',
+                               'from ai_ops_kit.lifecycle import project_session as s; '
+                               'import json; print(json.dumps(s.hook_group("codex")))'],
+                              cwd=source, env=update._environment(source), check=True,
+                              capture_output=True, text=True, timeout=10)
+        expected = sessions.hook_group('codex')
+        assert expected['hooks'][0]['timeout'] == 15
+        expected['hooks'][0]['timeout'] = 14
+        assert json.loads(hook.stdout) == expected
         sessions.git(source, 'add', '-A')
         sessions.git(source, 'commit', '-qm', 'different hook definition')
         revision = sessions.git(source, 'rev-parse', 'HEAD')
@@ -259,7 +270,7 @@ def test_incompatible_source_or_shared_driver_is_refused_before_installer(stock_
     installed = store.inventory(root, pending.INSTALL + ('.github', '.ai/runtime/backups'))
     snapshot = tmp_path / 'rejected-snapshot.json'
     captured = update.capture(root, 'codex', 'owner', snapshot)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match='stock footprint probe failed' if damage == 'new-hook' else None):
         update.apply(root, snapshot, captured['sha256'], source, revision)
     assert retained(root, task) == before and update.git_identity(root) == git_before
     assert store.inventory(root, pending.INSTALL + ('.github', '.ai/runtime/backups')) == installed
