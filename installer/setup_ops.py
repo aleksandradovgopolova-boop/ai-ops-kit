@@ -18,7 +18,6 @@ from functools import wraps
 import json
 import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -346,15 +345,9 @@ def _project_name(root: Path):
     [project].name, `package.json` name без scope); 3) имя каталога ОСНОВНОГО репозитория (через
     `git-common-dir`: у рабочей копии в `.claude/worktrees/<x>` своё имя каталога — не имя проекта).
     Ничего подходящего -> None: заготовка остаётся, выдумывать имя нельзя."""
-    def _git(*args):
-        try:
-            r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                               timeout=10)
-            return r.stdout.strip() if r.returncode == 0 else ""
-        except (OSError, subprocess.TimeoutExpired):
-            return ""
+    git_text = _core()._git_text
     cands = []
-    url = _git("remote", "get-url", "origin")
+    url = git_text(root, "remote", "get-url", "origin")
     if url:
         cands.append(re.sub(r"\.git$", "", url.rstrip("/")).rsplit("/", 1)[-1].rsplit(":", 1)[-1])
     try:
@@ -369,7 +362,7 @@ def _project_name(root: Path):
                          .get("name") or "").rsplit("/", 1)[-1])
     except (OSError, ValueError, AttributeError):
         pass
-    common = _git("rev-parse", "--path-format=absolute", "--git-common-dir")
+    common = git_text(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
     if common:
         cands.append(Path(common).parent.name)
     return next((c for c in cands if c and _NAME_OK.match(c)), None)
