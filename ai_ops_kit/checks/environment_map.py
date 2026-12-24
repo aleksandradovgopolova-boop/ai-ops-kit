@@ -32,6 +32,7 @@ from pathlib import Path
 import yaml
 
 if not __package__:  # сохранить запуск скриптом вне дерева кита
+    sys.dont_write_bytecode = True  # R-39: прямой запуск не меняет managed
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from ai_ops_kit.shared.child_config import read_optional_config  # noqa: E402

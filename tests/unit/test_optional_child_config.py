@@ -1,6 +1,11 @@
 """Паритет чтения policy из дочернего конфига: выбор файла, дефолт, отсутствие записи."""
 from __future__ import annotations
 
+import json
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -116,3 +121,22 @@ def test_optional_readers_do_not_swallow_is_file_failure(tmp_path, monkeypatch, 
     monkeypatch.setattr(Path, "is_file", fail_exists)
     with pytest.raises(PermissionError, match="probe denied"):
         reader(tmp_path)
+
+
+@pytest.mark.unit
+def test_direct_environment_map_leaves_managed_tree_clean(tmp_path):
+    """R-39: прямой скрипт не пишет байткод в checksummed managed даже без env-флага."""
+    pkg = Path(__file__).resolve().parents[2] / "ai_ops_kit"
+    managed = tmp_path / ".ai/managed/ai_ops_kit"
+    for rel in ("__init__.py", "checks/environment_map.py", "shared/__init__.py", "shared/child_config.py"):
+        dest = managed / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(pkg / rel, dest)
+    (tmp_path / ".ai-ops.yaml").write_text(CONFIG, encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
+    before = {p.relative_to(managed): p.read_bytes() for p in managed.rglob("*") if p.is_file()}
+    result = subprocess.run([sys.executable, str(managed / "checks/environment_map.py"), str(tmp_path), "--json"],
+                            cwd=tmp_path, env=env, text=True, capture_output=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(result.stdout)["counts"]["declared"] == 2
+    assert {p.relative_to(managed): p.read_bytes() for p in managed.rglob("*") if p.is_file()} == before
