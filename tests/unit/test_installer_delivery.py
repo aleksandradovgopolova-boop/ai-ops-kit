@@ -243,6 +243,16 @@ def test_quality_projection_runs_receipt_without_execution(tmp_path, ai_ops):
     assert not (managed / "ai_ops_kit/shared/lifecycle_store.py").exists()
     assert not (managed / "ai_ops_kit/shared/generate_artifacts.py").exists()
     ai_ops.write_checksums(managed)
+    cli = managed / "ai_ops_kit/cli/ai_ops_cli.py"
+    before = set(child.rglob("*"))
+    for args in (["status", child], ["plan", child, "Проверить"], ["run", child, "Проверить"],
+                 ["do", child, "Проверить"], ["resume", child, "wi-test"],
+                 ["preview", child, "plan", "Проверить"], ["preview", "plan", "Проверить", child]):
+        refused = ambient.run(["-B", cli, *args, "--execute", "--json"], child, tmp_path)
+        assert refused.returncode == 2, refused.stdout + refused.stderr
+        assert "ai-ops-execution" in refused.stderr and "./ai-ops update" in refused.stderr
+        assert "Traceback" not in refused.stderr and not refused.stdout
+    assert set(child.rglob("*")) == before, "отказ не должен создавать следы работы"
     code = r"""
 import importlib.util
 import runpy

@@ -516,20 +516,9 @@ def _parse_task_and_root(intent, rest):
     """Разобрать позиционные `[задача] child_root` -> (task, child_root). Вынесено из main (ратчет
     func-size). `rest` мутируется на месте (pop): остаток виден вызывающему.
 
-    КАТАЛОГ РЕПОЗИТОРИЯ — ПОСЛЕДНИЙ АРГУМЕНТ (его подставляет `./ai-ops`), текст задачи — перед ним.
-    Прежде разбор шёл слева и опирался на флаг `needs_task`: у `new` он стоял `False`, и
-    `./ai-ops new "добавить экспорт в CSV"` объявлял каталогом репозитория… текст задачи. Каркас
-    создавался в `./добавить экспорт в CSV/features/wi-unknown/`, код возврата 0 — кит молча работал
-    не в том репозитории и сообщал об успехе. Нашлось тестом разводки команд.
-    КАТАЛОГ РАСПОЗНАЁТСЯ И В НАЧАЛЕ, И В КОНЦЕ — иначе один из двух путей вызова ломается (F-032,
-    третье подтверждение 17.08.2026, чистая установка). Обёртка `./ai-ops` подставляет путь СРАЗУ
-    ПОСЛЕ интента (`<intent> <путь> "текст" --флаг`): хвостовой аргумент после флагов argparse в
-    позиционную группу не берёт вовсе (B2-15, 14.08.2026), а разбор искал каталог ТОЛЬКО в хвосте —
-    и `./ai-ops specify "текст" --feature X` терял текст задачи.
-
-    Порядок правил важен: сначала абсолютный путь в НАЧАЛЕ (так делает только обёртка), потом хвост
-    (так пишет человек), потом относительный путь в начале (`./ai-ops specify . "текст"`).
-    Абсолютный путь отличает подстановку обёртки от текста задачи с именем каталога.
+    B2-15/F-032: каталог допустим в начале (обёртка) и в конце (ручной вызов).
+    Порядок: абсолютный путь в начале, каталог в конце, относительный путь в начале.
+    Иначе текст задачи ошибочно принимается за каталог, а хвостовой путь после флагов теряется.
     """
     needs_task = INTENTS.get(intent, ("", "", False))[2]
     task, child_root = None, "."
@@ -567,8 +556,14 @@ def main(argv):
     rest = list(a.rest)
     preview_mode = intent == "preview"
     if preview_mode:
-        intent = rest.pop(0) if rest else "run"
+        # Обёртка подставляет абсолютный корень сразу после preview, перед настоящим intent.
+        root_first = rest and Path(rest[0]).is_absolute() and _is_dir_safe(rest[0])
+        index = int(bool(root_first))
+        intent = rest.pop(index) if len(rest) > index else "run"
     task, child_root = _parse_task_and_root(intent, rest)
+    from ai_ops_kit.cli.ai_ops_cli_lifecycle import _reject_missing_execution
+    if _reject_missing_execution(intent, child_root, preview_mode):
+        return 2
     # Проверка feature предшествует чтению спеки и записи процессного следа.
     if a.feature is not None:
         from ai_ops_kit.shared.work_areas import validate_feature_links
