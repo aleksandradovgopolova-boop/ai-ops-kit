@@ -7,7 +7,9 @@
   "claims": {
     "release_ready_window": {
       "evidence": "issue #1446 comment 2026-12-03; release.yml ready_window; v4.15.0 run 43880442341",
-      "automated": ["tests/unit/test_release_ready_window.py"]
+      "historical_automated": ["tests/unit/test_release_ready_window.py"],
+      "superseded_by": "PR #1808: выпуск не ждёт пульт; асинхронное согласование после release",
+      "automated": ["tests/unit/test_release_plan.py::test_release_does_not_wait_for_dashboard_and_dashboard_reconciles"]
     },
     "repeat_reorder_no_duplicate_notices": {
       "evidence": "#1439 failure mode 3",
