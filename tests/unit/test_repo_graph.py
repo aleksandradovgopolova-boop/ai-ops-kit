@@ -244,3 +244,33 @@ def test_real_graph_fixture_copies_are_isolated(real_kit_graph, _real_kit_graph)
     real_kit_graph["import_edges"].clear()
     assert _real_kit_graph == before
     assert real_kit_graph != _real_kit_graph
+
+
+def test_static_graph_uncertainty_avoids_repeated_ast_walks(tmp_path, monkeypatch):
+    import ast
+    from ai_ops_kit.context import repo_graph
+
+    tree = ast.parse('from pathlib import Path\nx = Path(__file__).parent\n')
+    original_walk = ast.walk
+    walks = []
+
+    def counted_walk(node):
+        walks.append(node)
+        return original_walk(node)
+
+    monkeypatch.setattr(repo_graph.ast, 'walk', counted_walk)
+    assert repo_graph._dependency_uncertainty(
+        tmp_path / 'plain.py', text='', tree=tree) is None
+    # Один проход классификации + неизменный обход file-spec loader.
+    assert len(walks) == 2
+
+
+@pytest.mark.parametrize('source', [
+    'loader = __import__\npytest_plugins = ["fixture"]\n',
+    'pytest_plugins = ["fixture"]\nloader = __import__\n',
+])
+def test_graph_test_hook_takes_precedence_over_dynamic(tmp_path, source):
+    from ai_ops_kit.context import repo_graph
+
+    assert repo_graph._dependency_uncertainty(
+        tmp_path / 'mixed.py', text=source) == 'test-hook'

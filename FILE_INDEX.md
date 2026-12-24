@@ -314,6 +314,7 @@
 - `templates/planning/ROADMAP.md`, `templates/planning/plan.yaml` — контур планирования для child (v3.35)
 - `templates/runtime/claude-communication.md` — адаптер политики коммуникации для CLAUDE.md (v3.35)
 - `templates/runtime/team-session.md`, `templates/runtime/team_hook.py` — общий канон и bootstrap экспериментального проектного подключения Claude/Codex (#1434)
+- `ai_ops_kit/lifecycle/session_read_budget.py` — единый прерываемый read-only бюджет hook (POSIX и Windows), без исполнительного контура
 - `ai_ops_kit/lifecycle/project_session_config.py` — read-only контракт подключения командных hook, диагностика минимальной поставки
 - `ai_ops_kit/lifecycle/project_session.py` — привязка постановки, checkout и наблюдаемого запуска; локальное подтверждение не заменяет CI
 - `ai_ops_kit/cli/project_session.py`, `installer/team_setup.py` — lifecycle hooks, явный initial intake текущего Codex-агента и доставка ограниченных блоков/собственных hook-записей
@@ -758,7 +759,7 @@ Bounded context «Research» (extractable module): контракты ResearchRe
 - `ai_ops_kit/engine/parallel_executor.py` — bounded parallel-2 executor поверх decision-слоя (v3.7.1)
 - `ai_ops_kit/engine/parallel_planner.py` — планирование параллельных пакетов (disjoint-scope)
 - `ai_ops_kit/security/security_review_cascade.py` — асимметричный fail-closed security-судья (detector->verifier->reducer); experimental/qualification-only, НЕ в strict-path (v3.8.4)
-- `ai_ops_kit/shared/child_config.py` — единое чтение необязательных настроек из первого существующего конфига дочки
+- `ai_ops_kit/shared/child_config.py` — единое чтение необязательных настроек и архитектурных зон дочки
 - `ai_ops_kit/shared/budget.py` — execution budget: потолок вызовов модели (v2.38)
 - `ai_ops_kit/shared/project_detector.py` — детект стека -> RepositoryProfile (build/lint/test команды, v2.41)
 - `ai_ops_kit/gates/evidence_collector.py` — stack-aware сбор evidence: гоняет команды профиля через Broker -> gate implementation_verification (v2.44)

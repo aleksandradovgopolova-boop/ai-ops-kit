@@ -79,6 +79,8 @@ def test_minimal_profile_is_rules_and_hooks_without_workflows(minimal):
     assert doctor.returncode == 0, doctor.stdout + doctor.stderr
     lifecycle = root / ".ai/managed/ai_ops_kit/lifecycle"
     assert (lifecycle / "project_session_config.py").is_file()
+    assert (lifecycle / "session_read_budget.py").is_file()
+    assert not (lifecycle / "session_migration_store.py").exists(), "read-only диагностика не требует хранилища миграций"
     assert not (lifecycle / "project_session.py").exists(), "диагностика не требует исполнения командной сессии"
     [hook] = [h["command"] for g in json.loads((root / ".claude/settings.json").read_text(encoding="utf-8"))
               ["hooks"]["PostToolUse"] for h in g["hooks"]]
@@ -144,7 +146,8 @@ def test_team_session_brings_its_hook_code(tmp_path):
     assert "templates/runtime/team_hook.py" in profile.entrypoints(tmp_path)
     closure = profile.code_closure(KIT, profile.entrypoints(tmp_path))
     assert len(closure) > len(profile.code_closure(KIT))
-    assert {"ai_ops_kit/lifecycle/project_session.py", "ai_ops_kit/lifecycle/project_session_config.py"} <= closure
+    assert {"ai_ops_kit/lifecycle/project_session.py", "ai_ops_kit/lifecycle/project_session_config.py",
+            "ai_ops_kit/lifecycle/session_migration_store.py", "ai_ops_kit/lifecycle/session_read_budget.py"} <= closure
 
 
 def test_update_smoke_validators_are_entrypoints_of_the_minimal_profile():
