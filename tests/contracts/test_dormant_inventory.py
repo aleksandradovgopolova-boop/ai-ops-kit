@@ -41,53 +41,24 @@ Allowlist — не индульгенция «плодить такие моду
 """
 from __future__ import annotations
 
-import ast
 from pathlib import Path
 
 import pytest
 
+from ai_ops_kit.devtools.capability_inventory import (
+    ALLOWLIST_PREFIXES,
+    ALLOWLIST_REASONS as ALLOWLIST_MODULES,
+    SKIP_DIRS,
+    _find_dormant,
+    _imports_in,
+    _is_skipped,
+    _nontest_importers,
+    _pkg_modules,
+)
 from ai_ops_kit.devtools.process_entries import process_entries
 
 PKG_ROOT = Path(__file__).resolve().parents[2]
 PKG = "ai_ops_kit"
-
-# --- Легитимные 0-импортерные входы: запускаются процессом, а не импортом. ---
-# Слои, где нулевой импорт — норма по устройству: валидаторы и dev-харнессы зовут процессом. С #1526
-# одного префикса мало: процессный вход обязан НАЙТИСЬ (ai_ops_kit/devtools/process_entries.py) —
-# реестр, CI, другой модуль, команда запуска в документации, живой или ночной прогон.
-ALLOWLIST_PREFIXES: tuple[str, ...] = (
-    f"{PKG}.validation.",   # валидаторы: гейты зовут их отдельным процессом (см. quality/gates.yaml)
-    f"{PKG}.devtools.",     # харнессы разработки кита (DEV_ONLY): бенчмарки, пробы — запуск вручную
-)
-
-# Поимённые CLI-входы, которые РЕАЛЬНО зовёт поверхность рантайм-диспетча `commands/**`.
-# Дочка запускает их по имени файла (`python3 .ai/managed/ai_ops_kit/…`), а не импортирует —
-# поэтому нулевой импорт для них ожидаем и легитимен. Каждый — с точной ссылкой на команду.
-ALLOWLIST_MODULES: dict[str, str] = {
-    f"{PKG}.devtools.windows_quarantine":
-        "tests/conftest.py пропускает тесты из карантина Windows (#1641); импортер — корневой "
-        "conftest pytest, то есть рабочий путь обязательной джобы, а не тест",
-    f"{PKG}.intelligence.nightly_review":
-        "commands/maintenance/night-review.md зовёт процессом; Robin запускает по расписанию. "
-        "С P1 №8/№9 ТАКЖЕ импортируется cli/ai_ops_cli для `review all` (обзор продукта по "
-        "требованию) — запись оставлена, т.к. process-вход по расписанию сохраняется",
-    f"{PKG}.lifecycle.merge_memory":
-        "commands/task/ai-finish-task.md зовёт `ai_ops_kit.lifecycle.merge_memory record …`",
-    f"{PKG}.lifecycle.run_report":
-        "templates/ci/ai-ops-record.yml и commands/task/ai-finish-task.md запускают "
-        "`python3 -m ai_ops_kit.lifecycle.run_report … --record` отдельным процессом",
-    f"{PKG}.cli.entry":
-        "точка входа `ai-ops` из pyproject.toml -> [project.scripts]; console_scripts запускает "
-        "процессом (pip/pipx), а не импортом — нулевой импортер здесь норма по устройству",
-    f"{PKG}.planning.plan_merge_driver":
-        "git merge-driver для plan.yaml: git запускает процессом по `merge.ai-ops-plan.driver` "
-        "(как console_scripts), а не импортом — нулевой импортер норма по устройству",
-    f"{PKG}.engine.ai_route":
-        "ре-экспорт-шим (K5, 2026-09-10): маршрутизатор переехал в shared/ai_route; старый путь "
-        "оставлен для кросс-версионного импорта `from ai_ops_kit.engine import ai_route` — так его "
-        "зовёт smoke-валидатор ПРЕЖНЕГО тега при апдейте дочки. 0 импортёров внутри кита — норма по "
-        "устройству: рантайм (workitem/run_plan/валидаторы) зовёт shared/ai_route напрямую.",
-}
 
 # --- Замороженный потолок генуинно-дормантных модулей (2026-09-05, аудит 10 ролей). ---
 # 0 не-тестовых импортеров, НЕ легит-вход, привязан к цели (часть — достигнутой). Список вправе
@@ -142,97 +113,6 @@ KNOWN_DORMANT: dict[str, str] = {
     # UI-контекста — context_compiler.build_payload при ui_changed вкладывает навигацию по дизайн-
     # системе (related_stories + каталог компонентов) в контекст пишущего агента. Больше не дормантен.
 }
-
-
-def _dotted(p: Path) -> str:
-    return ".".join(p.relative_to(PKG_ROOT).with_suffix("").parts)
-
-
-def _pkg_modules() -> dict[str, Path]:
-    """Все модули пакета (без `__init__.py` и `__pycache__`) — dotted-имя -> путь."""
-    return {_dotted(p): p for p in (PKG_ROOT / PKG).rglob("*.py")
-            if "__pycache__" not in p.parts and p.name != "__init__.py"}
-
-
-def _is_test_path(p: Path) -> bool:
-    """Тестовый ли файл — импорт из него НЕ считается проводкой в контур."""
-    return "tests" in p.parts or p.name.startswith("test_") or p.name == "conftest.py"
-
-
-# Не-исходные деревья ПОД корнем репо: gitignored git-worktree'ы (`.ai/worktrees/<…>/ai_ops_kit/…`),
-# editable-установки (`.venv/…/site-packages/ai_ops_kit/…`), кэши и артефакты сборки. Их `.py` — КОПИИ
-# пакета, а не рабочий код; засчитать их в импортёры значило бы счесть дормантный модуль проведённым
-# в контур из-за собственной копии. В чистом клоне CI их нет — потому тест там зелён; фильтр держит
-# корректность и локально (в worktree с populated `.ai/` или при editable-инсталле с `.venv` внутри).
-SKIP_DIRS = frozenset({
-    ".git", ".ai", ".claude", ".venv", "venv", "env", "node_modules",
-    "build", "dist", ".tox", ".mypy_cache", ".pytest_cache", "__pycache__", "site-packages",
-})
-
-
-def _is_skipped(p: Path, root: Path = PKG_ROOT) -> bool:
-    """Лежит ли путь в не-исходном дереве ПОД `root` (копия пакета/кэш/venv) — тогда в обходе игнор.
-
-    Сегменты сверяются ОТНОСИТЕЛЬНО `root`, а не по абсолютному пути: сам корень репозитория может
-    лежать ПОД каталогом с именем из SKIP_DIRS — кит держит рабочие копии в `.ai/worktrees/` и
-    `.claude/worktrees/`, и полный путь тогда содержит `.ai`/`.claude` как ПРЕДКА корня. Матч по
-    абсолютным сегментам отбросил бы ВЕСЬ пакет из-за имени вышестоящей папки (все модули стали бы
-    «0 импортёров» → ложный дормант). Смотрим только то, что НИЖЕ корня.
-    """
-    try:
-        parts = set(p.relative_to(root).parts)
-    except ValueError:
-        parts = set(p.parts)          # путь вне корня (в обходе не встречается) — на всякий по полному
-    return bool(SKIP_DIRS & parts)
-
-
-def _imports_in(path: Path, known: set[str]) -> set[str]:
-    """Модули пакета, импортируемые файлом (включая функционально-локальные импорты)."""
-    out: set[str] = set()
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8", errors="ignore"))
-    except (SyntaxError, OSError):
-        return out
-    for n in ast.walk(tree):
-        if isinstance(n, ast.ImportFrom) and n.module and n.module.startswith(PKG):
-            if n.module in known:
-                out.add(n.module)
-            for alias in n.names:
-                cand = f"{n.module}.{alias.name}"
-                if cand in known:
-                    out.add(cand)
-        elif isinstance(n, ast.Import):
-            for alias in n.names:
-                if alias.name in known:
-                    out.add(alias.name)
-    return out
-
-
-def _nontest_importers(modules: dict[str, Path]) -> dict[str, set[str]]:
-    """Для каждого модуля — множество НЕ-ТЕСТОВЫХ файлов, которые его импортируют (без самоимпорта)."""
-    known = set(modules)
-    importers: dict[str, set[str]] = {m: set() for m in modules}
-    pkg_dir = PKG_ROOT / PKG
-    for p in PKG_ROOT.rglob("*.py"):
-        if _is_skipped(p) or _is_test_path(p):   # копии пакета вне рабочего дерева — не импортёры
-            continue
-        src = _dotted(p) if p.is_relative_to(pkg_dir) else str(p.relative_to(PKG_ROOT))
-        for imp in _imports_in(p, known):
-            if imp != src:  # самоимпорт не встраивает модуль в контур
-                importers[imp].add(src)
-    return importers
-
-
-def _find_dormant(zero_importer: set[str], allow_prefixes: tuple[str, ...],
-                  allow_modules: set[str], entries: set[str] = frozenset()) -> set[str]:
-    """Чистая классификация: из 0-импортерных вычесть легит-входы -> генуинно дормантные.
-
-    Отдельная функция без обращения к диску — чтобы посадить синтетический модуль и проверить
-    детектор на данных, а не на реальном дереве.
-    """
-    # #1526: префикс даёт право на вход, но сам вход должен НАЙТИСЬ (process_entries).
-    return {m for m in zero_importer
-            if m not in allow_modules and not (m.startswith(allow_prefixes) and m in entries)}
 
 
 def _dormant_now(modules=None, importers=None) -> set[str]:

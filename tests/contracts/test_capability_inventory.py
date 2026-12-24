@@ -55,16 +55,14 @@ def test_built_not_wired_matches_the_dormant_signal(expected_dormant, actual_inv
 
 
 @pytest.mark.contract
-def test_the_detector_constants_are_shared_with_dormant_inventory():
-    """Тот же allowlist/skip, что у dormant-inventory: иначе витрина спрячет новый built≠wired.
-
-    Витрина не смеет объявлять легит-входом то, что dormant-inventory считает дормантным (и
-    наоборот) — тогда одна из двух проверок ослепнет на новом неподключённом модуле.
-    """
-    dm = _dormant_test_module()
-    assert ci.ALLOWLIST_PREFIXES == dm.ALLOWLIST_PREFIXES
-    assert set(ci.ALLOWLIST_MODULES) == set(dm.ALLOWLIST_MODULES)
-    assert ci.SKIP_DIRS == dm.SKIP_DIRS
+def test_named_process_entries_have_documented_reasons():
+    """Поимённые исключения — реальные входы, а не способ скрыть дормантный код."""
+    assert ci.ALLOWLIST_MODULES == set(ci.ALLOWLIST_REASONS)
+    assert all(reason.strip() for reason in ci.ALLOWLIST_REASONS.values())
+    module = "ai_ops_kit.lifecycle.run_report"
+    template = PKG_ROOT / "templates/ci/ai-ops-record.yml"
+    assert "-m " + module in template.read_text(encoding="utf-8")
+    assert "templates/ci/ai-ops-record.yml" in ci.ALLOWLIST_REASONS[module]
 
 
 @pytest.mark.contract
