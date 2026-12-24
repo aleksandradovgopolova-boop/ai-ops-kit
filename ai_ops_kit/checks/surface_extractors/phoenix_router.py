@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _join_route_path
 
 # ─── индикатор Phoenix-роутинга ────────────────────────────────────────────────────────────────────
 # Файл считается таблицей маршрутов Phoenix только при явном индикаторе: подстрока `Phoenix.Router`
@@ -87,15 +87,6 @@ def _strip_comment(line: str) -> str:
 def _is_literal(value: str) -> bool:
     """Строка — доказанный литеральный путь: непустая и без интерполяции `#{…}` (динамика)."""
     return bool(value) and "#{" not in value
-
-
-def _join(prefix_segs: list, raw_path: str) -> str:
-    """Склеить сегменты scope-префикса и путь в один URL с единственным ведущим "/"."""
-    parts = [s.strip("/") for s in prefix_segs if s and s.strip("/")]
-    tail = raw_path.strip("/")
-    if tail:
-        parts.append(tail)
-    return "/" + "/".join(parts) if parts else "/"
 
 
 def _resource_routes(base: str) -> list:
@@ -149,12 +140,12 @@ def _emit_line(rel_path: str, lineno: int, line: str, prefix: list) -> list:
     """Маршруты, объявленные ОДНОЙ строкой (verb или resources) → список Surface (inferred)."""
     mv = _VERB_RE.match(line)
     if mv is not None and _is_literal(mv.group(2)):
-        path = _join(prefix, mv.group(2))
+        path = _join_route_path(*prefix, mv.group(2))
         return [Surface(kind="route", ref=f"{rel_path}:{lineno}|{mv.group(1).upper()} {path}",
                         confidence="inferred", extractor="phoenix-router")]
     mr = _RESOURCES_RE.match(line)
     if mr is not None and _is_literal(mr.group(1)):
-        base = _join(prefix, mr.group(1))
+        base = _join_route_path(*prefix, mr.group(1))
         return [Surface(kind="route", ref=f"{rel_path}:{lineno}|{method} {p}",
                         confidence="inferred", extractor="phoenix-router")
                 for method, p in _resource_routes(base)]

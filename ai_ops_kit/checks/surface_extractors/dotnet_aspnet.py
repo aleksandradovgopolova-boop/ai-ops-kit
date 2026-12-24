@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _join_route_path
 
 # ─── индикатор ASP.NET Core ───────────────────────────────────────────────────────────────────────
 # Файл считается ASP.NET-бэкендом только при явном индикаторе — иначе одноимённый чужой `[HttpGet]`
@@ -117,12 +117,6 @@ def _attr_path(args: str | None) -> tuple:
     return ("skip", "")                                  # позиционная переменная/константа → не литерал
 
 
-def _join(prefix: str, sub: str) -> str:
-    """Склеить префикс класса и путь метода в один URL с единственным ведущим "/"."""
-    segs = [s.strip("/") for s in (prefix, sub) if s and s.strip("/")]
-    return "/" + "/".join(segs) if segs else "/"
-
-
 def _resolve_controller_token(path: str, class_name: str | None) -> str:
     """Заменить токен `[controller]` именем класса-контроллера без суффикса Controller (детерминированно).
 
@@ -184,14 +178,14 @@ def extract_aspnet_routes(parsed: ParsedFile) -> list:
             continue                              # путь есть, но НЕ литерал → не выдаём за маршрут
         cpos, cname = _enclosing_class(class_starts, m.start())
         prefix = class_prefix.get(cpos, "")
-        path_value = _resolve_controller_token(_join(prefix, sub), cname)
+        path_value = _resolve_controller_token(_join_route_path(prefix, sub), cname)
         out.append(Surface(
             kind="route", ref=f"{parsed.rel_path}:{_lineno(src, m.start())}|{path_value}",
             confidence="inferred", extractor="aspnet-routes"))
 
     # 2) Minimal APIs: `MapGet("/p", …)` и семейство — литеральный путь первого аргумента как route.
     for m in _MINIMAL_MAP_RE.finditer(src):
-        path_value = _join("", m.group(2))
+        path_value = _join_route_path("", m.group(2))
         out.append(Surface(
             kind="route", ref=f"{parsed.rel_path}:{_lineno(src, m.start())}|{path_value}",
             confidence="inferred", extractor="aspnet-routes"))

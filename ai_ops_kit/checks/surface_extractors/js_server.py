@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _join_route_path
 
 # ─── общий примитив ───────────────────────────────────────────────────────────────────────────────
 
@@ -81,12 +81,6 @@ _NEST_METHOD_RE = re.compile(
     r"@(Get|Post|Put|Delete|Patch|Options|Head|All)\s*\(\s*(?:(['\"])(.*?)\2)?")
 
 
-def _join_nest_path(prefix: str, sub: str) -> str:
-    """Склеить префикс контроллера и путь метода в один URL с единственным ведущим "/"."""
-    segs = [s.strip("/") for s in (prefix, sub) if s and s.strip("/")]
-    return "/" + "/".join(segs) if segs else "/"
-
-
 def extract_nest_routes(parsed: ParsedFile) -> list:
     """Серверные маршруты NestJS: `@Get("/x")` + `@Controller("/prefix")` → route (inferred).
 
@@ -110,7 +104,7 @@ def extract_nest_routes(parsed: ParsedFile) -> list:
                 prefix = pfx
             else:
                 break
-        path_value = _join_nest_path(prefix, sub)
+        path_value = _join_route_path(prefix, sub)
         out.append(_route(parsed.rel_path, _lineno(src, m.start()), path_value, "nest"))
     return out
 
