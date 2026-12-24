@@ -349,3 +349,4 @@
 - [Повторное использование результата work-package sequence в тестах](workpackage-readonly-sequence-fixture.md).
 
 - [Один AST для проверки Python-совместимости](4.20-python-compat-single-ast.md).
+- [Контролируемый инвентарь вместо повторного полного обхода CLI садовника](4.20-garden-cli-fixture.md).
