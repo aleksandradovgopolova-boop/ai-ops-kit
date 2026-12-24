@@ -284,3 +284,5 @@
 - [Единая сверка GitHub Issues для роадмапа и кандидатов](4.20-issue-reconciliation.md).
 
 - [Пакетная проверка независимых строгих типовых мутаций](4.20-batched-strict-probes.md).
+
+- [Снимки неизменного дерева в тестах security и architecture](4.20-repository-test-snapshots.md).

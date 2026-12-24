@@ -24,6 +24,7 @@
 """
 from __future__ import annotations
 
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -40,17 +41,28 @@ REAL_AWS_KEY = "AKIA" + "QRSTUVWX9012YZAB"
 REAL_PEM = "-----BEGIN RSA PRIVATE KEY-----\n" + "MIIEpAIBAAKCAQEA" + "q" * 40 + "\n"
 
 
+@pytest.fixture(scope="module")
+def _repository_scan_snapshot():
+    """Один полный скан неизменного рабочего дерева; сценарии мутаций не используют его."""
+    return ss.scan_repo(PKG)
+
+
+@pytest.fixture
+def repository_scan(_repository_scan_snapshot):
+    return deepcopy(_repository_scan_snapshot)
+
+
 # ─── positive ──────────────────────────────────────────────────────────────────────────────────
 
-def test_no_false_secrets_on_this_repository():
-    rep = ss.scan_repo(PKG)
+def test_no_false_secrets_on_this_repository(repository_scan):
+    rep = repository_scan
     assert rep["secrets"] == [], (
         "сканер находит секреты в собственном репозитории — их там нет, и каждая такая находка "
         f"учит пролистывать раздел целиком: {rep['secrets']}")
 
 
-def test_no_false_dependencies_on_this_repository():
-    rep = ss.scan_repo(PKG)
+def test_no_false_dependencies_on_this_repository(repository_scan):
+    rep = repository_scan
     assert rep["new_dependencies"] == [], rep["new_dependencies"]
 
 
@@ -140,10 +152,10 @@ def test_a_real_injection_surface_is_still_flagged():
 
 # ─── side-effect proof ─────────────────────────────────────────────────────────────────────────
 
-def test_nothing_to_compare_is_not_the_same_as_nothing_new():
+def test_nothing_to_compare_is_not_the_same_as_nothing_new(repository_scan):
     """`unknown != 0` — правило кита. Прогон без базы объявлял КАЖДУЮ зависимость новой; теперь
     он говорит, что сравнивать не с чем, и не закрывает `deps_approved` бесплатно."""
-    rep = ss.scan_repo(PKG)
+    rep = repository_scan
     assert rep["dependencies_compared"] is False
     assert rep["evidence"]["deps_approved"]["status"] == "needs_review", rep["evidence"]["deps_approved"]
     assert "не с чем" in rep["evidence"]["deps_approved"]["note"]
@@ -280,7 +292,7 @@ def test_the_forgiven_list_only_shrinks():
     }, sorted(ss.DETECTOR_OWN_MATERIAL)
 
 
-def test_the_node_rules_added_no_noise_to_this_repository():
+def test_the_node_rules_added_no_noise_to_this_repository(repository_scan):
     """#1094: правила профиля Node/TS приехали с ЗАМЕРОМ, а не с обещанием.
 
     Замер 22.09.2026 на дереве кита: injection-флагов 39 до правил и 39 после, секретов 0 и 0.
@@ -293,7 +305,7 @@ def test_the_node_rules_added_no_noise_to_this_repository():
     new_rule_ids = {"sql_template_literal", "js_new_function", "node_vm_run_in_context",
                     "dom_outerhtml_assign", "dom_insert_adjacent_html", "dom_document_write",
                     "vue_v_html"}
-    rep = ss.scan_repo(PKG)
+    rep = repository_scan
     noisy = [f for f in rep["injection_flags"] if f["id"] in new_rule_ids]
     assert noisy == [], (
         "новое правило шумит на собственном репозитории — разбирать надо шаблон, а не привыкать "
