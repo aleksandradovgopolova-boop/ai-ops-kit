@@ -20,6 +20,7 @@ python39-compat опровергла это в том же релизе, пот�
 from __future__ import annotations
 
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -127,26 +128,30 @@ def test_broken_scope_declaration_is_not_green(claims, broken, expect):
     assert any(expect in e for e in errors), (broken, errors)
 
 
-@pytest.mark.slow  # поднимает подпроцесс check-full.sh (ruff по репо + сбор всего pytest), ~20 c — #465
-def test_script_announces_the_scope_it_actually_gives():
-    """side-effect: доказать, что охват РЕАЛЬНО печатается, прежде чем считать его объявленным.
-
-    Реестр может сколько угодно объявлять словарь — увидит его тот, кто запускает проверку, и
-    только если скрипт говорит это сам. Прогон с `--collect-only` даёт настоящий запуск скрипта
-    без четырёх минут тестов.
-    """
-    env = {**os.environ, "PYTHON": sys.executable}
+@pytest.mark.slow  # реальный ruff по репо + сбор всего pytest, один вызов вместо двух
+def test_script_announces_the_scope_it_actually_gives(tmp_path):
+    """Охват назван действительным интерпретатором: один full collection, все прежние утверждения."""
+    log = tmp_path / "calls.log"
+    wrapper = tmp_path / "python-logging"
+    wrapper.write_text(
+        '#!/usr/bin/env bash\n'
+        f'printf "%s\\n" "$*" >> {shlex.quote(str(log))}\n'
+        f'exec {shlex.quote(sys.executable)} "$@"\n', encoding="utf-8")
+    wrapper.chmod(0o755)
+    env = {**os.environ, "PYTHON": str(wrapper)}
     r = subprocess.run(["bash", str(SCRIPT), "--collect-only", "-q"],
                        cwd=str(PKG), capture_output=True, text=True, timeout=300, env=env,
                        **host_resources.subprocess_kwargs(env))
     out = r.stdout + r.stderr
+    assert r.returncode == 0, out[-800:]
     assert "full-current-python" in out, out[-800:]
     assert "compatibility-matrix" in out, out[-800:]
-    # СРАВНИВАЕМ С ТЕМ ИНТЕРПРЕТАТОРОМ, КОТОРЫМ СКРИПТ РЕАЛЬНО ПОЙДЁТ, а не со своим. Прежде тест
-    # брал `sys.version_info`, а скрипт — `python3` из PATH; на машине владельца это разные
-    # интерпретаторы, и тест краснел ВСЕГДА, ничего при этом не проверяя.
     assert f"{sys.version_info.major}.{sys.version_info.minor}" in out, (
         "охват назван, но без версии интерпретатора — то есть снова без величины")
+    assert "ОХВАТ: collection-only" in out and "ЗЕЛЁНЫЙ ОХВАТ:" not in out
+    calls = log.read_text(encoding="utf-8") if log.is_file() else ""
+    assert sum(line.startswith("-m pytest ") for line in calls.splitlines()) == 1, (
+        "объявленный интерпретатор должен ровно один раз собрать корпус:\n" + calls[-400:])
 
 
 def test_script_refuses_an_interpreter_without_pytest(tmp_path):
@@ -167,30 +172,6 @@ def test_script_refuses_an_interpreter_without_pytest(tmp_path):
     assert "pytest в нём нет" in (r.stdout + r.stderr), (r.stdout + r.stderr)[-600:]
 
 
-@pytest.mark.slow  # поднимает подпроцесс check-full.sh (ruff по репо + сбор всего pytest), ~20 c — #465
-def test_pytest_runs_on_the_interpreter_that_was_announced(tmp_path):
-    """ШОВ, найденный собственной пробой: объявить охват одним интерпретатором, а гонять другим —
-    это ровно «заявление шире полученного», против которого словарь охватов и заведён.
-
-    Проверяется не текстом, а фактом вызова: `$PYTHON` подменяется обёрткой, которая записывает
-    каждый свой запуск. В журнале обязан быть запуск `-m pytest`."""
-    log = tmp_path / "calls.log"
-    wrapper = tmp_path / "python-logging"
-    wrapper.write_text(
-        "#!/usr/bin/env bash\n"
-        f'echo "$@" >> {log}\n'
-        f'exec {sys.executable} "$@"\n', encoding="utf-8")
-    wrapper.chmod(0o755)
-    r = subprocess.run(["bash", str(SCRIPT), "--collect-only", "-q"], cwd=str(PKG),
-                       capture_output=True, text=True, timeout=300,
-                       env={**os.environ, "PYTHON": str(wrapper)}, **host_resources.subprocess_kwargs())
-    assert r.returncode == 0, (r.stdout + r.stderr)[-600:]
-    calls = log.read_text(encoding="utf-8") if log.is_file() else ""
-    assert "-m pytest" in calls, (
-        "объявленный интерпретатор не тот, которым идут тесты — охват назван, а получен другой:\n"
-        f"{calls[-400:]}")
-
-
 def test_script_scope_name_matches_the_registry(claims):
     """Словарь один. Скрипт и реестр, разошедшиеся в именах, снова разрешают путаницу."""
     text = SCRIPT.read_text(encoding="utf-8")
@@ -199,7 +180,6 @@ def test_script_scope_name_matches_the_registry(claims):
 
 
 def _tiny_scope_script(tmp_path):
-    import shlex
     import shutil
     root = tmp_path / "pkg"
     (root / "scripts").mkdir(parents=True)

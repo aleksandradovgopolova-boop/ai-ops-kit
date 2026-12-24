@@ -45,22 +45,24 @@ def new_groups(root: Path = SCAN_ROOT) -> list[dict]:
     return core.compare(duplicate_groups(root), load_baseline())["new"]
 
 
-def stale_baseline_keys(root: Path = SCAN_ROOT) -> set[str]:
-    """Ключи базы, которых больше нет в коде (ратчет вниз: дубль убрали — обнови базу)."""
-    return set(core.compare(duplicate_groups(root), load_baseline())["stale"])
+def stale_baseline_keys(root: Path = SCAN_ROOT, *, groups: list[dict] | None = None) -> set[str]:
+    """Устаревшие ключи; если отчёт уже снял свежий список групп, используем этот же снимок."""
+    return set(core.compare(duplicate_groups(root) if groups is None else groups, load_baseline())["stale"])
 
 
-def render_baseline() -> str:
-    return core.render_baseline(duplicate_groups(), "ai_ops_kit", HEADER)
+def render_baseline(groups: list[dict] | None = None) -> str:
+    return core.render_baseline(duplicate_groups() if groups is None else groups, "ai_ops_kit", HEADER)
 
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    total = duplicate_groups()
     if "--write-baseline" in argv:
-        BASELINE.write_text(render_baseline(), encoding="utf-8")
-        print(f"OK: baseline записан ({len(duplicate_groups())} групп)")
+        BASELINE.write_text(render_baseline(total), encoding="utf-8")
+        print(f"OK: baseline записан ({len(total)} групп)")
         return 0
-    new, total, stale = new_groups(), duplicate_groups(), stale_baseline_keys()
+    comparison = core.compare(total, load_baseline())
+    new, stale = comparison["new"], comparison["stale"]
     print(f"структурных групп дублей: {len(total)}; новых сверх baseline: {len(new)}; "
           f"устаревших записей baseline: {len(stale)}")
     for g in new:

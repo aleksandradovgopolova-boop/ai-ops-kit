@@ -14,9 +14,19 @@ from ai_ops_kit.devtools import garden
 pytestmark = pytest.mark.unit
 
 
-def test_collect_composes_existing_signals_on_real_kit():
+def test_collect_composes_existing_signals_on_real_kit(monkeypatch):
     """collect() зовёт реальные детекторы и возвращает ожидаемую форму, не падая."""
+    from ai_ops_kit.devtools import code_duplication as dup
+    original = dup.duplicate_groups
+    calls = []
+
+    def scan():
+        calls.append(1)
+        return original()
+
+    monkeypatch.setattr(dup, "duplicate_groups", scan)
     r = garden.collect()
+    assert calls == [1]  # summary and stale baseline use the same real scan
     assert r["kind"] == "kit-garden-report"
     assert isinstance(r["stale_duplicate_baseline_keys"], list)
     assert isinstance(r["dishonest_gate_rows"], list)
@@ -64,7 +74,7 @@ def _plant_inventory(tmp_path, monkeypatch):
     from ai_ops_kit.devtools import arch_gate_reconciliation as recon
     from ai_ops_kit.devtools import code_duplication as dup
     monkeypatch.setattr(recon, "dishonest_rows", lambda: [])
-    monkeypatch.setattr(dup, "stale_baseline_keys", lambda: [])
+    monkeypatch.setattr(dup, "load_baseline", lambda: set())
     monkeypatch.setattr(dup, "duplicate_groups", lambda: [])
     # Здесь изолируется dormant-сигнал; реальные структурные входы проверяет test_garden_inventory.
     monkeypatch.setattr(garden, "inventory_signals", lambda root: {})
