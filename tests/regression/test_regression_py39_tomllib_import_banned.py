@@ -33,11 +33,23 @@ pytestmark = pytest.mark.slow
 
 
 @pytest.mark.regression
-def test_tomllib_import_is_flagged_on_39_floor():
+def test_tomllib_import_is_flagged_on_39_floor(tmp_path):
     """При поле 3.9 `import tomllib` помечен: строка, модуль, версия появления."""
     src = "import tomllib\n\ndata = tomllib.loads('')\n"
     flagged = check_imports(src, floor=(3, 9), filename="offender.py")
     assert flagged == [(1, "tomllib", "3.11")], flagged
+
+    # Общий scan обязан сохранить ОБЕ проверки и их порядок при одном AST.
+    (tmp_path / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.9"\n')
+    pkg = tmp_path / "ai_ops_kit"
+    pkg.mkdir()
+    (pkg / "offender.py").write_text(src + "value: int | None = None\n")
+    assert scan(tmp_path) == [
+        "ai_ops_kit/offender.py:4: union-аннотация `X | Y` без "
+        "`from __future__ import annotations` — сломает Python <3.10",
+        "ai_ops_kit/offender.py:1: `tomllib` появился в stdlib с 3.11, "
+        "а объявленный пол — 3.9 -> ModuleNotFoundError",
+    ]
 
 
 @pytest.mark.regression

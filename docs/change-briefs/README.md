@@ -347,3 +347,5 @@
 - [Прозрачный замер минимального профиля без workflow](4.20-minimal-footprint-fixture-isolation.md).
 
 - [Повторное использование результата work-package sequence в тестах](workpackage-readonly-sequence-fixture.md).
+
+- [Один AST для проверки Python-совместимости](4.20-python-compat-single-ast.md).

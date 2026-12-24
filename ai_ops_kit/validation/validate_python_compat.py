@@ -50,6 +50,8 @@ def declared_floor(pkg=PKG):
 
 def _too_new_imports(tree, floor):
     """[(строка, модуль, версия)] — импорты stdlib новее пола."""
+    if all(since <= floor for since in STDLIB_SINCE.values()):
+        return []
     out = []
     for node in ast.walk(tree):
         names = []
@@ -73,7 +75,9 @@ def _has_future_annotations(tree):
 
 
 def _union_annotation_lines(tree):
-    """Номера строк аннотаций, содержащих union через `|` (ast.BinOp / ast.BitOr)."""
+    """Номера строк union-аннотаций без future-import."""
+    if _has_future_annotations(tree):
+        return []
     def has_bitor(ann):
         return any(isinstance(n, ast.BinOp) and isinstance(n.op, ast.BitOr)
                    for n in ast.walk(ann))
@@ -109,8 +113,6 @@ def check_source(src, floor=None, filename=None):
     # Имя файла — часть сообщения интерпретатора (F-022): без него предупреждение
     # подписывается `<unknown>`, и владелец не может понять, чей файл его вызвал.
     tree = ast.parse(src, filename=filename or "<unknown>")
-    if _has_future_annotations(tree):
-        return []
     return _union_annotation_lines(tree)
 
 
@@ -129,11 +131,11 @@ def scan(root):
         for p in sorted(base.rglob("*.py")):
             if "__pycache__" in p.parts:
                 continue
-            src = p.read_text(encoding="utf-8")
-            for ln in check_source(src, filename=str(p)):
+            tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
+            for ln in _union_annotation_lines(tree):
                 errors.append(f"{p.relative_to(root)}:{ln}: union-аннотация `X | Y` без "
                               f"`from __future__ import annotations` — сломает Python <3.10")
-            for ln, mod, since in check_imports(src, floor, filename=str(p)):
+            for ln, mod, since in _too_new_imports(tree, floor):
                 errors.append(f"{p.relative_to(root)}:{ln}: `{mod}` появился в stdlib с {since}, "
                               f"а объявленный пол — {floor[0]}.{floor[1]} -> ModuleNotFoundError")
     return errors
