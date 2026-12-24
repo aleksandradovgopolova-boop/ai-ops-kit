@@ -32,15 +32,24 @@ def _dormant_test_module():
     return mod
 
 
+@pytest.fixture(scope="module")
+def expected_dormant():
+    return frozenset(_dormant_test_module()._dormant_now())
+
+
+@pytest.fixture(scope="module")
+def actual_inventory():
+    return ci.build_inventory()
+
+
 @pytest.mark.contract
-def test_built_not_wired_matches_the_dormant_signal():
+def test_built_not_wired_matches_the_dormant_signal(expected_dormant, actual_inventory):
     """Раздел built≠wired витрины ТОЧНО совпадает с живым `_dormant_now()`.
 
     Это и есть переиспользование сигнала dormant-inventory: если детекторы разойдутся (кто-то
     захардкодил витрину или сменил allowlist только в одном месте) — красное.
     """
-    dm = _dormant_test_module()
-    assert set(ci.dormant_modules()) == dm._dormant_now(), (
+    assert set(actual_inventory["built_not_wired"]) == expected_dormant, (
         "built≠wired витрины разошёлся с сигналом test_dormant_inventory — витрина перестала быть "
         "выведенной из того же детектора")
 
@@ -70,12 +79,11 @@ def test_committed_page_is_generated_not_hand_written():
 
 
 @pytest.mark.contract
-def test_every_built_not_wired_module_is_shown_honestly_on_the_page():
+def test_every_built_not_wired_module_is_shown_honestly_on_the_page(expected_dormant):
     """Каждый дормантный модуль ПРИСУТСТВУЕТ на странице как built≠wired — не пропущен молча."""
     text = (PKG_ROOT / ci.PAGE_REL).read_text(encoding="utf-8")
-    dm = _dormant_test_module()
     missing = []
-    for mod in sorted(dm._dormant_now()):
+    for mod in sorted(expected_dormant):
         rel = mod.replace(".", "/") + ".py"
         if rel not in text:
             missing.append(rel)
@@ -104,11 +112,11 @@ def test_a_new_built_not_wired_module_would_surface(tmp_path, monkeypatch):
 
 
 @pytest.mark.contract
-def test_summary_counts_are_derived_from_registries_not_hardcoded():
+def test_summary_counts_are_derived_from_registries_not_hardcoded(actual_inventory):
     """Сводные числа взяты из реестров/кода: гейты — из gates.yaml, роли — из agents.yaml, команды — из INTENTS."""
     import yaml
 
-    inv = ci.build_inventory()
+    inv = actual_inventory
     gates = yaml.safe_load((PKG_ROOT / "quality" / "gates.yaml").read_text(encoding="utf-8"))["gates"]
     agents = yaml.safe_load((PKG_ROOT / "registry" / "agents.yaml").read_text(encoding="utf-8"))["agents"]
     intents = ci._cli_assign("INTENTS")
