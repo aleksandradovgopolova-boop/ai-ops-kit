@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from ai_ops_kit.shared.work_areas import active_workitem_key as _explain_wid
 
 
 # ── ai-ops explain (#539): владельческая карточка «что с моей задачей прямо сейчас» ──────────────
@@ -28,19 +29,6 @@ _EXPLAIN_STATUS_LABEL = {
     "needs_more_evidence": "не подтверждена",
     "done": "готова",
 }
-
-
-def _explain_wid(entry):
-    """id работы из записи active-work: движок пишет `workitem` ПУТЁМ `features/<id>/workitem.yaml`.
-    Та же нормализация, что у delivery_plan._workitem_key — своя, чтобы не тянуть приватный хелпер."""
-    wi = str(entry.get("workitem") or "").replace("\\", "/").strip()
-    if wi:
-        parts = [x for x in wi.split("/") if x]
-        if len(parts) >= 2 and parts[0] == "features":
-            return parts[1]
-        if not wi.endswith(".yaml"):
-            return wi
-    return str(entry.get("id") or "")
 
 
 def _explain_reconcile(team, child_root):

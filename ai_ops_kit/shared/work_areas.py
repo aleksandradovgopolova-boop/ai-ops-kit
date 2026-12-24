@@ -107,6 +107,21 @@ def areas_overlap(mine: Iterable[str] | None, theirs: Iterable[str] | None) -> l
     return sorted(shared)
 
 
+def active_workitem_key(entry: dict[str, Any]) -> str:
+    """Извлечь ID из записи active-work (путь features/<id>/..., прямой ID или запасной id).
+
+    Это ключ сверки и отображения, а не проверка допустимости пути для записи.
+    """
+    wi = str(entry.get("workitem") or "").replace("\\", "/").strip()
+    if wi:
+        parts = [x for x in wi.split("/") if x]
+        if len(parts) >= 2 and parts[0] == "features":
+            return parts[1]
+        if not wi.endswith(".yaml"):
+            return wi
+    return str(entry.get("id") or "")
+
+
 WORKITEM_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 
