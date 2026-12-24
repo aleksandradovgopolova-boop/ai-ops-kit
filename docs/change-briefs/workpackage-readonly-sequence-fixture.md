@@ -1,41 +1,28 @@
-# Reuse deterministic positive work-package sequences
+# Повторное использование результата детерминированной последовательности пакетов
 
-Result: avoid repeated real three-package worktree/process setup in 11 existing tests.
-Paths: the six happy-path assertions in test_workpackage_executor.py and five
-positive immutable-plan assertions in test_workpackage_executor_plan.py.
-Invariant: identical 11 node IDs, markers, executor arguments and assertions;
-real execution creates each module's isolated repository; per-test result copy;
-consumers only read generated artifacts. Decomposition, corrupt-plan and
-sandbox tests keep their existing independent execution.
-Failure modes: shared artifact mutation, setup failure silently accepted, or
-missing/changed coverage. Fixtures propagate setup failures; no shared mutable
-result escapes; compare exact node IDs/outcomes and original assertions.
-Proof: one baseline and one candidate execution of exactly the same 11 IDs,
-same interpreter and two loadfile workers; compare elapsed and JUnit times.
-No production, global fixture, CI selector, gate, job or timing-weight changes.
+**Результат.** Убрать повторные реальные настройки worktree и запуск процессов для трёх пакетов в 11 существующих тестах.
 
-## Evidence (24.12.2026)
+**Пути.** Шесть позитивных проверок в `test_workpackage_executor.py` и пять позитивных проверок неизменяемого плана в `test_workpackage_executor_plan.py`.
 
-Existing Linux receipt: PR #1826 head df7f300391ba126506fe6c27291400e1eb4b25b7,
-package-quality run 51624114241, selftests-a current attempt 1. The 11 cases
-sum to 65.941 s before the change; each repeats the same positive setup.
-No CI wall improvement is claimed: the critical path was selftests-m.
+**Инварианты.** Сохранены те же 11 идентификаторов тестов, маркеры, аргументы исполнителя и утверждения. Реальный запуск создаёт отдельный репозиторий для каждого модуля, каждый тест получает самостоятельную копию результата, потребители только читают созданные артефакты. Проверки декомпозиции, повреждённого плана и изоляции по-прежнему выполняются независимо.
 
-Bounded local A/B on that exact snapshot, macOS CPython 3.12.16, pytest 9.2,
-xdist 3.9, two workers with `--dist loadfile`. Both conditions use explicit
-identical 11 node IDs, isolated temp directories and the same temporary
-out-of-tree instrumentation wrapper. Results include fixture setup cost.
+**Риски.** Изменение общего артефакта, скрытое игнорирование ошибки настройки, потеря или изменение охвата. Ошибки настройки передаются тестам, изменяемый результат не разделяется между потребителями. Сравниваем точные идентификаторы, исходы и исходные утверждения.
 
-| Metric | Baseline | Candidate |
+**Доказательство.** Один прогон исходной и один прогон новой версии точно тех же 11 тестов, один интерпретатор и два worker с `--dist loadfile`; сравнение времени и JUnit. Production-код, общие фикстуры, селекторы, ворота, задачи CI и веса не меняются.
+
+## Факты (24.12.2026)
+
+Существующий Linux-замер: PR #1826, head `df7f300391ba126506fe6c27291400e1eb4b25b7`, прогон package-quality 51624114241, selftests-a, актуальная попытка 1. Суммарное время 11 тестов до изменения — 65,941 с; каждый повторяет одинаковую позитивную настройку. Ускорение всего CI не утверждается: критический путь проходил через selftests-m.
+
+Ограниченный локальный A/B на этой же ревизии: macOS, CPython 3.12.16, pytest 9.2, xdist 3.9, два worker с `--dist loadfile`. Обе версии использовали одинаковые 11 явных идентификаторов тестов, изолированные временные каталоги и одинаковую внешнюю временную обёртку измерения. Время включает настройку фикстур.
+
+| Метрика | До | После |
 |---|---:|---:|
-| Subprocess wall, s | 26.246 | 6.075 |
-| Sum of JUnit case times, s | 46.957 | 10.506 |
-| Real execute_sequence calls | 11 | 2 |
-| Outcomes | 11 PASS | 11 PASS |
+| Время подпроцесса, с | 26,246 | 6,075 |
+| Сумма длительностей JUnit, с | 46,957 | 10,506 |
+| Реальные вызовы execute_sequence | 11 | 2 |
+| Результаты | 11 PASS | 11 PASS |
 
-All recorded executions returned three packages, executed_all=true,
-sequential_chain=true, aggregate.verified=true. JUnit ID/outcome sets and
-AST assertion trees are equal; all three excluded tests have unchanged AST.
-Scoped Ruff and diff check pass. A single A/B run is not a statistical
-estimate or a Linux CI guarantee; it demonstrates elimination of nine
-real redundant calls. No additional tests or checks were introduced.
+Каждый зафиксированный запуск вернул три пакета, `executed_all=true`, `sequential_chain=true`, `aggregate.verified=true`. Наборы идентификаторов и исходов JUnit, а также AST утверждений совпадают; AST трёх остальных тестов не изменился.
+
+Целевой Ruff и проверка diff прошли. Одиночный A/B не является статистической оценкой или гарантией времени Linux CI; он подтверждает устранение девяти реальных повторных вызовов. Дополнительных тестов и проверок не добавлено.
