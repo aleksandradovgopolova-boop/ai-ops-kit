@@ -409,6 +409,10 @@ RUNTIME_VALIDATORS = frozenset({
 DEV_ONLY_FILES = frozenset({
     # PARK #589: отрицательный qualification-эксперимент остаётся в parent; рабочих вызовов нет.
     "ai_ops_kit/security/security_review_cascade.py",
+    # Только контроль dev-инструментов и экспериментальная квалификация материнского кита.
+    "registry/enforcement-inventory.yaml",
+    "schemas/model-bench-result.schema.json",
+    "schemas/promotion-qualification-plan.schema.json",
     # #1404: внешний отчёт требует полный checkout; dispatcher дочки отказывает до импорта.
     "ai_ops_kit/cli/result_audit.py",
     # 20.08.2026, работа `release-claims-stays-in-the-kit`. Замер: `registry/release-claims.yaml`

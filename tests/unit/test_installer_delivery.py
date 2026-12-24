@@ -95,8 +95,10 @@ def test_delivery_excludes_kit_development_assets(installed):
     # DEV_ONLY); плоского tools/ больше нет.
     assert not (managed / "ai_ops_kit" / "devtools").exists(), \
         "каталог разработки ai_ops_kit/devtools/ уехал в child"
-    assert not (managed / "ai_ops_kit/security/security_review_cascade.py").exists(), \
-        "PARK #589: экспериментальный каскад не должен ехать в дочку"
+    for parent_only in ("ai_ops_kit/security/security_review_cascade.py",
+                        "registry/enforcement-inventory.yaml", "schemas/model-bench-result.schema.json",
+                        "schemas/promotion-qualification-plan.schema.json"):
+        assert not (managed / parent_only).exists(), f"ассет квалификации кита уехал в child: {parent_only}"
     for dev_val in ("validate_package_boundaries.py", "validate_qualification.py",
                     "validate_release_claims.py", "validate_container_assets.py"):
         assert not (managed / "ai_ops_kit" / "validation" / dev_val).exists(), \
