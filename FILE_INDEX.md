@@ -658,7 +658,6 @@ Bounded context «Research» (extractable module): контракты ResearchRe
   `merge_memory`, `role_handoff`, `attention_bus`
 - `ai_ops_kit/planning/staleness.py` — две проверки на ПРОТУХАНИЕ: описание ссылается на то, чего нет, и план отстал от истории (14.08.2026)
 - `ai_ops_kit/planning/` — контур Planning & Execution модели продуктового репозитория (v3.35):
-  `architecture_declaration` (единое облегчённое чтение архитектурных зон для линтера и инвариантов),
   `contours` (состояние контуров + связность изменения с источниками истины; `unknown != not_changed`),
   `delivery_plan` (+`plan_model`/`plan_validate`; `planning/plan.yaml`, вывод статуса из графа/гейтов/активной работы),
   `roadmap` (контракт четырёх горизонтов + связь целей с планом),
@@ -760,7 +759,7 @@ Bounded context «Research» (extractable module): контракты ResearchRe
 - `ai_ops_kit/engine/parallel_executor.py` — bounded parallel-2 executor поверх decision-слоя (v3.7.1)
 - `ai_ops_kit/engine/parallel_planner.py` — планирование параллельных пакетов (disjoint-scope)
 - `ai_ops_kit/security/security_review_cascade.py` — асимметричный fail-closed security-судья (detector->verifier->reducer); experimental/qualification-only, НЕ в strict-path (v3.8.4)
-- `ai_ops_kit/shared/child_config.py` — единое чтение необязательных настроек из первого существующего конфига дочки
+- `ai_ops_kit/shared/child_config.py` — единое чтение необязательных настроек и архитектурных зон дочки
 - `ai_ops_kit/shared/budget.py` — execution budget: потолок вызовов модели (v2.38)
 - `ai_ops_kit/shared/project_detector.py` — детект стека -> RepositoryProfile (build/lint/test команды, v2.41)
 - `ai_ops_kit/gates/evidence_collector.py` — stack-aware сбор evidence: гоняет команды профиля через Broker -> gate implementation_verification (v2.44)

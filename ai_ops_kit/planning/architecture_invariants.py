@@ -45,8 +45,9 @@ import re
 from pathlib import Path
 
 from ai_ops_kit.context import js_imports
-from ai_ops_kit.planning import architecture_declaration, contours
-from ai_ops_kit.planning.architecture_declaration import CONFIG_REL, DECL_FILE
+from ai_ops_kit.planning import contours
+from ai_ops_kit.shared import child_config
+from ai_ops_kit.shared.child_config import CONFIG_REL, DECL_FILE
 from ai_ops_kit.security import security_scan
 
 SCHEMA_VERSION = 1
@@ -74,7 +75,7 @@ _ADR_GLOBS = ("decisions/**", "docs/adr/**", "**/ADR-*.md", "adr/**", "research/
 # ── Чтение объявления (SR-9). ─────────────────────────────────────────────────────────────────
 def load_declaration(child_root) -> dict:
     """Совместимый вход: объявление читает общий лёгкий модуль."""
-    return architecture_declaration.load_declaration(
+    return child_config.load_architecture_declaration(
         child_root, declaration_file=DECL_FILE, config_rel=CONFIG_REL)
 
 

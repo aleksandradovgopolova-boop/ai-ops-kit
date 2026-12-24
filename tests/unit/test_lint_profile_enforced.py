@@ -374,7 +374,7 @@ def test_ci_is_red_on_growth_and_green_after_the_fix(tmp_path):
     assert (managed / "templates/lint/profiles.yaml").is_file()
     assert (managed / "ai_ops_kit/ui/presenter_core.py").is_file()
     assert not (managed / "ai_ops_kit/ui/presenter.py").exists()
-    assert (managed / "ai_ops_kit/planning/architecture_declaration.py").is_file()
+    assert (managed / "ai_ops_kit/shared/child_config.py").is_file()
     assert not (managed / "ai_ops_kit/planning/architecture_invariants.py").exists()
     assert not (managed / "ai_ops_kit/security/security_scan.py").exists()
     code = r"""
