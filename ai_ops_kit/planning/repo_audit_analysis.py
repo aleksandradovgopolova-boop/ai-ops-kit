@@ -304,13 +304,11 @@ def _is_stale(root: Path, rels, today=None) -> bool:
     import datetime as _dt
     today = today or _dt.date.today()
     for rel in rels:
-        for pre in ("", ".ai/project/", ".ai/custom/"):
-            p = root / (pre + rel)
-            if p.is_file():
-                d = _reviewed_at(p)
-                if d and (today - d).days > STALE_AFTER_DAYS:
-                    return True
-                break
+        p = _contours.resolve_overlay(root, rel, files_only=True)
+        if p is not None:
+            d = _reviewed_at(p)
+            if d and (today - d).days > STALE_AFTER_DAYS:
+                return True
     return False
 
 
@@ -332,17 +330,7 @@ def _contour_state(child_root, c: dict, evidence: dict, model: dict) -> dict:
     opt = [s for s in _sot if not s.get("required")]
 
     def _has(rel):
-        for pre in ("", ".ai/project/", ".ai/custom/"):
-            if (root / (pre + rel)).exists():
-                return True
-        return False
-
-    def _resolve(rel):
-        for pre in ("", ".ai/project/", ".ai/custom/"):
-            p = root / (pre + rel)
-            if p.is_file():
-                return p
-        return None
+        return _contours.resolve_overlay(root, rel) is not None
 
     if not evidence.get("tree_readable"):
         state = UNKNOWN
@@ -387,7 +375,7 @@ def _contour_state(child_root, c: dict, evidence: dict, model: dict) -> dict:
             secs = s.get("required_sections")
             if not secs:
                 continue
-            p = _resolve(s["path"])
+            p = _contours.resolve_overlay(root, s["path"], files_only=True)
             if p is None:
                 continue                               # файла нет — покрыто missing_required
             try:

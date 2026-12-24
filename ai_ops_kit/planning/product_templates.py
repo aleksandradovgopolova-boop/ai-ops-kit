@@ -40,6 +40,7 @@ from pathlib import Path
 import yaml
 
 from ai_ops_kit.planning import artifact_registry as AR
+from ai_ops_kit.planning.contours import resolve_overlay
 
 PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is_file()),
            Path(__file__).resolve().parents[2])
@@ -162,11 +163,7 @@ def check(reg: dict | None = None, pkg_root: Path = PKG) -> list:
 
 def _resolve_instance(repo_root: Path, rel: str) -> Path | None:
     """Экземпляр артефакта в репозитории с учётом project/custom-оверлея. -> путь или None."""
-    for pre in ("", ".ai/project/", ".ai/custom/"):
-        p = Path(repo_root) / (pre + rel)
-        if p.exists():
-            return p
-    return None
+    return resolve_overlay(repo_root, rel)
 
 
 def state_of(repo_root: Path, artifact: dict, reg: dict | None = None) -> dict:

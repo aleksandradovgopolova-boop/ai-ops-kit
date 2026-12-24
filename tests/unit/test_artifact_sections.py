@@ -6,11 +6,14 @@ SR-6: заполнена / нет / пуста — три различимых �
 """
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
+import pytest
 import yaml
 
 from ai_ops_kit.planning import artifact_sections as AS
+from ai_ops_kit.planning import contours, product_templates
 from ai_ops_kit.planning import repo_audit as RA
 
 KIT = Path(__file__).resolve().parents[2]
@@ -89,3 +92,50 @@ def test_kit_dogfoods_filled_architecture_sections():
     arch = next(a for a in rep["artifacts"] if a["path"] == "ARCHITECTURE.md")
     empty = [x["name"] for x in arch["sections"] if x["state"] != AS.FILLED]
     assert not empty, f"у кита пустые/отсутствующие обязательные секции архитектуры: {empty}"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "kinds, first_existing, first_file",
+    [
+        (("", "", ""), None, None),
+        (("file", "file", "file"), 0, 0),
+        (("", "file", "file"), 1, 1),
+        (("", "", "file"), 2, 2),
+        (("dir", "file", "file"), 0, 1),
+        (("", "dir", "file"), 1, 2),
+        (("dir", "", ""), 0, None),
+    ],
+)
+def test_overlay_path_and_file_precedence(tmp_path, kinds, first_existing, first_file):
+    paths = [tmp_path / prefix / "doc.md" for prefix in ("", ".ai/project", ".ai/custom")]
+    for p, kind in zip(paths, kinds):
+        if kind == "file":
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("# Doc\n", encoding="utf-8")
+        elif kind == "dir":
+            p.mkdir(parents=True)
+    before = {p.relative_to(tmp_path): p.read_bytes() if p.is_file() else None
+              for p in tmp_path.rglob("*")}
+    existing = paths[first_existing] if first_existing is not None else None
+    file = paths[first_file] if first_file is not None else None
+    assert contours._resolve(child_root=tmp_path, rel="doc.md") == existing
+    assert product_templates._resolve_instance(repo_root=tmp_path, rel="doc.md") == existing
+    assert AS._resolve(root=tmp_path, rel="doc.md") == file
+    assert {p.relative_to(tmp_path): p.read_bytes() if p.is_file() else None
+            for p in tmp_path.rglob("*")} == before
+
+
+@pytest.mark.unit
+def test_overlay_staleness_uses_first_file_only(tmp_path):
+    rel = "doc.md"
+    primary = tmp_path / rel
+    project = tmp_path / ".ai/project" / rel
+    project.parent.mkdir(parents=True)
+    project.write_text("---\nreviewed_at: 2019-01-01\n---\n", encoding="utf-8")
+    today = date(2026, 12, 24)
+    primary.write_text("# Doc without date\n", encoding="utf-8")
+    assert not RA._is_stale(tmp_path, [rel], today)
+    primary.unlink()
+    primary.mkdir()
+    assert RA._is_stale(tmp_path, [rel], today)

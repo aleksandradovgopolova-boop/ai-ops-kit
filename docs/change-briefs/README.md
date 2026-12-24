@@ -12,6 +12,8 @@
 
 - [Согласованные источники дочки и семантический текст метрик — #1786](1786-child-console-source-consistency.md).
 
+- [Единый выбор источника истины в проекте и оверлеях](4.20-overlay-resolution.md).
+
 - [Пульт дочки берёт свои пути и свой North Star — #1626](1626-console-source-paths.md).
 - [Основной Python не повторяет contracts в pipeline-e2e — #1626](1626-pipeline-e2e-dedup.md).
 - [Внешний отчёт по критериям — первый срез #1404](1404-external-result-audit.md).
