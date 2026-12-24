@@ -206,9 +206,13 @@ PYTHONPATH=.ai/managed python3 -m ai_ops_kit.engine.ai_ops_run run "<задач�
     --engine controller --runtime {runtime} [--feature <имя-фичи>]
 ```
 0. **Привязка к именованной фиче:** для реальной работы дай `--feature <имя>` — WorkItem
-   ляжет на эту фичу, и срезы истории накопятся на неё. Без `--feature` id = `wi-<hash>`,
-   и baseline метрик НЕ двигается (finding обкатки). Срез истории для внешнего рантайма пишется на
-   стадии `finish` (рантайм исполняет `python3 -m ai_ops_kit.lifecycle.run_report --record`),
+   ляжет на эту фичу, и при доступной истории срезы накопятся на неё. Без `--feature` id = `wi-<hash>`,
+   и baseline метрик НЕ двигается (finding обкатки). При непустом списке `packages` в `.ai-ops.yaml` без `ai-ops-product`
+   пометить историю эффекта «недоступна» и не запускать запись. Иначе отсутствие
+   `.ai/managed/ai_ops_kit/lifecycle/run_report.py` — ошибка поставки; ненулевой код
+   не считать успешной проверкой.
+   В остальных конфигурациях срез внешнего рантайма пишется на стадии `finish`
+   (рантайм исполняет `python3 -m ai_ops_kit.lifecycle.run_report --record`),
    автозаписи «за стадию» нет.
 1. Контроллер строит RunPlan по сигналам и создаёт WorkItem (`features/<id>/run-plan.yaml`).
 2. Регистрирует активную работу (ветка/зоны/сессия) — conflict forecast.

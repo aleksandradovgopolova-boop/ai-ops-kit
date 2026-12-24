@@ -12,7 +12,11 @@
 4. Добавить тесты.
 5. Запустить доступные проверки.
 6. Подготовить TaskHandoff и evidence.
-7. **Записать срез эффекта**: `PYTHONPATH=.ai/managed python3 -m ai_ops_kit.lifecycle.run_report features/<id> --record` (автонакопление истории).
+7. **Записать срез эффекта**: при непустом списке `packages` в `.ai-ops.yaml` без `ai-ops-product`
+   пометить историю эффекта «недоступна» и не запускать запись. Иначе отсутствие
+   `.ai/managed/ai_ops_kit/lifecycle/run_report.py` — ошибка поставки; ненулевой код
+   не считать успешной проверкой.
+   В остальных конфигурациях исполнить `PYTHONPATH=.ai/managed python3 -m ai_ops_kit.lifecycle.run_report features/<id> --record` (автонакопление истории).
 
 ## Результат
 

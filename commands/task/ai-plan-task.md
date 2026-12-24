@@ -11,7 +11,11 @@
 3. Создать work packages.
 4. Назначить write-scope, проверки и зависимости.
 5. Определить approvals, rollback и gates.
-6. **Записать срез эффекта**: `PYTHONPATH=.ai/managed python3 -m ai_ops_kit.lifecycle.run_report features/<id> --record` — автонакопление
+6. **Записать срез эффекта**: при непустом списке `packages` в `.ai-ops.yaml` без `ai-ops-product`
+   пометить историю эффекта «недоступна» и не запускать запись. Иначе отсутствие
+   `.ai/managed/ai_ops_kit/lifecycle/run_report.py` — ошибка поставки; ненулевой код
+   не считать успешной проверкой.
+   В остальных конфигурациях исполнить `PYTHONPATH=.ai/managed python3 -m ai_ops_kit.lifecycle.run_report features/<id> --record` — автонакопление
    истории. Срез на каждой стадии (plan/implement/verify/finish) даёт ≥3 среза за прогон,
    что само закрывает baseline метрик эффекта (не отдельный «не забыть» шаг).
 
