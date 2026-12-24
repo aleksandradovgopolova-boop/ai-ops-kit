@@ -71,11 +71,23 @@ def test_trpc_nested_router_gives_namespace(tmp_path):
 
 def test_trpc_comments_and_strings_give_no_false_operations(tmp_path):
     """Текст ".query(" в строковом литерале и `//`-комментарий не порождают ложных операций."""
-    _write(tmp_path, "server/router.ts", _TRPC_ROUTER)
-    ops = _api_ops(extract_surfaces(tmp_path), "trpc-router")
-    # Ровно шесть операций: три верхних + две вложенных namespace'а. Ни строка внутри createOrder,
-    # ни комментарий не добавляют лишнего.
-    assert ops == {"getOrders", "createOrder", "onOrderUpdate", "orders.list", "orders.remove"}
+    # В TS backtick и переводы строк в нём (включая экранированный) не дают ложных процедур.
+    source = _TRPC_ROUTER + (
+        '\n'
+        'const extra = t.router({\n'
+        '  noise: `escaped \\` .query( \\\n'
+        '  .mutation(\n'
+        '  unmatched { `,\n'
+        '  edge: publicProcedure.query(() => []),\n'
+        '});\n'
+        '"unclosed'
+    )
+    _write(tmp_path, "server/router.ts", source)
+    surfaces = extract_surfaces(tmp_path)
+    ops = _api_ops(surfaces, "trpc-router")
+    assert ops == {"getOrders", "createOrder", "onOrderUpdate", "orders.list", "orders.remove", "edge"}
+    line = source.count("\n", 0, source.index("edge:")) + 1
+    assert any(s["ref"] == f"server/router.ts:{line}|edge" for s in surfaces)
 
 
 def test_trpc_create_router_and_string_literal_key(tmp_path):

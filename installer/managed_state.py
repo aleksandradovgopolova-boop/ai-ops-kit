@@ -304,6 +304,15 @@ def write_checksums(root=None):
     return len(files)
 
 
+def _git_text(root: Path, *args: str) -> str:
+    try:
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=10)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
 def source_identity(pkg_root=None) -> dict:
     """Откуда кит себя ставит: путь, ветка, коммит и ВЫПУСК ли это. -> dict.
 
@@ -315,17 +324,11 @@ def source_identity(pkg_root=None) -> dict:
     него стоит непроверенная версия.
     """
     root = Path(pkg_root or _ao().PKG)
-    def _git(*a):
-        try:
-            r = subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
-            return r.stdout.strip() if r.returncode == 0 else ""
-        except (OSError, subprocess.TimeoutExpired):
-            return ""
-    sha = _git("rev-parse", "HEAD")
-    branch = _git("rev-parse", "--abbrev-ref", "HEAD")
-    tag = _git("describe", "--exact-match", "--tags", "HEAD")
+    sha = _git_text(root, "rev-parse", "HEAD")
+    branch = _git_text(root, "rev-parse", "--abbrev-ref", "HEAD")
+    tag = _git_text(root, "describe", "--exact-match", "--tags", "HEAD")
     return {"path": str(root), "sha": sha[:12], "branch": branch or None, "tag": tag or None,
-            "is_release": bool(tag), "origin": _core().public_git_url(_git("remote", "get-url", "origin"))}
+            "is_release": bool(tag), "origin": _core().public_git_url(_git_text(root, "remote", "get-url", "origin"))}
 
 
 def write_provenance(version, root=None, note=""):

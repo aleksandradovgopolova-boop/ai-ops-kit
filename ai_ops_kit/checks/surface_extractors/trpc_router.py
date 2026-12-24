@@ -44,7 +44,7 @@ from __future__ import annotations
 
 import re
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _matching_brace
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _mask_text_noise, _matching_brace
 
 # Индикатор tRPC в файле — иначе чужой TS-объект с ключом `query`/полем `router` дал бы ложные
 # операции (симметрия с import-сужением прочих экстракторов).
@@ -77,46 +77,8 @@ def _mask_comments_and_strings(src: str) -> str:
     backtick-строка маскируется целиком до следующего неэкранированного backtick (интерполяция `${…}`
     внутри тоже гасится — честный предел, задекларирован).
     """
-    out = list(src)
-    i, n = 0, len(src)
-    while i < n:
-        ch = src[i]
-        if src.startswith("//", i):                       # строчный комментарий → до \n
-            j = i
-            while j < n and src[j] != "\n":
-                out[j] = " "
-                j += 1
-            i = j
-        elif src.startswith("/*", i):                     # блочный комментарий `/* … */`
-            j = i + 2
-            while j < n and not src.startswith("*/", j):
-                j += 1
-            end = min(j + 2, n)
-            for k in range(i, end):
-                if src[k] != "\n":
-                    out[k] = " "
-            i = end
-        elif ch == '"' or ch == "'" or ch == "`":         # строковый/backtick литерал
-            quote = ch
-            out[i] = " "
-            j = i + 1
-            while j < n and src[j] != quote:
-                if src[j] == "\\" and j + 1 < n:           # экранированный символ внутри строки
-                    if src[j + 1] != "\n":
-                        out[j + 1] = " "
-                    out[j] = " "
-                    j += 2
-                    continue
-                if src[j] != "\n":
-                    out[j] = " "
-                j += 1
-            if j < n and src[j] == quote:
-                out[j] = " "
-                j += 1
-            i = j
-        else:
-            i += 1
-    return "".join(out)
+    return _mask_text_noise(src, line_comment="//", block=("/*", "*/"), quotes="\"'`",
+                            multiline=True)
 
 
 def _skip_to_next_entry(masked: str, start: int, end: int) -> int:

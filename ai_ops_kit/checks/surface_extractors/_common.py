@@ -91,3 +91,54 @@ def _matching_brace(text: str, open_idx: int) -> int:
             if depth == 0:
                 return k
     return -1
+
+
+def _mask_quoted_string(src: str, out: list[str], start: int, multiline: bool) -> int:
+    """Затереть строку и вернуть позицию после неё (или на необработанном переводе строки)."""
+    quote = src[start]
+    out[start] = " "
+    i, n = start + 1, len(src)
+    # В TS сохраняем даже экранированный перевод строки; proto/SDL его затирали.
+    escape_mask = {"\n": "\n" if multiline else " "}
+    while i < n:
+        ch = src[i]
+        if ch == quote:
+            out[i] = " "
+            return i + 1
+        if ch == "\n" and not multiline:
+            break
+        if ch == "\\" and i + 1 < n:
+            out[i] = " "
+            i += 1
+            out[i] = escape_mask.get(src[i], " ")
+        elif ch != "\n":
+            out[i] = " "
+        i += 1
+    return i
+
+
+def _mask_text_noise(src: str, *, line_comment: str, block: tuple[str, str],
+                     quotes: str, multiline: bool = False) -> str:
+    """Затереть комментарии и строки указанного диалекта, сохраняя индексы исходника."""
+    out = list(src)
+    opener, closer = block
+    i, n = 0, len(src)
+    while i < n:
+        if src.startswith(line_comment, i):
+            end = src.find("\n", i)
+        elif src.startswith(opener, i):
+            end = src.find(closer, i + len(opener))
+            if end >= 0:
+                end += len(closer)
+        elif src[i] in quotes:
+            i = _mask_quoted_string(src, out, i, multiline)
+            continue
+        else:
+            i += 1
+            continue
+        end = n if end < 0 else end
+        for j in range(i, end):
+            if src[j] != "\n":
+                out[j] = " "
+        i = end
+    return "".join(out)

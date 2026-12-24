@@ -67,33 +67,38 @@ STATE_LABEL = {
     STATE_PLANNED: "planned (unsupported + fallback)",
 }
 
-# ── built≠wired: тот же сигнал, что tests/contracts/test_dormant_inventory.py ────────────────────
-# Константы держатся в согласии с тестом; расхождение краснеет в test_capability_inventory.py
-# (сверка раздела built≠wired витрины с живым `_dormant_now()`). Легитимные 0-импортёрные входы
-# (валидаторы, dev-харнессы, диспетчируемые CLI-main) НЕ дормантны — их запускают процессом.
+# ── built≠wired: единый детектор для витрины и контрактного ратчета ──────────────────────────
+# Для префиксов должен быть найден реальный процессный вход; для поимённых исключений — причина.
 ALLOWLIST_PREFIXES: tuple[str, ...] = (
     f"{PKG_NAME}.validation.",
     f"{PKG_NAME}.devtools.",
 )
-ALLOWLIST_MODULES: frozenset[str] = frozenset({
-    # Карантин Windows (#1641): импортирует корневой tests/conftest.py — рабочий путь
-    # обязательной джобы windows-team-hook, а не тест.
-    f"{PKG_NAME}.devtools.windows_quarantine",
-    f"{PKG_NAME}.intelligence.nightly_review",
-    f"{PKG_NAME}.lifecycle.merge_memory",
-    # Реальный process-entry: templates/ci/ai-ops-record.yml и commands/task/ai-finish-task.md.
-    f"{PKG_NAME}.lifecycle.run_report",
-    # Точка входа `ai-ops` (pyproject.toml -> [project.scripts]): console_scripts запускает
-    # процессом (pip/pipx), а не импортом — нулевой импортер здесь норма по устройству.
-    f"{PKG_NAME}.cli.entry",
-    # git merge-driver для plan.yaml: git запускает его ПРОЦЕССОМ по `merge.ai-ops-plan.driver`
-    # (как console_scripts), а не импортом — нулевой импортер норма по устройству.
-    f"{PKG_NAME}.planning.plan_merge_driver",
-    # Ре-экспорт-шим (K5, 2026-09-10): маршрутизатор переехал в shared/ai_route; старый путь оставлен
-    # для кросс-версионного импорта `from ai_ops_kit.engine import ai_route` (smoke-валидатор прежнего
-    # тега при апдейте дочки). 0 импортёров внутри кита — норма: рантайм зовёт shared напрямую.
-    f"{PKG_NAME}.engine.ai_route",
-})
+ALLOWLIST_REASONS: dict[str, str] = {
+    f"{PKG_NAME}.devtools.windows_quarantine":
+        "tests/conftest.py пропускает тесты из карантина Windows (#1641); импортер — корневой "
+        "conftest pytest, то есть рабочий путь обязательной джобы, а не тест",
+    f"{PKG_NAME}.intelligence.nightly_review":
+        "commands/maintenance/night-review.md зовёт процессом; Robin запускает по расписанию. "
+        "С P1 №8/№9 ТАКЖЕ импортируется в cli/human_facade для `review all` (обзор продукта по "
+        "требованию) — запись оставлена, т.к. process-вход по расписанию сохраняется",
+    f"{PKG_NAME}.lifecycle.merge_memory":
+        "commands/task/ai-finish-task.md зовёт `ai_ops_kit.lifecycle.merge_memory record …`",
+    f"{PKG_NAME}.lifecycle.run_report":
+        "templates/ci/ai-ops-record.yml и commands/task/ai-finish-task.md запускают "
+        "`python3 -m ai_ops_kit.lifecycle.run_report … --record` отдельным процессом",
+    f"{PKG_NAME}.cli.entry":
+        "точка входа `ai-ops` из pyproject.toml -> [project.scripts]; console_scripts запускает "
+        "процессом (pip/pipx), а не импортом — нулевой импортер здесь норма по устройству",
+    f"{PKG_NAME}.planning.plan_merge_driver":
+        "git merge-driver для plan.yaml: git запускает процессом по `merge.ai-ops-plan.driver` "
+        "(как console_scripts), а не импортом — нулевой импортер норма по устройству",
+    f"{PKG_NAME}.engine.ai_route":
+        "ре-экспорт-шим (K5, 2026-09-10): маршрутизатор переехал в shared/ai_route; старый путь "
+        "оставлен для кросс-версионного импорта `from ai_ops_kit.engine import ai_route` — так его "
+        "зовёт smoke-валидатор ПРЕЖНЕГО тега при апдейте дочки. 0 импортёров внутри кита — норма по "
+        "устройству: рантайм (workitem/run_plan/валидаторы) зовёт shared/ai_route напрямую.",
+}
+ALLOWLIST_MODULES = frozenset(ALLOWLIST_REASONS)
 SKIP_DIRS = frozenset({
     ".git", ".ai", ".claude", ".venv", "venv", "env", "node_modules",
     "build", "dist", ".tox", ".mypy_cache", ".pytest_cache", "__pycache__", "site-packages",
@@ -128,6 +133,7 @@ def _is_test_path(p: Path) -> bool:
 
 
 def _is_skipped(p: Path, root: Path = PKG) -> bool:
+    """Игнорируем копии под root, но не его предков (.claude/.ai worktree)."""
     try:
         parts = set(p.relative_to(root).parts)
     except ValueError:
@@ -161,13 +167,25 @@ def _nontest_importers(modules: dict[str, Path]) -> dict[str, set[str]]:
     importers: dict[str, set[str]] = {m: set() for m in modules}
     pkg_dir = PKG / PKG_NAME
     for p in PKG.rglob("*.py"):
-        if _is_skipped(p) or _is_test_path(p):
+        if _is_skipped(p, root=PKG) or _is_test_path(p):
             continue
         src = _dotted(p) if p.is_relative_to(pkg_dir) else str(p.relative_to(PKG))
         for imp in _imports_in(p, known):
             if imp != src:
                 importers[imp].add(src)
     return importers
+
+
+def _find_dormant(zero_importer: set[str], allow_prefixes: tuple[str, ...],
+                  allow_modules: set[str], entries: set[str] | frozenset[str] = frozenset()) -> set[str]:
+    """Чистая классификация: из 0-импортерных вычесть легит-входы -> генуинно дормантные.
+
+    Отдельная функция без обращения к диску — чтобы посадить синтетический модуль и проверить
+    детектор на данных, а не на реальном дереве.
+    """
+    # #1526: префикс даёт право на вход, но сам вход должен НАЙТИСЬ (process_entries).
+    return {m for m in zero_importer
+            if m not in allow_modules and not (m.startswith(allow_prefixes) and m in entries)}
 
 
 def dormant_modules() -> list[str]:
@@ -181,9 +199,8 @@ def dormant_modules() -> list[str]:
     modules = _pkg_modules()
     importers = _nontest_importers(modules)
     zero = {m for m in modules if not importers[m]}
-    entries = process_entries(PKG, modules, SKIP_DIRS)
-    return sorted(m for m in zero if m not in ALLOWLIST_MODULES
-                  and not (m.startswith(ALLOWLIST_PREFIXES) and m in entries))
+    entries = set(process_entries(PKG, modules, SKIP_DIRS))
+    return sorted(_find_dormant(zero, ALLOWLIST_PREFIXES, set(ALLOWLIST_MODULES), entries))
 
 
 # ── команды владельца: INTENTS/DIRECT_INTENTS из cli (AST, без импорта) ──────────────────────────
