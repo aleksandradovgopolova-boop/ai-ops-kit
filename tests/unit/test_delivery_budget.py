@@ -101,7 +101,9 @@ class TestBreakdownIsHonest:
         monkeypatch.setattr(delivery, "package_ownership", tracked_ownership)
         report = ai_ops.delivery_breakdown()
         assert len(calls) == 1
-        assert {d["package"] for d in report["by_package"]} == {None, "ai-ops-core", "ai-ops-quality"}
+        by_package = {d["package"]: d["files"] for d in report["by_package"]}
+        assert set(by_package) == {None, "ai-ops-core", "ai-ops-quality", "ai-ops-product"}
+        assert by_package["ai-ops-product"] == 2  # only the default-on lint hook's assets
         assert sum(d["bytes"] for d in report["by_package"]) == report["total_bytes"]
         assert sum(d["files"] for d in report["by_package"]) == report["file_count"]
 

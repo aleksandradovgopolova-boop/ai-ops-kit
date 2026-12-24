@@ -78,10 +78,16 @@ def test_managed_selection_is_explicit_repeatable_and_keeps_default_caller(tmp_p
     small = {rel for _, rel in core.managed_set(minimal)}
     assert len(own_calls) == 1  # explicit selection still expands the ownership map
     assert 'ai_ops_kit/cli/ai_ops_cli.py' in first - small
+    hook_files = {'templates/runtime/lint_hook.py', 'templates/lint/profiles.yaml',
+                  'ai_ops_kit/shared/project_detector.py'}
+    assert hook_files <= small <= first
     assert {rel for _, rel in core.managed_set(full)} == first
     assert len(own_calls) == 1
     assert {rel for _, rel in core.managed_set()} == small
     assert len(own_calls) == 2
+    (caller / '.ai-ops.yaml').write_text('install_profile: minimal\npackages: [caller-only]\nstandard: {lint_hook: off}\n')
+    assert {rel for _, rel in core.managed_set()} == small - hook_files
+    assert {rel for _, rel in core.managed_set(minimal)} == small
     assert installer.REPO_ROOT == caller and installer.CHILD_CONFIG == caller / '.ai-ops.yaml'
 
 

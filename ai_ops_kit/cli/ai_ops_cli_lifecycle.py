@@ -12,11 +12,33 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 # Декоратор `_intent` и реестр `_INTENT_HANDLERS` живут в `ai_ops_cli`; регистрация этих функций —
 # там же, расширением общего for-цикла. `_say`/`_wid_for` (инфраструктура main/диспетча) остаются
 # в `ai_ops_cli` — сюда они приходят ленивым импортом внутри функции, поэтому цикла импорта нет.
+
+
+def _reject_missing_execution(intent, child_root, preview_mode):
+    """Срез packages: не обещать выполнение без реально доставленного движка."""
+    anchors = {"status": ("lifecycle/active_work.py",), "plan": ("engine/run_plan.py",),
+               "run": ("engine/run_plan.py", "engine/ai_ops_run.py"),
+               "do": ("engine/run_plan.py", "engine/ai_ops_run.py"), "resume": ("engine/ai_ops_run.py",)}
+    required = ("engine/run_plan.py",) if preview_mode else anchors.get(intent, ())
+    managed = (Path(child_root) / ".ai/managed/ai_ops_kit").resolve()
+    if not required or not Path(__file__).resolve().is_relative_to(managed):
+        return False
+    if all((managed / anchor).is_file() for anchor in required):
+        return False
+    from ai_ops_kit.shared.child_config import read_optional_config
+    cfg = read_optional_config(child_root)
+    packages = cfg.get("packages") if isinstance(cfg, dict) else None
+    if not isinstance(packages, list) or not packages or "ai-ops-execution" in packages:
+        return False  # не скрывать поломку полной поставки, а отказать только выбранному срезу
+    print(f"Команда '{intent}' требует пакет ai-ops-execution. "
+          "Добавьте его в packages в .ai-ops.yaml, затем выполните ./ai-ops update.", file=sys.stderr)
+    return True
 
 
 def _intent_onboard(task, child_root, signals, a):

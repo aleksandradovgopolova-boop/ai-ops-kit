@@ -122,10 +122,15 @@ class TestDirectIntentActions:
         assert "не знаю" in out
         assert "по пустому месту" in out
 
-    def test_preview_onboard_does_not_execute(self, cli_root):
-        """preview onboard НЕ выполняет действие: профиль репозитория не создаётся."""
-        rc, _ = _run_main(["preview", "onboard", str(cli_root)])
+    @pytest.mark.parametrize("root_first", [False, True])
+    def test_preview_onboard_does_not_execute(self, cli_root, root_first):
+        """Обе формы preview onboard называют правильный intent, профиль не создаётся."""
+        import json
+        args = [str(cli_root), "onboard"] if root_first else ["onboard", str(cli_root)]
+        rc, out = _run_main(["preview", *args, "--execute", "--json"])
         assert rc == 0
+        preview = json.loads(out)
+        assert preview["intent"] == "onboard" and preview["will_execute_now"] is False
         assert not (cli_root / ".ai" / "repository-profile.yaml").is_file()
 
     def test_review_without_branch_is_honest_no_branch(self, cli_root):

@@ -160,8 +160,19 @@ def test_execution_projection_evaluates_blueprint_without_product(feature_dir, t
         dest = managed / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(core.managed_content(rel, src.read_bytes()))
+    for rel in ("templates/runtime/lint_hook.py", "templates/lint/profiles.yaml"):
+        assert (managed / rel).is_file()
     for absent in ("lifecycle/run_report.py", "shared/generate_artifacts.py"):
         assert not (managed / "ai_ops_kit" / absent).exists()
+
+    cli = managed / "ai_ops_kit/cli/ai_ops_cli.py"
+    args = ["preview", tmp_path, "plan", "Проверить", "--execute", "--json"]
+    preview = ambient.run(["-B", cli, *args], tmp_path, tmp_path, timeout=30)
+    assert preview.returncode == 0, preview.stdout + preview.stderr
+    report = json.loads(preview.stdout)
+    assert report["intent"] == "plan" and report["understood"]["task"] == "Проверить"
+    assert report["will_execute_now"] is False
+    assert not (tmp_path / "features").exists()
 
     fdir, _ = feature_dir
     # Copy an actual generated blueprint, not a mocked verdict.

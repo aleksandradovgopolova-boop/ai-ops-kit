@@ -207,6 +207,9 @@ def _layer_checks(root: Path) -> list:
     if not skills.is_dir() or not any(skills.iterdir()):
         problems.append(".claude/skills: навыки кита не доставлены")
     if (lint.lower() if isinstance(lint, str) else lint) not in (False, 0, "off", "false", "no", "disabled"):
+        for rel in ("templates/runtime/lint_hook.py", "templates/lint/profiles.yaml"):
+            if not (root / ".ai/managed" / rel).is_file():
+                problems.append(f".ai/managed/{rel}: файл хука линта не доставлен")
         try:
             doc = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
             groups = (doc.get("hooks") or {}).get("PostToolUse") or []

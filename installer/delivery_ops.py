@@ -1,8 +1,8 @@
 """Состав поставки и её бюджет: managed_set (что едет в дочку), владение пакетами, runtime-vs-dev фильтр, разбивка/потолки объёма поставки.
 
 Под-хаб установщика (вынесен из монолита `installer/ai_ops.py`). `installer/` — НЕ пакет: модуль
-грузит фасад `installer/core.py` ленивым sibling-импортом и проставляет сюда живые глобалы
-работающего экземпляра установщика (`_AO_NS`). Глобалы и мелкие хелперы установщика
+грузит фасад `installer/core.py` ленивым sibling-импортом и читает живые глобалы
+работающего экземпляра установщика (`core._AO_NS`). Глобалы и мелкие хелперы установщика
 (`PKG`/`AI_DIR`/`REPO_ROOT`/`MANAGED`/`CHILD_CONFIG`/`CI`, `ChildConfigError`, загрузчики сателлитов
 `_plan_merge_setup`/`_ci_setup`/`_child_scaffolding`) читаются через `_ao()`; хаб-функции из ДРУГИХ
 под-хабов — через `_core().X` (фасад находит нужный под-хаб). Функции этого же под-хаба зовутся по
@@ -25,9 +25,12 @@ import sys
 from pathlib import Path
 
 import yaml
+if __package__:
+    from .managed_state import same_parsed_ast
+else:
+    from managed_state import same_parsed_ast
 
 _HERE = Path(__file__).resolve()
-_AO_NS = None
 
 
 def _ao():
@@ -167,15 +170,16 @@ def selected_packages(root=None):
     return list(pkgs) if isinstance(pkgs, list) and pkgs else None
 
 
-def filter_by_packages(pairs, selected, ownership):
+def filter_by_packages(pairs, selected, ownership, *, required=()):
     """Оставить managed-файлы по выбору пакетов. Инвариант честности: файл, не назначенный
     НИ ОДНОМУ пакету, ставится ВСЕГДА (структура ещё не разбита целиком — срез 3); файл,
-    принадлежащий пакету, ставится только если пакет выбран. selected=None -> всё."""
+    принадлежащий пакету, ставится только если пакет выбран или путь обязателен для слоя.
+    selected=None -> всё."""
     if not selected:
         return pairs
     sel = set(selected)
     return [(src, rel) for (src, rel) in pairs
-            if ownership.get(rel) is None or ownership.get(rel) in sel]
+            if rel in required or ownership.get(rel) is None or ownership.get(rel) in sel]
 
 
 # ─── Разделение поставки: runtime vs dev (v3.28.x, P2-7) ────────────────────────────────
@@ -457,7 +461,7 @@ def _compact_python(data):
     try:
         encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
         text = data.decode(encoding)
-        before = ast.dump(ast.parse(text, type_comments=True), include_attributes=True)
+        before = ast.parse(text, type_comments=True)
         lines = io.StringIO(text).readlines()
         tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
         trivia = {tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.INDENT,
@@ -487,7 +491,7 @@ def _compact_python(data):
                 tail = lines[row - 1][token.end[1]:]
                 lines[row - 1] = tail if col and not tail.strip() else lines[row - 1][:col] + tail
         compact = "".join(lines)
-        if ast.dump(ast.parse(compact, type_comments=True), include_attributes=True) != before:
+        if not same_parsed_ast(before, ast.parse(compact, type_comments=True)):
             return data
         return compact.encode(encoding)
     except (SyntaxError, tokenize.TokenError, UnicodeError, LookupError):
@@ -522,9 +526,11 @@ def managed_set(root=None, *, ownership=None):
                     pairs.append((src, rel))
     import install_profile                     # #1644: минимальный профиль — правила и хуки
     selected = selected_packages() if root is None else selected_packages(root)
+    target = _ao().REPO_ROOT if root is None else root
     if selected:
-        pairs = filter_by_packages(pairs, selected, package_ownership() if ownership is None else ownership)
-    return install_profile.select(pairs, _ao().PKG, _ao().REPO_ROOT if root is None else root)
+        pairs = filter_by_packages(pairs, selected, package_ownership() if ownership is None else ownership,
+                                   required=install_profile.lint_hook_files(_ao().PKG, target))
+    return install_profile.select(pairs, _ao().PKG, target)
 
 
 def delivery_breakdown(top=10):
