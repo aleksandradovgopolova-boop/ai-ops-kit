@@ -21,6 +21,7 @@ from typing import Any, cast
 import yaml
 
 from ai_ops_kit.shared.claim_provenance import KINDS
+from ai_ops_kit.shared.child_config import read_optional_config
 
 PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is_file()),
             Path(__file__).resolve().parents[1])
@@ -345,18 +346,10 @@ def risk_calibrated_config(root: str | os.PathLike[str]) -> "bool | None":
     None -> ключ не задан (флаг не инжектим -> остаётся дефолт OFF, поведение не меняется). Читает
     репо-конфиг (не PKG кита): флаг — решение владельца конкретного продукта. Битый yaml/нет файла ->
     None (fail-safe к OFF)."""
-    for name in (".ai-ops.yaml", ".ai-ops.yml"):
-        p = Path(root) / name
-        if not p.is_file():
-            continue
-        try:
-            data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-        except (OSError, yaml.YAMLError):
-            return None
-        g = data.get("gates")
-        if isinstance(g, dict) and "risk_calibrated_enforcement" in g:
-            return bool(g.get("risk_calibrated_enforcement"))
-        return None
+    data = read_optional_config(root, read_errors=(OSError, yaml.YAMLError))
+    g = data.get("gates")
+    if isinstance(g, dict) and "risk_calibrated_enforcement" in g:
+        return bool(g.get("risk_calibrated_enforcement"))
     return None
 
 

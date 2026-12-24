@@ -31,6 +31,12 @@ from pathlib import Path
 
 import yaml
 
+if not __package__:  # сохранить запуск скриптом вне дерева кита
+    sys.dont_write_bytecode = True  # R-39: прямой запуск не меняет managed
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from ai_ops_kit.shared.child_config import read_optional_config  # noqa: E402
+
 KINDS = ("local", "ci", "preview", "staging", "production", "unknown")
 
 # Имя -> kind. Порядок важен: сначала более специфичные подстроки.
@@ -61,24 +67,16 @@ def kind_of(name) -> str:
 
 def _declared(root: Path):
     """Окружения из `engineering_operating_model.environments` в .ai-ops.yaml. -> {name: decl}."""
-    for fname in (".ai-ops.yaml", ".ai-ops.yml"):
-        cfg = root / fname
-        if not cfg.is_file():
-            continue
-        try:
-            data = yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
-        except Exception:  # noqa: BLE001 — битый конфиг не роняет снимок
-            return {}
-        envs = ((data.get("engineering_operating_model") or {}).get("environments") or [])
-        out = {}
-        if isinstance(envs, list):
-            for e in envs:
-                if isinstance(e, dict) and e.get("name"):
-                    out[str(e["name"])] = e
-                elif isinstance(e, str):
-                    out[e] = {"name": e}
-        return out
-    return {}
+    data = read_optional_config(root)
+    envs = ((data.get("engineering_operating_model") or {}).get("environments") or [])
+    out = {}
+    if isinstance(envs, list):
+        for e in envs:
+            if isinstance(e, dict) and e.get("name"):
+                out[str(e["name"])] = e
+            elif isinstance(e, str):
+                out[e] = {"name": e}
+    return out
 
 
 def _workflow_files(root: Path):

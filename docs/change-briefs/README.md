@@ -290,3 +290,7 @@
 - [Безопасная единая доставка блока политики общения](4.20-safe-communication-markers.md).
 
 - [Единое чтение необязательных политик дочки](4.20-optional-child-config.md).
+
+- [Единый выбор файла ещё четырёх необязательных настроек дочки](4.20-optional-child-config-followup.md).
+
+- [Единое извлечение ID из active-work](4.20-active-workitem-key.md).

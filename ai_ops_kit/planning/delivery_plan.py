@@ -41,6 +41,7 @@ from pathlib import Path
 import yaml
 
 from ai_ops_kit.shared.gitio import git
+from ai_ops_kit.shared.work_areas import active_workitem_key as _workitem_key
 from ai_ops_kit.planning import contours as _contours
 
 # Кластеры плана вынесены в модули-соседи (чистый рефакторинг, поведение байт-в-байт). Имена
@@ -320,21 +321,6 @@ def scopes_overlap(a: str, b: str) -> bool:
     if a == GLOBAL_SCOPE or b == GLOBAL_SCOPE:
         return True
     return a == b or a.startswith(b + "/") or b.startswith(a + "/")
-
-
-def _workitem_key(entry: dict) -> str:
-    """id работы из записи active-work. Движок пишет `workitem` ПУТЁМ `features/<id>/workitem.yaml`.
-
-    Прежде здесь брали значение как есть, поэтому ключ никогда не совпадал с id элемента плана.
-    """
-    wi = str(entry.get("workitem") or "").replace("\\", "/").strip()
-    if wi:
-        parts = [x for x in wi.split("/") if x]
-        if len(parts) >= 2 and parts[0] == "features":
-            return parts[1]
-        if not wi.endswith(".yaml"):
-            return wi                              # уже id, а не путь
-    return str(entry.get("id") or "")
 
 
 def _workitem_status(child_root, wid):

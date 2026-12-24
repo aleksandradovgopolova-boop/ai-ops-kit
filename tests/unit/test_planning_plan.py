@@ -209,6 +209,27 @@ def _register_real(tmp_path, wid, areas):
     return aw
 
 
+@pytest.mark.parametrize("entry,expected", [
+    ({"workitem": "features/task-a/workitem.yaml", "id": "fallback"}, "task-a"),
+    ({"workitem": r" features\task-b\workitem.yaml "}, "task-b"),
+    ({"workitem": "/features//task-c/"}, "task-c"),
+    ({"workitem": " direct-id "}, "direct-id"),
+    ({"workitem": r"legacy\direct"}, "legacy/direct"),
+    ({"workitem": "other/workitem.yaml", "id": "fallback"}, "fallback"),
+    ({"workitem": "features", "id": "fallback"}, "features"),
+    ({"workitem": "other.YAML", "id": "fallback"}, "other.YAML"),
+    ({"workitem": "   ", "id": 23}, "23"),
+    ({"workitem": 17, "id": "fallback"}, "17"),
+    ({"workitem": False, "id": 0}, ""),
+    ({}, ""),
+])
+def test_active_workitem_key_parity(entry, expected):
+    from ai_ops_kit.cli import ai_ops_cli_explain as explain
+
+    assert P._workitem_key(entry) == expected
+    assert explain._explain_wid(entry) == expected
+
+
 def test_active_work_makes_item_in_progress(tmp_path):
     """Форма записи — та, что производит движок (см. _register_real)."""
     _write(tmp_path, [_item("a")])

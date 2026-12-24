@@ -37,6 +37,9 @@ import re
 import sys
 from pathlib import Path
 
+if not __package__:
+    sys.dont_write_bytecode = True  # R-39: прямой запуск не меняет managed
+
 try:  # #1633: единый список форматов секретов; также сохраняем запуск файла напрямую
     from ai_ops_kit.shared import secret_formats
     from ai_ops_kit.shared.child_config import read_optional_config

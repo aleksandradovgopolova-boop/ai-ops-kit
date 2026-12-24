@@ -35,6 +35,7 @@ PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is
 if str(PKG) not in sys.path:
     sys.path.insert(0, str(PKG))
 
+from ai_ops_kit.shared.child_config import read_optional_config  # noqa: E402
 from ai_ops_kit.shared.usage_ledger import complete_cost, cost_value  # noqa: E402
 
 # Бюджеты, расход прогона и попытки — открытые YAML/JSON-объекты.
@@ -126,18 +127,10 @@ def human_attention_cost(root: str | os.PathLike[str] | None = None) -> float | 
     """
     if root is None:
         return None
-    for name in (".ai-ops.yaml", ".ai-ops.yml"):
-        p = Path(root) / name
-        if not p.is_file():
-            continue
-        try:
-            data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-        except (OSError, yaml.YAMLError):
-            return None
-        econ = ((data.get("engineering_operating_model") or {}).get("economics") or {})
-        rate = econ.get("human_attention_cost_per_intervention_usd")
-        return _money(rate)
-    return None
+    data = read_optional_config(root, read_errors=(OSError, yaml.YAMLError))
+    econ = ((data.get("engineering_operating_model") or {}).get("economics") or {})
+    rate = econ.get("human_attention_cost_per_intervention_usd")
+    return _money(rate)
 
 
 def cost_per_successful_outcome(attempt: Mapping[str, Any], *,
