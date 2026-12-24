@@ -345,3 +345,5 @@
 - [Один отпечаток изменённого managed-файла](4.20-drift-single-digest.md).
 
 - [Прозрачный замер минимального профиля без workflow](4.20-minimal-footprint-fixture-isolation.md).
+
+- [Повторное использование результата work-package sequence в тестах](workpackage-readonly-sequence-fixture.md).
