@@ -36,7 +36,12 @@ def test_optional_policy_readers_preserve_precedence(tmp_path, primary, alternat
         elif content is not None:
             (tmp_path / name).write_text(content, encoding="utf-8")
     before = {p.name: p.read_bytes() if p.is_file() else None for p in tmp_path.iterdir()}
-    assert tuple(reader(tmp_path) for reader in READERS) == expected
+    assert (branch_policy.policy_from_config(tmp_path),
+            commit_policy.policy_from_config(tmp_path),
+            economic_preflight.policy_from_config(tmp_path),
+            deploy_readiness._deploy_config(tmp_path),
+            commit_policy.protected_from_config(tmp_path),
+            living_status._config_doc_rel(tmp_path)) == expected
     assert {p.name: p.read_bytes() if p.is_file() else None for p in tmp_path.iterdir()} == before
 
 
