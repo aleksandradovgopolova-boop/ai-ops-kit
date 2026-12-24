@@ -28,28 +28,11 @@ _HERE = Path(__file__).resolve()
 _AO_NS = None
 
 
-class _AoView:
-    """Атрибутный доступ к namespace-словарю установщика (`ai_ops.__dict__`)."""
-    __slots__ = ("_d",)
-
-    def __init__(self, d):
-        object.__setattr__(self, "_d", d)
-
-    def __getattr__(self, name):
-        try:
-            return self._d[name]
-        except KeyError:
-            raise AttributeError(name) from None
-
-
 def _ao():
-    """Доступ к модулю установщика (его глобалы и мелкие хелперы). См. модульный docstring."""
-    if _AO_NS is not None:
-        return _AoView(_AO_NS)
     if str(_HERE.parent) not in sys.path:
         sys.path.insert(0, str(_HERE.parent))
-    import ai_ops
-    return ai_ops
+    import core
+    return core._installer_view(_AO_NS)
 
 
 def _core():

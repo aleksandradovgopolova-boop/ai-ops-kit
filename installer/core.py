@@ -20,6 +20,36 @@ _SUBHUBS = ("version_ops", "delivery_ops", "managed_state", "asset_ops", "team_s
 _loaded = {}
 
 
+
+class _NamespaceView:
+    """Attribute access to the live ai_ops namespace; reads never copy it."""
+    __slots__ = ("_d",)
+
+    def __init__(self, namespace):
+        object.__setattr__(self, "_d", namespace)
+
+    def __getattr__(self, name):
+        try:
+            return self._d[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+
+class _WritableNamespaceView(_NamespaceView):
+    __slots__ = ()
+
+    def __setattr__(self, name, value):
+        self._d[name] = value
+
+
+def _installer_view(namespace, *, writable=False):
+    """Keep satellite and live-core namespace selection at their call sites."""
+    if namespace is not None:
+        return (_WritableNamespaceView if writable else _NamespaceView)(namespace)
+    import ai_ops
+    return ai_ops
+
+
 def _load(name):
     mod = _loaded.get(name)
     if mod is None:

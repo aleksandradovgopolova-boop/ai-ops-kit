@@ -84,6 +84,50 @@ def ai_ops():
     return _load_installer()
 
 
+
+def test_installer_namespace_views_preserve_write_permissions(ai_ops, monkeypatch):
+    core = ai_ops._core()
+    namespace = {"REPO_ROOT": KIT}
+    readonly = core._installer_view(namespace)
+    writable = core._installer_view(namespace, writable=True)
+    assert readonly.REPO_ROOT == KIT
+    with pytest.raises(AttributeError):
+        readonly.REPO_ROOT = KIT / "other"
+    with pytest.raises(AttributeError):
+        _ = writable.absent
+    writable.REPO_ROOT = KIT / "updated"
+    assert namespace["REPO_ROOT"] == KIT / "updated"
+    assert readonly.REPO_ROOT == KIT / "updated"
+    monkeypatch.setitem(sys.modules, "ai_ops", ai_ops)
+    assert core._installer_view(None) is ai_ops
+
+
+def test_installer_subhub_does_not_freeze_an_old_namespace(ai_ops, monkeypatch):
+    core = ai_ops._core()
+    delivery = core._load("delivery_ops")
+    first = {"REPO_ROOT": KIT / "first"}
+    second = {"REPO_ROOT": KIT / "second"}
+    monkeypatch.setattr(core, "_AO_NS", first)
+    assert delivery._ao().REPO_ROOT == first["REPO_ROOT"]
+    monkeypatch.setattr(core, "_AO_NS", second)
+    assert delivery._ao().REPO_ROOT == second["REPO_ROOT"]
+    delivery._ao().REPO_ROOT = KIT / "changed"
+    assert second["REPO_ROOT"] == KIT / "changed"
+    assert first["REPO_ROOT"] == KIT / "first"
+
+
+def test_installer_satellite_keeps_its_own_namespace(ai_ops, monkeypatch):
+    core = ai_ops._core()
+    setup = ai_ops._setup_ops()
+    local = {"REPO_ROOT": KIT / "setup"}
+    monkeypatch.setattr(setup, "_AO_NS", local)
+    monkeypatch.setattr(core, "_AO_NS", {"REPO_ROOT": KIT / "core"})
+    assert setup._ao().REPO_ROOT == local["REPO_ROOT"]
+    setup._ao().REPO_ROOT = KIT / "new"
+    assert local["REPO_ROOT"] == KIT / "new"
+    assert core._AO_NS["REPO_ROOT"] == KIT / "core"
+
+
 def test_child_gets_a_runnable_entry_point(installed):
     """НАХОДКА РЕВЬЮ, ломавшая обещание слоя коммуникации на ПЕРВОЙ команде: все подсказки кита
     печатали `ai-ops …`, а такой команды не существует — ни `console_scripts`, ни файла. Владелец

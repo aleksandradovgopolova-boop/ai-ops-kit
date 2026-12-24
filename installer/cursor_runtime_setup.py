@@ -12,28 +12,11 @@ COMM_MARK_BEGIN = "<!-- AI-OPS-COMMUNICATION-POLICY:BEGIN — управляет
 COMM_MARK_END = "<!-- AI-OPS-COMMUNICATION-POLICY:END -->"
 
 
-class _AoView:
-    __slots__ = ("_d",)
-
-    def __init__(self, d):
-        object.__setattr__(self, "_d", d)
-
-    def __getattr__(self, name):
-        try:
-            return self._d[name]
-        except KeyError:
-            raise AttributeError(name) from None
-
-
 def _ao():
     if str(_HERE.parent) not in sys.path:
         sys.path.insert(0, str(_HERE.parent))
     import core
-    ns = core._AO_NS
-    if ns is not None:
-        return _AoView(ns)
-    import ai_ops
-    return ai_ops
+    return core._installer_view(core._AO_NS)
 
 
 def _core():

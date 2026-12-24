@@ -273,3 +273,5 @@
 - [Выпуск не ждёт пульт](release-unblock-dashboard.md).
 
 - [Сокращение поставки и повторных тестов](lean-child-delivery.md).
+
+- [Единый доступ к состоянию установщика](4.20-installer-namespace.md).
