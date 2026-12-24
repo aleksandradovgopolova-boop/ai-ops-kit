@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -21,8 +22,7 @@ def command(root, *args):
                           cwd=root, env=env, capture_output=True, text=True, timeout=150)
 
 
-@pytest.fixture
-def installed(tmp_path):
+def _install(tmp_path):
     from installer import uninstall_ops
     if not uninstall_ops._supported():
         pytest.skip('descriptor-safe apply is explicitly unsupported on this platform')
@@ -41,6 +41,34 @@ def installed(tmp_path):
     return root, original
 
 
+@pytest.fixture
+def fresh_installed(tmp_path):
+    return _install(tmp_path)
+
+
+@pytest.fixture(scope='module')
+def installed_seed(tmp_path_factory):
+    from installer import uninstall_ops as u
+    base = tmp_path_factory.mktemp('uninstall-seed')
+    current, seed = base / 'current', base / 'pristine'
+    root, original = _install(current)
+    record = u._read_record(root)
+    # Ownership is bound to the absolute root; an update stamp also binds inode/ctime.
+    assert record['root'] == str(root.resolve()) and record['update_stamp'] is None
+    shutil.copytree(current, seed, symlinks=True)
+    return current, seed, root, original
+
+
+@pytest.fixture
+def installed(installed_seed):
+    current, seed, root, original = installed_seed
+    # Restore the entire isolated parent, including the private Git ledger, at its own path.
+    # Never adjust the ledger or share inodes; a test may mutate siblings and install modes.
+    shutil.rmtree(current)
+    shutil.copytree(seed, current, symlinks=True)
+    return root, dict(original)
+
+
 def preview(root):
     before = _tree_digest(root)
     result = command(root, 'uninstall')
@@ -51,8 +79,8 @@ def preview(root):
     return digest.group(1)
 
 
-def test_preview_then_apply_removes_real_kit_and_preserves_owner(installed):
-    root, original = installed
+def test_preview_then_apply_removes_real_kit_and_preserves_owner(fresh_installed):
+    root, original = fresh_installed
     own = root / '.ai/custom/owner.txt'
     own.write_bytes(b'never delete')
     project = root / '.ai/project/owner.txt'
@@ -290,8 +318,8 @@ def test_optional_undo_snapshot_does_not_block_existing_owner_skill_alias(tmp_pa
     assert refusal.returncode == 2 and _tree_digest(root) == before
 
 
-def test_stock_update_keeps_original_uninstall_baseline(installed):
-    root, original = installed
+def test_stock_update_keeps_original_uninstall_baseline(fresh_installed):
+    root, original = fresh_installed
     result = command(root, 'update', '--in-place', '--allow-untagged')
     assert result.returncode == 0, result.stdout + result.stderr
     digest = preview(root)
@@ -302,8 +330,8 @@ def test_stock_update_keeps_original_uninstall_baseline(installed):
         assert (root / name).read_bytes() == body
 
 
-def test_update_never_adopts_owner_changes_as_kit_owned(installed):
-    root, _ = installed
+def test_update_never_adopts_owner_changes_as_kit_owned(fresh_installed):
+    root, _ = fresh_installed
     path = root / 'CLAUDE.md'
     path.write_bytes(path.read_bytes() + b'\n# owner added after init\n')
     result = command(root, 'update', '--in-place', '--allow-untagged')
@@ -314,9 +342,9 @@ def test_update_never_adopts_owner_changes_as_kit_owned(installed):
     assert refusal.returncode == 2 and _tree_digest(root) == before
 
 
-def test_reinstall_after_successful_uninstall_keeps_history(installed):
+def test_reinstall_after_successful_uninstall_keeps_history(fresh_installed):
     from installer import uninstall_ops as u
-    root, original = installed
+    root, original = fresh_installed
     first = preview(root)
     assert command(root, 'uninstall', '--apply', '--quiescent-window', '--plan-sha256', first).returncode == 0
     assert command(root, 'init', '.').returncode == 0
@@ -473,11 +501,11 @@ def test_read_only_git_bookkeeping_does_not_block_normal_init(tmp_path):
         private.chmod(0o700)
 
 
-def test_read_only_git_bookkeeping_does_not_block_normal_update(installed):
+def test_read_only_git_bookkeeping_does_not_block_normal_update(fresh_installed):
     from installer import uninstall_ops as u
     if os.geteuid() == 0:
         pytest.skip('requires real POSIX directory permissions')
-    root, _ = installed
+    root, _ = fresh_installed
     private = u._store(root).parent
     previous = u._store(root).read_bytes()
     private.chmod(0o500)
