@@ -378,11 +378,10 @@ assert sys.argv[sys.argv.index("--target")+1]==os.environ["HEAD_SHA"]
 with Path(os.environ["EVENTS"]).open("a") as stream: stream.write("tag\\n")
 ''', encoding="utf-8")
     fake_gh.chmod(0o755)
-    # Окно «готов» на пульте (#1446) ничего не решает и ходит в сеть — вне этой проверки гейтов.
     # Гейт — своя джоба (2026-12-07): её run-блок исполняется первым, и `release` стартует только
     # после её success (needs + if, проверено выше и в test_release_gates) — здесь это `&&`.
     commands = gate_run + "\n" + "\n".join(
-        step.get("run", "") for step in steps[first:last+1] if step.get("id") != "ready_window")
+        step.get("run", "") for step in steps[first:last+1])
     assert "needs.mutation-gate.result == 'success'" in str(jobs["release"]["if"])
     commands = commands.replace("/tmp/notes.md", str(tmp_path / "notes.md"))
     env = {**os.environ, "PATH": str(bindir) + os.pathsep + os.environ["PATH"],

@@ -270,3 +270,4 @@
 - [#1434 — незавершающая отметка native-прогресса](1434-nonterminal-checkpoint.md)
 
 - [Устойчивость CI к дефициту раннеров — #1806](ci-runner-resilience.md).
+- [Выпуск не ждёт пульт](release-unblock-dashboard.md).
