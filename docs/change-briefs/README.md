@@ -300,3 +300,5 @@
 - [Однократные реальные прогоны вместо повторного сбора](4.20-single-pass-quality-probes.md).
 
 - [Одно разрешение пути файла при разделении коллекции](4.20-single-pass-collection-partition.md).
+
+- [Границы пакетов: измерение фактической поставки](4.20-package-delivery-observability.md).
