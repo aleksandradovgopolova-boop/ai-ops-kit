@@ -1,4 +1,4 @@
-"""Заземление цитат и разбор диффа: `_ground_quote` / `_post_state` / `_diff_by_file` (разрез test_acceptance_verify.py).
+"""Заземление цитат и разбор диффа: `_ground_quote` / `_diff_by_file` (разрез test_acceptance_verify.py).
 
 Отколото от test_acceptance_verify.py тем же приёмом, что #438/#464. Здесь — механика, на которую
 опирается сверка: что считается ОСНОВАНИЕМ цитаты (тело ханка, а не сообщение коммита и не `--stat`),
@@ -11,7 +11,7 @@ from __future__ import annotations
 from ai_ops_kit.engine import acceptance_verify as av
 
 
-def test_prose_after_a_truncated_diff_is_not_evidence(tmp_path):
+def test_prose_after_a_truncated_diff_is_not_evidence():
     """Четвёртое ревью PR #118: инвариант «основанием может быть только тело ханка» должен держаться КОДОМ.
 
     Правка про `\\ No newline` убрала закрытие ханка на неизвестном префиксе — и проза после
@@ -24,7 +24,9 @@ def test_prose_after_a_truncated_diff_is_not_evidence(tmp_path):
            "... [дифф усечён на 14000 симв.]\n"
            "-это не дифф\n+и это не дифф\n")
 
-    post, removed = av._post_state(ctx)
+    by_file = av._diff_by_file(ctx)
+    assert set(by_file) == {"f.txt"}
+    post, removed = by_file["f.txt"]
 
     assert "новое" in post and "старое" in removed, "тело ханка потеряно"
     assert "и это не дифф" not in post, f"проза после усечения стала содержимым: {post!r}"
@@ -88,7 +90,7 @@ def test_a_source_path_variant_does_not_lose_the_proof(tmp_path):
         assert basis == "absence-proof", f"{src}: основание потеряно ({basis}, {why})"
 
 
-def test_a_no_newline_marker_does_not_hide_the_added_line(tmp_path):
+def test_a_no_newline_marker_does_not_hide_the_added_line():
     """Третье ревью PR #118: `\\ No newline at end of file` обрывал ханк.
 
     Git ставит эту строку МЕЖДУ удалённым и добавленным вариантом последней строки файла. Прежний
@@ -99,13 +101,15 @@ def test_a_no_newline_marker_does_not_hide_the_added_line(tmp_path):
     ctx = ("diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1,2 +1,2 @@\n"
            " оставили\n-старый хвост\n\\ No newline at end of file\n+новый хвост здесь\n")
 
-    post, removed = av._post_state(ctx)
+    by_file = av._diff_by_file(ctx)
+    assert set(by_file) == {"f.txt"}
+    post, removed = by_file["f.txt"]
 
     assert "новый хвост здесь" in post, f"добавленная строка потеряна: {post!r}"
     assert "старый хвост" in removed
 
 
-def test_diff_content_that_looks_like_a_file_header_survives(tmp_path):
+def test_diff_content_that_looks_like_a_file_header_survives():
     """Третье ревью: удалённая строка `-- комментарий` рендерится как `--- …` и убивала ханк.
 
     Отсекать заголовки по префиксу можно только ВНЕ ханка: внутри ханка `--- ` — это удалённая
@@ -115,7 +119,9 @@ def test_diff_content_that_looks_like_a_file_header_survives(tmp_path):
     ctx = ("diff --git a/q.sql b/q.sql\n--- a/q.sql\n+++ b/q.sql\n@@ -1,2 +1,2 @@\n"
            " select 1\n--- old sql comment\n+select 2\n+public/media added here\n")
 
-    post, removed = av._post_state(ctx)
+    by_file = av._diff_by_file(ctx)
+    assert set(by_file) == {"q.sql"}
+    post, removed = by_file["q.sql"]
 
     assert "select 2" in post and "public/media added here" in post, f"тело ханка потеряно: {post!r}"
     assert "- old sql comment" in removed
