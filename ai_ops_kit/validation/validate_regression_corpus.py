@@ -20,6 +20,13 @@ from pathlib import Path
 
 import yaml
 
+try:
+    from ai_ops_kit.validation import _bootstrap  # noqa: F401
+except ImportError:
+    import _bootstrap  # noqa: F401
+
+from ai_ops_kit.checks.registry_scan import check_yaml_registry  # noqa: E402
+
 PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is_file()),
             Path(__file__).resolve().parents[1])
 SCHEMA = PKG / "schemas" / "regression-case.schema.json"
@@ -75,23 +82,7 @@ def check(data: dict):
 
 
 def check_registry(d: Path):
-    errors, ids = [], set()
-    for f in sorted(Path(d).glob("RC-*.yaml")) if Path(d).is_dir() else []:
-        try:
-            data = yaml.safe_load(f.read_text(encoding="utf-8"))
-        except yaml.YAMLError as ex:
-            errors.append(f"{f.name}: не парсится YAML ({ex})")
-            continue
-        for x in check(data):
-            errors.append(f"{f.name}: {x}")
-        fid = (data or {}).get("failure_id")
-        if isinstance(fid, str):
-            if f.stem != fid:
-                errors.append(f"{f.name}: имя файла != failure_id ({fid})")
-            if fid in ids:
-                errors.append(f"дубликат failure_id {fid}")
-            ids.add(fid)
-    return errors, ids
+    return check_yaml_registry(d, "RC-*.yaml", "failure_id", check)
 
 
 def taxonomy(d: Path):
@@ -100,9 +91,11 @@ def taxonomy(d: Path):
     repeated, structural = 0, 0
     for f in sorted(Path(d).glob("RC-*.yaml")) if Path(d).is_dir() else []:
         try:
-            data = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+            data = yaml.safe_load(f.read_text(encoding="utf-8"))
         except yaml.YAMLError:
             continue
+        if not isinstance(data, dict):
+            continue  # check_registry уже сообщает об ошибке типа; сводку не фабрикуем
         by_layer[data.get("affected_layer")] = by_layer.get(data.get("affected_layer"), 0) + 1
         by_status[data.get("status")] = by_status.get(data.get("status"), 0) + 1
         if isinstance(data.get("occurrences"), int) and data["occurrences"] >= 2:

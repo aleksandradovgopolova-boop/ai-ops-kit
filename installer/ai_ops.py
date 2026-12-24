@@ -85,19 +85,23 @@ MANAGED = AI_DIR / "managed"
 # Сателлит установщика рядом; installer/ — не пакет. Грузим ЛЕНИВО (внутри функции доставки), а не на
 # уровне модуля: `deliver_assets` бежит в РОДИТЕЛЕ при установке (сателлит на месте), а из копии дочки
 # ai_ops.py может запускаться БЕЗ него — модульный импорт повесил бы даже copy-guard.
-def _plan_merge_setup():
+def _load_sibling(name, *, bind=False):
+    """Lazy sibling import; bind the live installer namespace only when required."""
     if str(HERE.parent) not in sys.path:
         sys.path.insert(0, str(HERE.parent))
-    import plan_merge_setup
-    return plan_merge_setup
+    module = __import__(name)
+    if bind:
+        module._AO_NS = globals()
+    return module
+
+
+def _plan_merge_setup():
+    return _load_sibling("plan_merge_setup")
 
 
 def _lint_hook_setup():
     """Сателлит регистрации хука линта в .claude/settings.json (installer/lint_hook_setup.py)."""
-    if str(HERE.parent) not in sys.path:
-        sys.path.insert(0, str(HERE.parent))
-    import lint_hook_setup
-    return lint_hook_setup
+    return _load_sibling("lint_hook_setup")
 
 
 # Сателлиты `ci_setup`/`child_scaffolding` читают глобалы установщика (PKG, AI_DIR, manifest,
@@ -108,72 +112,41 @@ def _lint_hook_setup():
 # свой `_ao()`. Тот же ленивый sibling-импорт, что у _plan_merge_setup (модульный вешал бы copy-guard).
 def _ci_setup():
     """Сателлит синхронизации CI-workflow (installer/ci_setup.py)."""
-    if str(HERE.parent) not in sys.path:
-        sys.path.insert(0, str(HERE.parent))
-    import ci_setup
-    ci_setup._AO_NS = globals()
-    return ci_setup
+    return _load_sibling("ci_setup", bind=True)
 
 
 def _child_scaffolding():
     """Сателлит скаффолдинга/сидинга дочки (installer/child_scaffolding.py)."""
-    if str(HERE.parent) not in sys.path:
-        sys.path.insert(0, str(HERE.parent))
-    import child_scaffolding
-    child_scaffolding._AO_NS = globals()
-    return child_scaffolding
+    return _load_sibling("child_scaffolding", bind=True)
 
 
 def _doctor():
     """Сателлит диагностики — команда `doctor` (installer/doctor.py)."""
-    if str(HERE.parent) not in sys.path:
-        sys.path.insert(0, str(HERE.parent))
-    import doctor
-    doctor._AO_NS = globals()
-    return doctor
+    return _load_sibling("doctor", bind=True)
 
 
 def _aux_commands():
     """Сателлит вспомогательных подкоманд `ai-ops` (installer/aux_commands.py)."""
-    if str(HERE.parent) not in sys.path:
-        sys.path.insert(0, str(HERE.parent))
-    import aux_commands
-    aux_commands._AO_NS = globals()
-    return aux_commands
+    return _load_sibling("aux_commands", bind=True)
 
 
 def _update_ops():
     """Сателлит команд обновления/статуса/диффа (installer/update_ops.py)."""
-    if str(HERE.parent) not in sys.path:
-        sys.path.insert(0, str(HERE.parent))
-    import update_ops
-    update_ops._AO_NS = globals()
-    return update_ops
+    return _load_sibling("update_ops", bind=True)
 
 
 def _selftest_ops():
     """Сателлит offline self-test установщика (installer/selftest_ops.py)."""
-    if str(HERE.parent) not in sys.path:
-        sys.path.insert(0, str(HERE.parent))
-    import selftest_ops
-    selftest_ops._AO_NS = globals()
-    return selftest_ops
+    return _load_sibling("selftest_ops", bind=True)
 
 
 def _setup_ops():
     """Сателлит команд установки init/setup (installer/setup_ops.py)."""
-    if str(HERE.parent) not in sys.path:
-        sys.path.insert(0, str(HERE.parent))
-    import setup_ops
-    setup_ops._AO_NS = globals()
-    return setup_ops
+    return _load_sibling("setup_ops", bind=True)
 
 
 def _uninstall_ops():
-    if str(HERE.parent) not in sys.path:
-        sys.path.insert(0, str(HERE.parent))
-    import uninstall_ops
-    return uninstall_ops
+    return _load_sibling("uninstall_ops")
 
 
 def _print_validator_results(results):
@@ -186,11 +159,7 @@ def _core():
     монолита ленивым sibling-импортом; читает живые глобалы ЭТОГО экземпляра через свой `_ao()`
     (загрузчик кладёт туда `globals()`). Тот же приём, что у сателлитов выше; модульный импорт
     повесил бы запуск из одинокой копии дочки, поэтому импорт ленивый."""
-    if str(HERE.parent) not in sys.path:
-        sys.path.insert(0, str(HERE.parent))
-    import core
-    core._AO_NS = globals()
-    return core
+    return _load_sibling("core", bind=True)
 
 
 def __getattr__(name):

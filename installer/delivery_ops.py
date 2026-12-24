@@ -381,6 +381,8 @@ RUNTIME_VALIDATORS = frozenset({
 # дочке нужны. Список ЯВНЫЙ по тому же правилу, что DEV_ONLY_PREFIXES: исключение из поставки не
 # должно быть побочным эффектом (`test_managed_set_excludes_are_declared_not_implicit`).
 DEV_ONLY_FILES = frozenset({
+    # Обход реестров BudgetContract/RegressionCase/FeatureLearning — только parent-CI.
+    "ai_ops_kit/checks/registry_scan.py",
     # PARK #589: отрицательный qualification-эксперимент остаётся в parent; рабочих вызовов нет.
     "ai_ops_kit/security/security_review_cascade.py",
     # Только контроль dev-инструментов и экспериментальная квалификация материнского кита.

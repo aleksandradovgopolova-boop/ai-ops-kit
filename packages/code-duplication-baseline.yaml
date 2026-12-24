@@ -8,10 +8,6 @@ kind: code-duplication-ratchet
 scan_root: ai_ops_kit
 min_stmts: 10
 groups:
-  - key: 4c0bc0e2f11c262c
-    members:
-      - ai_ops_kit/validation/validate_budget_contract.py::check_registry
-      - ai_ops_kit/validation/validate_regression_corpus.py::check_registry
   - key: 89d90017b17e6b6b
     members:
       - ai_ops_kit/engops/branch_policy.py::policy_from_config
