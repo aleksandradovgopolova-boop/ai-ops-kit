@@ -50,12 +50,12 @@ def measure(root: Path, spec: dict, extra=(), targets=None, timeout=TIMEOUT_S) -
 
 
 def _say(root: Path, msg: dict) -> None:
-    from ai_ops_kit.ui import presenter
+    from ai_ops_kit.ui import presenter_core as presenter
     print(presenter.render(msg, audience=presenter.audience_from_config(root)))
 
 
 def _message(*args, **kwargs) -> dict:
-    from ai_ops_kit.ui import presenter
+    from ai_ops_kit.ui import presenter_core as presenter
     return presenter.message(*args, **kwargs)
 
 

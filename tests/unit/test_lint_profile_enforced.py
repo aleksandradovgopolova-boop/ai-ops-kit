@@ -359,17 +359,50 @@ def test_hook_reports_project_linter_and_profile_together(lh, tmp_path, monkeypa
 
 # ── (b) шаг CI ───────────────────────────────────────────────────────────────────────────────────
 
-def test_ci_is_red_on_growth_and_green_after_the_fix(lh, tmp_path, monkeypatch):
+def test_ci_is_red_on_growth_and_green_after_the_fix(tmp_path):
+    """Изолированная минимальная compact-поставка исполняет CI, а не код родителя."""
+    import ambient
+    from installer.delivery_ops import managed_content, managed_set
+
     root = _child(tmp_path)
-    monkeypatch.setattr(lh, "_run", lambda argv, cwd: (0, ""))      # линтер проекта — чисто
-    new = root / "src" / "new.ts"
-    new.write_text("const ИМЯ = 2;\n", encoding="utf-8")
-    code, lines = lh.run_ci(root)
-    text = "\n".join(lines)
-    assert code == 1 and "::error::профиль стиля AI Ops" in text and "src/new.ts" in text, text
-    new.unlink()
-    code, lines = lh.run_ci(root)
-    assert code == 0 and any("lint-profile check` — пройдено" in ln for ln in lines), lines
+    (root / ".ai-ops.yaml").write_text("install_profile: minimal\n", encoding="utf-8")
+    managed = root / ".ai/managed"
+    for source, rel in managed_set(root):
+        target = managed / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(managed_content(rel, source.read_bytes()))
+    assert (managed / "templates/lint/profiles.yaml").is_file()
+    assert (managed / "ai_ops_kit/ui/presenter_core.py").is_file()
+    assert not (managed / "ai_ops_kit/ui/presenter.py").exists()
+    code = r"""
+import importlib.util
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+managed = (root / ".ai/managed").resolve()
+sys.path.insert(0, str(managed))
+spec = importlib.util.spec_from_file_location("hook", managed / "templates/runtime/lint_hook.py")
+lh = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = lh
+spec.loader.exec_module(lh)
+from ai_ops_kit.cli import lint_profile_cli
+assert Path(lint_profile_cli.__file__).resolve().is_relative_to(managed)
+lh._run = lambda argv, cwd: (0, "")  # только линтер проекта имитирован; профиль исполняется
+new = root / "src/new.ts"
+new.write_text("const ИМЯ = 2;\n", encoding="utf-8")
+code, lines = lh.run_ci(root)
+text = "\n".join(lines)
+assert code == 1 and "::error::профиль стиля AI Ops" in text and "src/new.ts" in text, text
+new.unlink()
+code, lines = lh.run_ci(root)
+assert code == 0 and any("lint-profile check` — пройдено" in ln for ln in lines), lines
+(root / "node_modules/.bin/eslint").unlink()
+code, lines = lh.run_ci(root)
+assert code == 1 and "::error::профиль стиля AI Ops" in "\n".join(lines), lines
+assert "ai_ops_kit.ui.presenter" not in sys.modules
+"""
+    result = ambient.run(["-B", "-c", code, root], tmp_path, tmp_path, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_ci_without_a_profile_adds_only_a_plain_line(lh, tmp_path, monkeypatch):
