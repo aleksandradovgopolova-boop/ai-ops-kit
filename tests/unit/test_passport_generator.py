@@ -7,6 +7,7 @@ from __future__ import annotations
 import pytest
 
 from ai_ops_kit.planning import artifact_registry as AR
+from ai_ops_kit.planning import artifact_sections as AS
 from ai_ops_kit.planning import passport_generator as PG
 from ai_ops_kit.planning import product_templates as PT
 
@@ -42,8 +43,8 @@ class TestGeneratedPassport:
     def test_content_filled_not_just_headers(self, tmp_path):
         r = _repo(tmp_path)
         text = PG.generate(r, reg=REG)
-        filled, empty = PG.is_filled(text, REQUIRED)
-        assert filled, f"пустые разделы: {empty}"
+        empty = [s for s in AS.section_states(text, REQUIRED) if s["state"] != AS.FILLED]
+        assert not empty, f"пустые разделы: {empty}"
 
     def test_facts_from_real_files(self, tmp_path):
         r = _repo(tmp_path)
@@ -60,9 +61,8 @@ class TestFailClosed:
     def test_headers_only_not_filled(self):
         stub = "<!-- template-version: 1 -->\n# Product Passport\n" + \
                "".join(f"## {s}\n" for s in REQUIRED)
-        filled, empty = PG.is_filled(stub, REQUIRED)
-        assert not filled
-        assert set(empty) == set(REQUIRED)
+        states = AS.section_states(stub, REQUIRED)
+        assert {s["name"] for s in states if s["state"] == AS.EMPTY} == set(REQUIRED)
 
     def test_empty_repo_honest_unknowns(self, tmp_path):
         secs = PG.sections(tmp_path)
@@ -228,8 +228,8 @@ class TestMergeOwnerSections:
     def test_still_structurally_filled(self, tmp_path):
         r, existing = self._owned(tmp_path)
         merged = PG.merge_owner_sections(existing, PG.generate(r, reg=REG), reg=REG)
-        filled, empty = PG.is_filled(merged, REQUIRED)
-        assert filled, f"пустые разделы после merge: {empty}"
+        empty = [s for s in AS.section_states(merged, REQUIRED) if s["state"] != AS.FILLED]
+        assert not empty, f"пустые разделы после merge: {empty}"
 
 
 # ── здоровье «Продукт» читается из СОСТОЯНИЯ, а не зашито «нет метрик» ─────────────

@@ -30,37 +30,11 @@ _HERE = Path(__file__).resolve()
 _AO_NS = None
 
 
-class _AoView:
-    """Атрибутный доступ (чтение и запись) к namespace-словарю установщика (`ai_ops.__dict__`)."""
-    __slots__ = ("_d",)
-
-    def __init__(self, d):
-        object.__setattr__(self, "_d", d)
-
-    def __getattr__(self, name):
-        try:
-            return self._d[name]
-        except KeyError:
-            raise AttributeError(name) from None
-
-    def __setattr__(self, name, value):
-        self._d[name] = value
-
-
 def _ao():
-    """Модуль установщика через живой экземпляр, хранимый на ФАСАДЕ (`core._AO_NS`) — ЕДИНЫЙ источник
-    истины. Своя копия `_AO_NS` замораживалась бы, если бы ссылку на функцию под-хаба кто-то закэшировал
-    в обход фасадного `__getattr__` (так делает monkeypatch на фасаде в тестах) — тогда `_load` не
-    переставил бы её, и под-хаб читал бы устаревший экземпляр установщика. Фасад же переставляется на
-    КАЖДОМ обращении `ai_ops.__getattr__`/`_core()`."""
     if str(_HERE.parent) not in sys.path:
         sys.path.insert(0, str(_HERE.parent))
     import core
-    ns = core._AO_NS
-    if ns is not None:
-        return _AoView(ns)
-    import ai_ops
-    return ai_ops
+    return core._installer_view(core._AO_NS, writable=True)
 
 
 def _core():
@@ -407,6 +381,12 @@ RUNTIME_VALIDATORS = frozenset({
 # дочке нужны. Список ЯВНЫЙ по тому же правилу, что DEV_ONLY_PREFIXES: исключение из поставки не
 # должно быть побочным эффектом (`test_managed_set_excludes_are_declared_not_implicit`).
 DEV_ONLY_FILES = frozenset({
+    # PARK #589: отрицательный qualification-эксперимент остаётся в parent; рабочих вызовов нет.
+    "ai_ops_kit/security/security_review_cascade.py",
+    # Только контроль dev-инструментов и экспериментальная квалификация материнского кита.
+    "registry/enforcement-inventory.yaml",
+    "schemas/model-bench-result.schema.json",
+    "schemas/promotion-qualification-plan.schema.json",
     # #1404: внешний отчёт требует полный checkout; dispatcher дочки отказывает до импорта.
     "ai_ops_kit/cli/result_audit.py",
     # 20.08.2026, работа `release-claims-stays-in-the-kit`. Замер: `registry/release-claims.yaml`

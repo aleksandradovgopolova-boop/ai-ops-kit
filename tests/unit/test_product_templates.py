@@ -57,13 +57,15 @@ class TestFailClosed:
         tdir = tmp_path / "templates" / "product-layer"
         tdir.mkdir(parents=True)
         (tdir / "PRODUCT_PASSPORT.md").write_text(
-            "<!-- template-version: 1 -->\n# П\n## Owner и команда\n", encoding="utf-8")
+            "<!-- template-version: 1 -->\n# П\n## Owner и команда\n"
+            "<!--\n## Риски и зависимости\nнет реального раздела\n-->\n", encoding="utf-8")
         reg = {"registry_type": "artifact-registry", "artifacts": [{
             "id": "product_passport", "kind": "document", "format": "markdown",
             "template": {"path": "templates/product-layer/PRODUCT_PASSPORT.md", "version": 1},
-            "structure": {"required_sections": ["Owner и команда", "Риски и зависимости"]}}]}
+            "structure": {"required_sections": ["Owner и команда", "Риски и зависимости", "Отсутствующий"]}}]}
         errs = PT.check(reg, pkg_root=tmp_path)
         assert any("Риски и зависимости" in x for x in errs)
+        assert any("Отсутствующий" in x for x in errs)
 
     def test_version_bump_without_migration_is_flagged(self, tmp_path):
         tdir = tmp_path / "templates" / "product-layer"

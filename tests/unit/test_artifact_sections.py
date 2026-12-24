@@ -23,7 +23,7 @@ def test_three_states_are_distinguished():
         "# Doc\n\n"
         "## Context\nреальное содержание тут\n\n"
         "## Components\n<!-- только подсказка, тела нет -->\n\n"
-        # 'Failure Modes' отсутствует вовсе
+        "<!--\n## Failure Modes\nтолько комментарий\n-->\n"
     )
     states = {x["name"]: x["state"] for x in AS.section_states(
         text, ["Context", "Components", "Failure Modes"])}

@@ -49,10 +49,11 @@ MIGRATIONS_DIR = PKG / "migrations" / "product-layer-templates"
 MISSING, INVALID, OUTDATED, VALID = "missing", "invalid", "outdated", "valid"
 
 _HEADER = re.compile(r"^#{1,6}\s+(.*\S)\s*$", re.MULTILINE)
+_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
 def _markdown_headers(text: str) -> list:
-    return [m.group(1).strip() for m in _HEADER.finditer(text)]
+    return [m.group(1).strip() for m in _HEADER.finditer(_HTML_COMMENT.sub("", text))]
 
 
 def _has_section(headers: list, section: str) -> bool:
@@ -66,7 +67,7 @@ def _empty_sections(text: str, sections: list) -> list:
 
     Комментарии и пустые строки телом не считаются: `is_file()` != заполнен. Отсутствующие разделы
     здесь НЕ учитываются — их ловит проверка структуры отдельно (отсутствие != пустота)."""
-    no_comments = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+    no_comments = _HTML_COMMENT.sub("", text)
     positions = [(m.group(1).strip(), m.start(), m.end()) for m in _HEADER.finditer(no_comments)]
     empty = []
     for sec in sections:

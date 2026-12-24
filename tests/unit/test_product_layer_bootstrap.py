@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from ai_ops_kit.planning import artifact_registry as AR
-from ai_ops_kit.planning import passport_generator as PG
+from ai_ops_kit.planning import artifact_sections as AS
 from ai_ops_kit.planning import product_templates as PT
 
 PKG = next(p for p in Path(__file__).resolve().parents if (p / "VERSION").is_file())
@@ -58,8 +58,8 @@ def test_bootstrap_passport_is_generated_and_filled(installer, tmp_path):
     installer._child_scaffolding()._seed_product_layer(r)
     passport = (r / ".ai-ops" / "PRODUCT_PASSPORT.md").read_text(encoding="utf-8")
     req = AR.artifact(REG, "product_passport")["structure"]["required_sections"]
-    filled, empty = PG.is_filled(passport, req)
-    assert filled, f"пустые разделы: {empty}"
+    empty = [s for s in AS.section_states(passport, req) if s["state"] != AS.FILLED]
+    assert not empty, f"пустые разделы: {empty}"
     assert "1.0.0" in passport                         # факт из VERSION, а не заготовка
 
 
