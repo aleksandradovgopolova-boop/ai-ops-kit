@@ -314,6 +314,7 @@
 - `templates/planning/ROADMAP.md`, `templates/planning/plan.yaml` — контур планирования для child (v3.35)
 - `templates/runtime/claude-communication.md` — адаптер политики коммуникации для CLAUDE.md (v3.35)
 - `templates/runtime/team-session.md`, `templates/runtime/team_hook.py` — общий канон и bootstrap экспериментального проектного подключения Claude/Codex (#1434)
+- `ai_ops_kit/lifecycle/project_session_config.py` — read-only контракт подключения командных hook, диагностика минимальной поставки
 - `ai_ops_kit/lifecycle/project_session.py` — привязка постановки, checkout и наблюдаемого запуска; локальное подтверждение не заменяет CI
 - `ai_ops_kit/cli/project_session.py`, `installer/team_setup.py` — lifecycle hooks, явный initial intake текущего Codex-агента и доставка ограниченных блоков/собственных hook-записей
 - `docs/change-briefs/1434-user-turn-continuation.md` — новый пользовательский ход в подтверждённом native handoff; приватные квитанции и инвалидация устаревших проверок.

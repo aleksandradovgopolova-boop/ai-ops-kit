@@ -77,6 +77,9 @@ def test_minimal_profile_is_rules_and_hooks_without_workflows(minimal):
     env = _env(home)
     doctor = subprocess.run(["sh", "./ai-ops", "doctor"], cwd=root, env=env, capture_output=True, text=True, encoding="utf-8")
     assert doctor.returncode == 0, doctor.stdout + doctor.stderr
+    lifecycle = root / ".ai/managed/ai_ops_kit/lifecycle"
+    assert (lifecycle / "project_session_config.py").is_file()
+    assert not (lifecycle / "project_session.py").exists(), "диагностика не требует исполнения командной сессии"
     [hook] = [h["command"] for g in json.loads((root / ".claude/settings.json").read_text(encoding="utf-8"))
               ["hooks"]["PostToolUse"] for h in g["hooks"]]
     lint = subprocess.run(["sh", "-c", hook], cwd=root, capture_output=True, text=True, encoding="utf-8",
@@ -139,7 +142,9 @@ def test_team_session_brings_its_hook_code(tmp_path):
     profile = _profile_module()
     (tmp_path / ".ai-ops.yaml").write_text("install_profile: minimal\nstandard: {team_session: required}\n", encoding="utf-8")
     assert "templates/runtime/team_hook.py" in profile.entrypoints(tmp_path)
-    assert len(profile.code_closure(KIT, profile.entrypoints(tmp_path))) > len(profile.code_closure(KIT))
+    closure = profile.code_closure(KIT, profile.entrypoints(tmp_path))
+    assert len(closure) > len(profile.code_closure(KIT))
+    assert {"ai_ops_kit/lifecycle/project_session.py", "ai_ops_kit/lifecycle/project_session_config.py"} <= closure
 
 
 def test_update_smoke_validators_are_entrypoints_of_the_minimal_profile():

@@ -172,8 +172,8 @@ def main():
     # Это проверка конфигурации; она не доказывает доверие runtime или использование
     # кита конкретной сессией (для этого нужна привязанная запись запуска).
     if (cfg.get("standard") or {}).get("team_session") == "required":
-        from ai_ops_kit.lifecycle import project_session
-        for problem in project_session.configuration_problems(REPO_ROOT):
+        from ai_ops_kit.lifecycle import project_session_config
+        for problem in project_session_config.configuration_problems(REPO_ROOT):
             fail("проектное подключение Claude/Codex", problem)
 
     if errors:
