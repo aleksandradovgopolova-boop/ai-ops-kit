@@ -298,3 +298,5 @@
 - [Единое извлечение ID из active-work](4.20-active-workitem-key.md).
 
 - [Однократные реальные прогоны вместо повторного сбора](4.20-single-pass-quality-probes.md).
+
+- [Одно разрешение пути файла при разделении коллекции](4.20-single-pass-collection-partition.md).
