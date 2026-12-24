@@ -321,18 +321,27 @@ def test_ready_can_be_observed_after_actual_gates_before_publication(release_cas
     assert result["published"]["version"] == "4.11.4"
 
 
-def test_release_pauses_to_publish_ready_before_tag():
-    """#1446: пульт пересобирается после всех гейтов и до тега, и это не становится гейтом."""
+def test_release_does_not_wait_for_dashboard_and_dashboard_reconciles():
+    """Pages is an observer, never a synchronous dependency of publication."""
     job = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))["jobs"]["release"]
     steps = job["steps"]
-    window = next(i for i, s in enumerate(steps) if s.get("id") == "ready_window")
-    gates = [i for i, s in enumerate(steps) if "pytest" in s.get("run", "")]
-    tag = next(i for i, s in enumerate(steps) if "gh release create" in s.get("run", ""))
-    step = steps[window]
-    assert max(gates) < window < tag
-    assert "pytest" not in step["run"] and step["continue-on-error"] is True
-    assert "gh workflow run status-dashboard.yml" in step["run"] and step["timeout-minutes"] <= 20
-    assert job["permissions"] == {"contents": "write", "actions": "write"}
+    gates = [i for i, step in enumerate(steps) if "pytest tests/unit/" in step.get("run", "")]
+    tag = next(i for i, step in enumerate(steps) if "gh release create" in step.get("run", ""))
+    assert len(gates) == 2 and tag == max(gates) + 1 == len(steps) - 1
+    assert set(job["needs"]) == {"check", "full-gate", "field-rehearsal", "mutation-gate"}
+    assert job["permissions"] == {"contents": "write"}
+    assert all(step.get("continue-on-error") is not True for step in steps)
+    for step in steps:
+        run = step.get("run", "")
+        assert not any(command in run for command in ("gh workflow run", "release_ready_window", "sleep ", "gh run watch"))
+    dashboard = yaml.safe_load((ROOT / ".github/workflows/status-dashboard.yml").read_text(encoding="utf-8"))
+    triggers = dashboard.get("on", dashboard.get(True))
+    assert "release" in triggers["workflow_run"]["workflows"]
+    assert triggers["workflow_run"]["types"] == ["completed"]
+    dash_steps = dashboard["jobs"]["build-and-deploy"]["steps"]
+    verify = next(i for i, step in enumerate(dash_steps) if "test_live_projection_is_current_before_deploy" in step.get("run", ""))
+    deploy = next(i for i, step in enumerate(dash_steps) if step.get("id") == "deploy")
+    assert verify < deploy and dash_steps[verify].get("continue-on-error") is not True
 
 
 @pytest.mark.parametrize("event", ["push", "workflow_dispatch"])

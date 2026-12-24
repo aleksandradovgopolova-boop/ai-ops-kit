@@ -435,7 +435,6 @@
 "tests/unit/test_release_plan_sources.py": 45.2,
 "tests/unit/test_release_plan_state.py": 0.2,
 "tests/unit/test_release_pr_gate.py": 0.0,
-"tests/unit/test_release_ready_window.py": 0.2,
 "tests/unit/test_replan_loop.py": 5.9,
 "tests/unit/test_repo_graph.py": 27.9,
 "tests/unit/test_repo_graph_excludes_kit_area.py": 0.0,
