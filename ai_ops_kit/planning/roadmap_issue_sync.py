@@ -214,8 +214,46 @@ def work_body(goal: str, work: dict) -> str:
                                     marker=f"<!-- roadmap-sync: {_work_key(goal, wid)} -->")
 
 
-def _canonical(body: str) -> str:
-    return (body or "").strip()
+class IssueReconciler:
+    """Общий lifecycle issue. Предметные ключи, тела, метки задаёт вызывающая сверка."""
+
+    def __init__(self, client: Client, parse, label: str, apply: bool):
+        self.client = client
+        self.label = label
+        self.apply = apply
+        self.by_key: dict[str, Issue] = {}
+        self.desired_keys: set[str] = set()
+        self.plan = SyncPlan()
+        for issue in client.list():
+            key = parse(issue)
+            # Открытая перекрывает закрытую при коллизии ключа.
+            if key is not None and (key not in self.by_key or issue.state == "open"):
+                self.by_key[key] = issue
+
+    def ensure(self, key: str, title: str, body: str) -> int | None:
+        self.desired_keys.add(key)
+        cur = self.by_key.get(key)
+        if cur is None:
+            number = self.client.create(title, body, [self.label]) if self.apply else None
+            self.plan.actions.append(Action("create", key, title, number))
+            return number
+        changed = (cur.body or "").strip() != (body or "").strip()
+        if cur.state == "closed" or changed:
+            if self.apply:
+                if cur.state == "closed":
+                    self.client.reopen(cur.number)
+                if changed:
+                    self.client.edit(cur.number, body)
+            self.plan.actions.append(Action("update", key, title, cur.number))
+        return cur.number
+
+    def finish(self) -> SyncPlan:
+        for key, issue in self.by_key.items():
+            if issue.state == "open" and key not in self.desired_keys:
+                if self.apply:
+                    self.client.close(issue.number)
+                self.plan.actions.append(Action("close", key, issue.title, issue.number))
+        return self.plan
 
 
 def _open_works_by_goal(plan_items: list[dict]) -> dict[str, list[dict]]:
@@ -252,64 +290,22 @@ def sync(report: dict, plan_items: list[dict], client: Client, apply: bool = Fal
     works_by = _open_works_by_goal(plan_items)
     waiting_by = _waiting_works_by_goal(plan_items)
 
-    existing = client.list()
-    by_key: dict[str, Issue] = {}
-    for iss in existing:
-        k = parse_key(iss)
-        if k is not None:
-            # Открытая перекрывает закрытую при коллизии ключа: сверяем с живой.
-            if k not in by_key or iss.state == "open":
-                by_key[k] = iss
-
-    plan = SyncPlan()
-    desired_keys: set[str] = set()
+    reconciler = IssueReconciler(client, parse_key, LABEL, apply)
 
     # 1) Подзадачи-работы: создаём/усыновляем, чтобы знать их номера для тел эпиков.
     work_number: dict[str, int | None] = {}
     for goal, _hz, _r, _t, _m in directions:
         for w in works_by.get(goal, []):
             key = _work_key(goal, w["id"])
-            desired_keys.add(key)
-            title = work_title(goal, w)
-            cur = by_key.get(key)
-            if cur is None:
-                body = work_body(goal, w)
-                if apply:
-                    num = client.create(title, body, [LABEL])
-                else:
-                    num = None
-                work_number[key] = num
-                plan.actions.append(Action("create", key, title, num))
-            else:
-                work_number[key] = cur.number
-                body = work_body(goal, w)
-                if cur.state == "closed" or _canonical(cur.body) != _canonical(body):
-                    if apply:
-                        client.edit(cur.number, body)
-                    plan.actions.append(Action("update", key, title, cur.number))
+            work_number[key] = reconciler.ensure(key, work_title(goal, w), work_body(goal, w))
 
     # 2) Эпики направлений: тело ссылается на номера подзадач.
     for goal, hz, reached, total, missing in directions:
         key = _epic_key(goal)
-        desired_keys.add(key)
         subs = [work_number.get(_work_key(goal, w["id"])) for w in works_by.get(goal, [])]
         title = epic_title(goal, dir_titles.get(goal))
         body = epic_body(goal, hz, reached, total, missing, subs, waiting_by.get(goal, []),
                          title=dir_titles.get(goal))
-        cur = by_key.get(key)
-        if cur is None:
-            num = client.create(title, body, [LABEL]) if apply else None
-            plan.actions.append(Action("create", key, title, num))
-        elif cur.state == "closed" or _canonical(cur.body) != _canonical(body):
-            if apply:
-                client.edit(cur.number, body)
-            plan.actions.append(Action("update", key, title, cur.number))
+        reconciler.ensure(key, title, body)
 
-    # 3) Устаревшие: наши issue (с ключом roadmap-sync) вне желаемого — закрыть (цель/работа ушла).
-    for key, iss in by_key.items():
-        if iss.state == "open" and key not in desired_keys:
-            if apply:
-                client.close(iss.number)
-            plan.actions.append(Action("close", key, iss.title, iss.number))
-
-    return plan
+    return reconciler.finish()

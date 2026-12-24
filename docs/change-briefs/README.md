@@ -280,3 +280,5 @@
 
 - [Один механизм ленивой загрузки сателлитов установщика](4.20-installer-lazy-loaders.md).
 - [Один обход YAML-реестров трёх parent-валидаторов](4.20-registry-scan.md).
+
+- [Единая сверка GitHub Issues для роадмапа и кандидатов](4.20-issue-reconciliation.md).

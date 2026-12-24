@@ -308,7 +308,7 @@ def _sync_issues(child_root, cands, apply: bool, js: bool) -> int:
     (код 2, «не проверено»), а НЕ пустой план с кодом 0. Адаптер `GhIssueClient` переиспользуем из
     roadmap_sync_cli — второго адаптера к `gh` не заводим."""
     import subprocess
-    from ai_ops_kit.cli.roadmap_sync_cli import GhIssueClient
+    from ai_ops_kit.cli.roadmap_sync_cli import GhIssueClient, render_sync_plan
     from ai_ops_kit.planning import candidate_issue_sync as sync_mod
     client = GhIssueClient(child_root, label=sync_mod.LABEL, description="Задача-кандидат (sync-issues)")
     try:
@@ -323,30 +323,10 @@ def _sync_issues(child_root, cands, apply: bool, js: bool) -> int:
     except subprocess.CalledProcessError as exc:
         return _sync_refusal(js, f"Команда GitHub CLI завершилась с кодом {exc.returncode}",
                              "Проверьте соединение и доступ к репозиторию через gh auth status.")
-    if js:
-        print(json.dumps({
-            "apply": apply, "in_sync": result.in_sync,
-            "create": [{"key": x.key, "title": x.title, "number": x.number} for x in result.creates],
-            "update": [{"key": x.key, "number": x.number} for x in result.updates],
-            "close": [{"key": x.key, "number": x.number} for x in result.closes],
-        }, ensure_ascii=False, indent=2))
-        return 0
-    if result.in_sync:
-        print("Трекер уже сведён с кандидатами — заводить и закрывать нечего.")
-        return 0
-    verb = "Выполнено" if apply else "План (сухой прогон)"
-    print(f"{verb}: завести {len(result.creates)}, обновить {len(result.updates)}, "
-          f"закрыть {len(result.closes)}. Issue — предложение; план не пишется.")
-    for x in result.creates:
-        tag = f"#{x.number}" if x.number else "(new)"
-        print(f"  + завести {tag}: {x.title}")
-    for x in result.updates:
-        print(f"  ~ обновить #{x.number}: {x.title}")
-    for x in result.closes:
-        print(f"  − закрыть #{x.number}: {x.title} (кандидат больше не открыт)")
-    if not apply:
-        print("\nЭто предпросмотр. Применить: `candidates sync-issues --apply`.")
-    return 0
+    return render_sync_plan(result, apply, js,
+                            in_sync_message="Трекер уже сведён с кандидатами — заводить и закрывать нечего.",
+                            closed_reason="кандидат больше не открыт", command="candidates sync-issues",
+                            suffix=" Issue — предложение; план не пишется.")
 
 
 def run_candidates(child_root, a) -> int:
