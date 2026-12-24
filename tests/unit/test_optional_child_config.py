@@ -124,19 +124,28 @@ def test_optional_readers_do_not_swallow_is_file_failure(tmp_path, monkeypatch, 
 
 
 @pytest.mark.unit
-def test_direct_environment_map_leaves_managed_tree_clean(tmp_path):
-    """R-39: прямой скрипт не пишет байткод в checksummed managed даже без env-флага."""
+@pytest.mark.parametrize("script,extra_files,args", [
+    ("checks/environment_map.py", (), ("--json",)),
+    ("engops/commit_policy.py", ("shared/secret_formats.py",),
+     ("--files", "src/app.py", "--message", "feat: WI-12 proof selftest", "--workitem", "WI-12", "--json")),
+])
+def test_direct_policy_cli_leaves_managed_tree_clean(tmp_path, script, extra_files, args):
+    """R-39: прямые скрипты не пишут байткод в checksummed managed даже без env-флага."""
     pkg = Path(__file__).resolve().parents[2] / "ai_ops_kit"
     managed = tmp_path / ".ai/managed/ai_ops_kit"
-    for rel in ("__init__.py", "checks/environment_map.py", "shared/__init__.py", "shared/child_config.py"):
+    for rel in ("__init__.py", script, "shared/__init__.py", "shared/child_config.py", *extra_files):
         dest = managed / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(pkg / rel, dest)
     (tmp_path / ".ai-ops.yaml").write_text(CONFIG, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
     before = {p.relative_to(managed): p.read_bytes() for p in managed.rglob("*") if p.is_file()}
-    result = subprocess.run([sys.executable, str(managed / "checks/environment_map.py"), str(tmp_path), "--json"],
+    result = subprocess.run([sys.executable, str(managed / script), str(tmp_path), *args],
                             cwd=tmp_path, env=env, text=True, capture_output=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert json.loads(result.stdout)["counts"]["declared"] == 2
+    report = json.loads(result.stdout)
+    if script == "checks/environment_map.py":
+        assert report["counts"]["declared"] == 2
+    else:
+        assert report["allowed"] is True
     assert {p.relative_to(managed): p.read_bytes() for p in managed.rglob("*") if p.is_file()} == before
