@@ -27,9 +27,7 @@ try:                                          # v3.34: валидатор дву
     from ai_ops_kit.validation import _bootstrap   # noqa: F401 — импорт пакетом (после pip install)
 except ImportError:                                # запуск скриптом: корня на пути ещё нет,
     import _bootstrap                              # noqa: F401 — и положить его может только он сам
-REPO_ROOT = Path.cwd()
 REG = PKG_ROOT / "registry"
-CI = PKG_ROOT / "validation"
 
 ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 SECRETISH_RE = re.compile(r"(AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{20,}|-----BEGIN)")

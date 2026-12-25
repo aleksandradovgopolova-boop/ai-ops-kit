@@ -3,12 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from validate_spec_coverage import (  # noqa: F401
-    PKG,
-    check,
-    json,
-    sys,
-)
+from validate_spec_coverage import check
 
 
 @pytest.fixture
@@ -39,14 +34,12 @@ class TestValidateSpecCoverage:
         assert any("SpecCoverage" in e for e in check({"kind": "x"}))
 
     def test_declined_without_note_produces_error(self, good_coverage):
-        bad_dec = json.loads(json.dumps(good_coverage))
-        bad_dec["sections"].append({"id": "x", "status": "declined"})
-        assert any("declined" in e for e in check(bad_dec))
+        good_coverage["sections"].append({"id": "x", "status": "declined"})
+        assert any("declined" in e for e in check(good_coverage))
 
     def test_missing_not_in_blocking_missing_produces_error(self, good_coverage):
-        bad_bm = json.loads(json.dumps(good_coverage))
-        bad_bm["sections"].append({"id": "y", "status": "missing"})
-        assert any("blocking_missing" in e for e in check(bad_bm))
+        good_coverage["sections"].append({"id": "y", "status": "missing"})
+        assert any("blocking_missing" in e for e in check(good_coverage))
 
     def test_ready_to_implement_true_with_missing_produces_error(self):
         bad_ready = {
@@ -59,9 +52,8 @@ class TestValidateSpecCoverage:
         assert any("ready_to_implement" in e for e in check(bad_ready))
 
     def test_escalated_from_gte_level_produces_error(self, good_coverage):
-        bad_esc = json.loads(json.dumps(good_coverage))
-        bad_esc["escalated_from"] = 2
-        assert any("escalated_from" in e for e in check(bad_esc))
+        good_coverage["escalated_from"] = 2
+        assert any("escalated_from" in e for e in check(good_coverage))
 
     def test_real_full_engineering_coverage_is_valid(self):
         from ai_ops_kit.gates import spec_levels
