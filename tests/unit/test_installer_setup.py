@@ -451,10 +451,10 @@ def test_project_name_is_none_when_nothing_fits(tmp_path):
     assert setup_ops._project_name(root) is None
 
 
-def test_setup_journals_real_steps_and_excludes_logs_from_commit(child):
+def test_setup_journals_real_steps_and_excludes_logs_from_commit(setup_template):
     """Положительный путь и доказательство: setup создал файлы, журнал остался локальным."""
     import json
-    result = _run_cli(child, "setup", ".")
+    child, result = setup_template
     assert result.returncode == 0, result.stdout + result.stderr
     assert (child / ".ai/managed/.checksums.json").is_file()
     journals = list((child / ".ai/runtime/setup").glob("*/events.jsonl"))
