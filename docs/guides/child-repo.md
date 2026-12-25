@@ -1,66 +1,57 @@
 # Child Repository
 
-AI Ops Kit устанавливается в child-репозитории как managed-пакет.
+AI Ops Kit устанавливается в child-репозитории как managed-пакет. Полный профиль
+(`full`) содержит движок и CI-шаблоны; `minimal` — правила, хуки и диагностику,
+без движка и CI по умолчанию. Командная сессия (`standard.team_session: required`) —
+отдельная настройка, не профиль установки. См. [установку](installation.md) и [FAQ](../FAQ.md).
 
 ## Структура child-репозитория
 
 ```
 your-project/
 ├── .ai/
-│   ├── managed/          # AI Ops Kit (обновляется автоматически)
+│   ├── managed/          # AI Ops Kit (обновление по политике владельца)
 │   │   ├── ai_ops_kit/
 │   │   ├── registry/
 │   │   └── ...
 │   ├── usage/            # Usage ledger (стоимость вызовов)
-│   └── lifecycle/        # Lifecycle store (состояние)
+│   └── runtime/          # Локальные отчёты установки/исполнения
 ├── features/             # Workitems (задачи)
 │   └── <workitem-id>/
 │       ├── workitem.yaml
-│       ├── plan.yaml
+│       ├── run-plan.yaml
 │       ├── evidence/
-│       └── delivery-outbox/
+│       └── lifecycle-journal.jsonl
 └── ...
 ```
 
 ## Работа с задачами
 
+В полном профиле — [короткий старт](../QUICKSTART.md) и [справочник CLI](cli-workflow.md).
+
 ### Создать задачу
 
-```bash
-./ai-ops run "описание задачи" --execute
-```
+`./ai-ops run "описание задачи" --execute` (нужен настроенный исполнитель).
 
 ### Проверить статус
 
-```bash
-./ai-ops status
-```
+`./ai-ops status`.
 
 ### Ревью
 
-```bash
-./ai-ops review
-```
+`./ai-ops review`.
 
 ### Resume (продолжить прерванную)
 
-```bash
-./ai-ops resume
-```
+`./ai-ops resume`.
 
 ## Workflow
 
-1. **QUICK** — простая задача, без спеки
-2. **ENGINEERING** — требует спеку (L1+)
-3. **PRODUCT** — продуктовая задача, требует спеку (L2+)
-4. **CRITICAL** — критическая, требует human approval
+Маршрут зависит от задачи и риска. Актуальные workflow, стадии и проверки —
+в `registry/workflows.yaml`; примеры — в [справочнике CLI](cli-workflow.md).
 
 ## Наблюдаемость
 
-```bash
-# Метрики кита
-python3 .ai/managed/ai_ops_kit/devtools/kit_observability.py .
-
-# Стоимость
-python3 .ai/managed/ai_ops_kit/shared/usage_ledger.py --product .
-```
+Агрегатные метрики и трасса WorkItem — [Kit Observability](../api/kit-observability.md)
+из checkout самого кита: его devtools в дочку не поставляются. При полном профиле
+стоимость локально показывает `python3 .ai/managed/ai_ops_kit/shared/usage_ledger.py .`.
