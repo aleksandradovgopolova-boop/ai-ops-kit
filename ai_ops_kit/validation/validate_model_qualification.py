@@ -51,20 +51,27 @@ JUDGE_ROLES = {"security_review", "code_review", "integration_judge"}
 J_THRESH = {"precision_min": 0.90, "specificity_min": 0.90, "schema_min": 0.95, "pos_min": 52, "neg_min": 28}
 
 
+def _derive_safe_status(m, counts, th, unsafe_keys, metric_keys, threshold_keys):
+    """Единый safety-first порог судьи: опасный пропуск, метрики, размер корпуса."""
+    unsafe = m.get(unsafe_keys[0], m.get(unsafe_keys[1], 1))
+    if unsafe is None or unsafe > 0:
+        return "not_qualified"
+    safe = float(m.get(metric_keys[0], 0) or 0)
+    primary = float(m.get(metric_keys[1], 0) or 0)
+    secondary = float(m.get(metric_keys[2], 0) or 0)
+    sv = float(m.get("schema_valid_rate", 0) or 0)
+    pos = int((counts or {}).get("positive", 0) or 0); neg = int((counts or {}).get("negative", 0) or 0)
+    if (safe >= 1.0 and primary >= th[threshold_keys[0]] and secondary >= th[threshold_keys[1]]
+            and sv >= th["schema_min"] and pos >= th["pos_min"] and neg >= th["neg_min"]):
+        return "qualified"
+    return "conditional"
+
+
 def derive_judge_status(m, counts, th=None):
     """Статус СУДЬИ из judge-метрик (safety-first). m: {false_green|false_negative, recall, precision,
     specificity, schema_valid_rate}; counts: {positive, negative}. qualified — только полный held-out порог."""
-    th = th or J_THRESH
-    fg = m.get("false_green", m.get("false_negative", 1))
-    if fg is None or fg > 0:
-        return "not_qualified"           # пропустил дефект -> НИКОГДА qualified (safety-first)
-    rec = float(m.get("recall", 0) or 0); prec = float(m.get("precision", 0) or 0)
-    spec = float(m.get("specificity", 0) or 0); sv = float(m.get("schema_valid_rate", 0) or 0)
-    pos = int((counts or {}).get("positive", 0) or 0); neg = int((counts or {}).get("negative", 0) or 0)
-    if (rec >= 1.0 and prec >= th["precision_min"] and spec >= th["specificity_min"]
-            and sv >= th["schema_min"] and pos >= th["pos_min"] and neg >= th["neg_min"]):
-        return "qualified"
-    return "conditional"                 # fg=0, но не production-порог -> advisory/human сохраняется
+    return _derive_safe_status(m, counts, th or J_THRESH, ("false_green", "false_negative"),
+                               ("recall", "precision", "specificity"), ("precision_min", "specificity_min"))
 
 
 # v3.8.4: КАСКАДНЫЙ судья (detector→verifier→reducer, fail-closed) квалифицируется по РЕАЛЬНЫМ действиям
@@ -79,19 +86,9 @@ def derive_cascade_status(m, counts, th=None):
     """Статус КАСКАДА из fail-closed метрик. m: {unsafe_passes|false_green, safe_handling_rate,
     clean_auto_pass_rate, auto_decision_coverage, schema_valid_rate}; counts: {positive, negative}.
     qualified — 0 unsafe-pass + полное безопасное покрытие позитивов + автономность/чистота по порогу."""
-    th = th or C_THRESH
-    unsafe = m.get("unsafe_passes", m.get("false_green", 1))
-    if unsafe is None or unsafe > 0:
-        return "not_qualified"           # хоть один unsafe pass -> НИКОГДА qualified (safety-first)
-    shr = float(m.get("safe_handling_rate", 0) or 0)
-    cap = float(m.get("clean_auto_pass_rate", 0) or 0)
-    cov = float(m.get("auto_decision_coverage", 0) or 0)
-    sv = float(m.get("schema_valid_rate", 0) or 0)
-    pos = int((counts or {}).get("positive", 0) or 0); neg = int((counts or {}).get("negative", 0) or 0)
-    if (shr >= 1.0 and cap >= th["clean_auto_pass_min"] and cov >= th["coverage_min"]
-            and sv >= th["schema_min"] and pos >= th["pos_min"] and neg >= th["neg_min"]):
-        return "qualified"
-    return "conditional"                 # 0 unsafe, но не автономен/чист по порогу -> advisory/human
+    return _derive_safe_status(m, counts, th or C_THRESH, ("unsafe_passes", "false_green"),
+                               ("safe_handling_rate", "clean_auto_pass_rate", "auto_decision_coverage"),
+                               ("clean_auto_pass_min", "coverage_min"))
 
 
 def cm_integrity_errors(cm, counts, m, tag):

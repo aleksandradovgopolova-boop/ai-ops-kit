@@ -6,7 +6,7 @@
 потолок ходит вниз, новый дубль наверх — нельзя.
 
 Три проверки capability: no-new (ратчет держит), fail-closed (страж ловит синтетический дубль),
-ратчет-вниз (устаревшая запись baseline видна). Плюс форма: baseline непуст и версионно-стабилен.
+ратчет-вниз (устаревшая запись baseline видна). Плюс форма: baseline существует (в том числе явно пустой) и версионно-стабилен.
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import ast
 from pathlib import Path
 
 import pytest
+import yaml
 
 from ai_ops_kit.checks import code_duplication as core
 from ai_ops_kit.devtools import code_duplication as cd
@@ -29,9 +30,12 @@ def test_no_new_structural_duplicates():
 
 @pytest.mark.contract
 def test_baseline_is_frozen_and_nonempty():
-    """Baseline существует и заморозил известный долг (иначе ратчет бессмыслен)."""
-    base = cd.load_baseline()
-    assert base, "baseline дублей пуст — заморозьте существующие группы (--write-baseline)"
+    """Baseline существует; историческое имя теста сохраняется, ноль групп — успех ратчета."""
+    base = core.load_baseline(cd.BASELINE)
+    assert base is not None, "baseline дублей отсутствует — создайте его (--write-baseline)"
+    if not base:
+        assert yaml.safe_load(cd.BASELINE.read_text(encoding="utf-8"))["groups"] == [], (
+            "пустая база должна явно содержать groups: [], а не некорректные записи")
     assert len(base) == len(cd.duplicate_groups()), "baseline разошёлся с живым замером"
 
 
