@@ -5,12 +5,10 @@
 from __future__ import annotations
 
 import subprocess
-import tempfile
 
 import pytest
 
 from ai_ops_kit.engine.run_handoff import (
-    Path,
     _git,
     build_handoff,
     resume_preflight,
@@ -84,102 +82,66 @@ class TestBaseBinding:
 @pytest.mark.slow
 @pytest.mark.unit
 class TestResumePreflight:
-    def _setup_repo(self):
-        td = tempfile.mkdtemp()
-        root = Path(td)
-        subprocess.run(["git", "-C", td, "init", "-q"])
-        subprocess.run(["git", "-C", td, "config", "user.email", "t@t"])
-        subprocess.run(["git", "-C", td, "config", "user.name", "t"])
+    @pytest.fixture
+    def root(self, tmp_path):
+        root = tmp_path
+        subprocess.run(["git", "-C", root, "init", "-q"])
+        subprocess.run(["git", "-C", root, "config", "user.email", "t@t"])
+        subprocess.run(["git", "-C", root, "config", "user.name", "t"])
         (root / "f").write_text("x", encoding="utf-8")
-        subprocess.run(["git", "-C", td, "add", "-A"])
-        subprocess.run(["git", "-C", td, "commit", "-q", "-m", "i"])
-        return td, root
+        subprocess.run(["git", "-C", root, "add", "-A"])
+        subprocess.run(["git", "-C", root, "commit", "-q", "-m", "i"])
+        return root
 
-    def test_no_handoff_cannot_resume(self):
-        td, root = self._setup_repo()
+    @pytest.fixture
+    def handoff_root(self, root):
+        rc, head, _ = _git(root, "rev-parse", "HEAD")
+        fdir = root / "features" / "feat-z"
+        fdir.mkdir(parents=True)
+        (fdir / "run-handoff.yaml").write_text(yaml.safe_dump(
+            {"kind": "RunHandoff", "workitem_id": "feat-z", "resume_from_revision": head,
+             "next_action": "продолжить", "open_questions": []}), encoding="utf-8")
+        return root
+
+    def test_no_handoff_cannot_resume(self, root):
         pf = resume_preflight(root, "nope")
         assert pf["can_resume"] is False
 
-    def test_handoff_exists_can_resume(self):
-        td, root = self._setup_repo()
-        rc, head, _ = _git(root, "rev-parse", "HEAD")
-        fdir = root / "features" / "feat-z"
-        fdir.mkdir(parents=True)
-        (fdir / "run-handoff.yaml").write_text(yaml.safe_dump(
-            {"kind": "RunHandoff", "workitem_id": "feat-z", "resume_from_revision": head,
-             "next_action": "продолжить", "open_questions": []}), encoding="utf-8")
-        pf = resume_preflight(root, "feat-z", base="master")
+    def test_handoff_exists_can_resume(self, handoff_root):
+        pf = resume_preflight(handoff_root, "feat-z", base="master")
         assert pf["can_resume"] is True
 
-    def test_no_branch_revalidation(self):
-        td, root = self._setup_repo()
-        rc, head, _ = _git(root, "rev-parse", "HEAD")
-        fdir = root / "features" / "feat-z"
-        fdir.mkdir(parents=True)
-        (fdir / "run-handoff.yaml").write_text(yaml.safe_dump(
-            {"kind": "RunHandoff", "workitem_id": "feat-z", "resume_from_revision": head,
-             "next_action": "продолжить", "open_questions": []}), encoding="utf-8")
-        pf = resume_preflight(root, "feat-z", base="master")
+    def test_no_branch_revalidation(self, handoff_root):
+        pf = resume_preflight(handoff_root, "feat-z", base="master")
         assert pf["revalidation_needed"] is True
 
-    def test_next_action_carried(self):
-        td, root = self._setup_repo()
-        rc, head, _ = _git(root, "rev-parse", "HEAD")
-        fdir = root / "features" / "feat-z"
-        fdir.mkdir(parents=True)
-        (fdir / "run-handoff.yaml").write_text(yaml.safe_dump(
-            {"kind": "RunHandoff", "workitem_id": "feat-z", "resume_from_revision": head,
-             "next_action": "продолжить", "open_questions": []}), encoding="utf-8")
-        pf = resume_preflight(root, "feat-z", base="master")
+    def test_next_action_carried(self, handoff_root):
+        pf = resume_preflight(handoff_root, "feat-z", base="master")
         assert pf["next_action"] == "продолжить"
 
-    def test_base_advanced_revalidation(self):
-        td, root = self._setup_repo()
-        rc, head, _ = _git(root, "rev-parse", "HEAD")
-        fdir = root / "features" / "feat-z"
-        fdir.mkdir(parents=True)
-        (fdir / "run-handoff.yaml").write_text(yaml.safe_dump(
-            {"kind": "RunHandoff", "workitem_id": "feat-z", "resume_from_revision": head,
-             "next_action": "продолжить", "open_questions": []}), encoding="utf-8")
-        (root / "g").write_text("y", encoding="utf-8")
-        subprocess.run(["git", "-C", td, "add", "-A"])
-        subprocess.run(["git", "-C", td, "commit", "-q", "-m", "advance"])
-        cur = _git(root, "rev-parse", "--abbrev-ref", "HEAD")[1]
-        pf = resume_preflight(root, "feat-z", base=cur)
+    def test_base_advanced_revalidation(self, handoff_root):
+        (handoff_root / "g").write_text("y", encoding="utf-8")
+        subprocess.run(["git", "-C", handoff_root, "add", "-A"])
+        subprocess.run(["git", "-C", handoff_root, "commit", "-q", "-m", "advance"])
+        cur = _git(handoff_root, "rev-parse", "--abbrev-ref", "HEAD")[1]
+        pf = resume_preflight(handoff_root, "feat-z", base=cur)
         assert pf["revalidation_needed"] is True
         assert any("вперёд" in r for r in pf["reasons"])
 
-    def test_unresolvable_base_revalidation(self):
-        td, root = self._setup_repo()
-        rc, head, _ = _git(root, "rev-parse", "HEAD")
-        fdir = root / "features" / "feat-z"
-        fdir.mkdir(parents=True)
-        (fdir / "run-handoff.yaml").write_text(yaml.safe_dump(
-            {"kind": "RunHandoff", "workitem_id": "feat-z", "resume_from_revision": head,
-             "next_action": "продолжить", "open_questions": []}), encoding="utf-8")
-        pf = resume_preflight(root, "feat-z", base="no-such-branch-xyz")
+    def test_unresolvable_base_revalidation(self, handoff_root):
+        pf = resume_preflight(handoff_root, "feat-z", base="no-such-branch-xyz")
         assert pf["revalidation_needed"] is True
         assert any("не удалось разрешить" in r for r in pf["reasons"])
 
-    def test_fast_forward_base_not_rewritten(self):
-        td, root = self._setup_repo()
-        rc, head, _ = _git(root, "rev-parse", "HEAD")
-        fdir = root / "features" / "feat-z"
-        fdir.mkdir(parents=True)
-        (fdir / "run-handoff.yaml").write_text(yaml.safe_dump(
-            {"kind": "RunHandoff", "workitem_id": "feat-z", "resume_from_revision": head,
-             "next_action": "продолжить", "open_questions": []}), encoding="utf-8")
-        (root / "g").write_text("y", encoding="utf-8")
-        subprocess.run(["git", "-C", td, "add", "-A"])
-        subprocess.run(["git", "-C", td, "commit", "-q", "-m", "advance"])
-        cur = _git(root, "rev-parse", "--abbrev-ref", "HEAD")[1]
-        pf = resume_preflight(root, "feat-z", base=cur)
+    def test_fast_forward_base_not_rewritten(self, handoff_root):
+        (handoff_root / "g").write_text("y", encoding="utf-8")
+        subprocess.run(["git", "-C", handoff_root, "add", "-A"])
+        subprocess.run(["git", "-C", handoff_root, "commit", "-q", "-m", "advance"])
+        cur = _git(handoff_root, "rev-parse", "--abbrev-ref", "HEAD")[1]
+        pf = resume_preflight(handoff_root, "feat-z", base=cur)
         assert pf.get("base_rewritten") is False
 
-    def test_base_rewritten_orphan(self):
-        td, root = self._setup_repo()
-        for a in (("init", "-q"), ("config", "user.email", "t@t"), ("config", "user.name", "t")):
-            pass  # already set up
+    def test_base_rewritten_orphan(self, root):
         (root / "f").write_text("x", encoding="utf-8")
         _git(root, "add", "-A")
         _git(root, "commit", "-q", "-m", "base-A")
@@ -210,8 +172,7 @@ class TestResumePreflight:
         assert pf.get("base_rewritten") is True
         assert any("ПЕРЕПИСАН" in r for r in pf["reasons"])
 
-    def test_empty_handoff_fail_closed(self):
-        td, root = self._setup_repo()
+    def test_empty_handoff_fail_closed(self, root):
         rc, head, _ = _git(root, "rev-parse", "HEAD")
         cur = _git(root, "rev-parse", "--abbrev-ref", "HEAD")[1]
         _git(root, "checkout", "-q", "-b", "ai-ops/rw2")
@@ -227,8 +188,7 @@ class TestResumePreflight:
         assert pf["can_resume"] is False
         assert any("повреждён" in r for r in pf["reasons"])
 
-    def test_broken_yaml_handoff_fail_closed(self):
-        td, root = self._setup_repo()
+    def test_broken_yaml_handoff_fail_closed(self, root):
         cur = _git(root, "rev-parse", "--abbrev-ref", "HEAD")[1]
         _git(root, "checkout", "-q", "-b", "ai-ops/rw3")
         (root / "w").write_text("work", encoding="utf-8")
