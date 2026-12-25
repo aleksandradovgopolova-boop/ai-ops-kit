@@ -426,12 +426,16 @@ DEFAULT_EXTRACTORS: tuple = (
 
 def _iter_source_files(root: Path, suffixes: frozenset) -> Iterator[Path]:
     """Детерминированный обход исходников дочки с нужными расширениями, минуя служебные каталоги."""
-    for path in sorted(root.rglob("*")):
-        if not path.is_file() or path.suffix not in suffixes:
-            continue
-        if any(part in _SKIP_DIRS for part in path.relative_to(root).parts[:-1]):
-            continue
-        yield path
+    if not root.is_dir():
+        return
+    paths = []
+    for directory, dirs, files in root.walk():
+        # prune до обхода: rglob сначала перечислял даже .git/node_modules/venv.
+        dirs[:] = [name for name in dirs if name not in _SKIP_DIRS]
+        paths.extend(directory / name for name in files)
+    for path in sorted(paths):
+        if path.is_file() and path.suffix in suffixes:
+            yield path
 
 
 def extract_surfaces(child_root, extractors: Sequence[Extractor] | None = None) -> list:
