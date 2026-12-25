@@ -248,45 +248,31 @@ def _calls_product(tree: ast.AST, product_funcs: set[str], product_aliases: set[
     return False
 
 
+def _read_tree(path: Path) -> ast.AST | None:
+    try:
+        return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except (SyntaxError, OSError):
+        return None
+
+
+def _is_behavioral(tree: ast.AST, bindings: tuple[set[str], set[str], bool]) -> bool:
+    product_funcs, product_aliases, imports_product = bindings
+    return imports_product and _calls_product(tree, product_funcs, product_aliases)
+
+
 def classify_file(path: Path) -> str:
     """Классифицировать один тест-файл. -> 'behavioral' | 'structural'.
 
     Синтаксически битый файл считается структурным (поведение из него не исполнить) — красным его
     сделает отдельная проверка синтаксиса, а не эта метрика.
     """
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    except (SyntaxError, OSError):
-        return "structural"
-    product_funcs, product_aliases, imports_product = _collect_product_bindings(tree)
-    if not imports_product:
-        return "structural"
-    if _calls_product(tree, product_funcs, product_aliases):
-        return "behavioral"
-    return "structural"
+    tree = _read_tree(path)
+    return "behavioral" if tree is not None and _is_behavioral(tree, _collect_product_bindings(tree)) else "structural"
 
 
 def iter_test_files(tests_dir: Path = TESTS_DIR) -> list[Path]:
     """Все `tests/**/test_*.py`, отсортированы для воспроизводимости."""
     return sorted(tests_dir.rglob("test_*.py"))
-
-
-def measure(tests_dir: Path = TESTS_DIR) -> dict:
-    """Классифицировать все тест-файлы. -> счётчики + доля + пофайловая раскладка."""
-    behavioral, structural = [], []
-    for f in iter_test_files(tests_dir):
-        (behavioral if classify_file(f) == "behavioral" else structural).append(
-            f.relative_to(tests_dir).as_posix())
-    total = len(behavioral) + len(structural)
-    share = round(100.0 * len(behavioral) / total, 2) if total else 0.0
-    return {
-        "behavioral_count": len(behavioral),
-        "structural_count": len(structural),
-        "total_count": total,
-        "behavioral_share_pct": share,
-        "behavioral": behavioral,
-        "structural": structural,
-    }
 
 
 def _iter_test_defs(tree: ast.AST):
@@ -296,36 +282,56 @@ def _iter_test_defs(tree: ast.AST):
             yield node
 
 
-def measure_functions(tests_dir: Path = TESTS_DIR) -> dict:
-    """ВТОРИЧНЫЙ (advisory) счётчик по ТЕСТ-ФУНКЦИЯМ, а не по файлам.
-
-    Файловая метрика (см. `measure`) считает единицей ФАЙЛ: структурные assert, дописанные в уже
-    поведенческий файл, дают 0 к знаменателю — «разбавление» доли не видно. Здесь единица — каждая
-    `def test_*`: функция поведенческая, если модуль ИМПОРТИРУЕТ продукт кита И именно тело этой
-    функции ЗОВЁТ его (те же критерии Call, что в файловой метрике, но применённые к поддереву
-    функции). Иначе — структурная. Синтаксически битый файл пропускается (его краснит проверка
-    синтаксиса, не эта метрика). Метрика НЕ энфорсится — только печатается как advisory.
-    """
-    behavioral, structural = 0, 0
+def _measure(tests_dir: Path, *, files: bool, functions: bool) -> tuple[dict, dict]:
+    """Один AST и один набор продуктовых привязок на файл; независимые счётчики."""
+    behavioral, structural = [], []
+    behavioral_fn, structural_fn = 0, 0
     for f in iter_test_files(tests_dir):
-        try:
-            tree = ast.parse(f.read_text(encoding="utf-8"), filename=str(f))
-        except (SyntaxError, OSError):
+        tree = _read_tree(f)
+        if tree is None:
+            if files:
+                structural.append(f.relative_to(tests_dir).as_posix())
             continue
-        product_funcs, product_aliases, imports_product = _collect_product_bindings(tree)
-        for fn in _iter_test_defs(tree):
-            if imports_product and _calls_product(fn, product_funcs, product_aliases):
-                behavioral += 1
-            else:
-                structural += 1
-    total = behavioral + structural
-    share = round(100.0 * behavioral / total, 2) if total else 0.0
+        bindings = _collect_product_bindings(tree)
+        if files:
+            (behavioral if _is_behavioral(tree, bindings) else structural).append(
+                f.relative_to(tests_dir).as_posix())
+        if functions:
+            for fn in _iter_test_defs(tree):
+                if _is_behavioral(fn, bindings):
+                    behavioral_fn += 1
+                else:
+                    structural_fn += 1
+    total = len(behavioral) + len(structural)
+    total_fn = behavioral_fn + structural_fn
     return {
-        "behavioral_fn_count": behavioral,
-        "structural_fn_count": structural,
-        "total_fn_count": total,
-        "behavioral_fn_share_pct": share,
+        "behavioral_count": len(behavioral),
+        "structural_count": len(structural),
+        "total_count": total,
+        "behavioral_share_pct": round(100.0 * len(behavioral) / total, 2) if total else 0.0,
+        "behavioral": behavioral,
+        "structural": structural,
+    }, {
+        "behavioral_fn_count": behavioral_fn,
+        "structural_fn_count": structural_fn,
+        "total_fn_count": total_fn,
+        "behavioral_fn_share_pct": round(100.0 * behavioral_fn / total_fn, 2) if total_fn else 0.0,
     }
+
+
+def measure(tests_dir: Path = TESTS_DIR) -> dict:
+    """Классифицировать все тест-файлы. -> счётчики + доля + пофайловая раскладка."""
+    return _measure(tests_dir, files=True, functions=False)[0]
+
+
+def measure_functions(tests_dir: Path = TESTS_DIR) -> dict:
+    """Advisory счётчик по каждому def test_*; те же привязки модуля, Call в поддереве функции.
+
+    Дописанный в поведенческий файл структурный assert виден функционально, а не в файловой
+    доле. Битый файл пропускается (отдельная проверка синтаксиса делает его красным).
+    Метрика НЕ энфорсится и не влияет на exit code.
+    """
+    return _measure(tests_dir, files=False, functions=True)[1]
 
 
 def render_function_advisory(fn_metrics: dict) -> str:
@@ -408,12 +414,12 @@ def write_baseline(current: dict, path: Path = BASELINE_FILE) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(argv or sys.argv[1:])
-    current = measure()
+    current, fn_metrics = _measure(TESTS_DIR, files=True, functions="--report" in argv or "--baseline" not in argv)
 
     if "--report" in argv:
         print(render_report(current))
         print("")
-        print(render_function_advisory(measure_functions()))
+        print(render_function_advisory(fn_metrics))
         return 0
 
     if "--baseline" in argv:
@@ -425,7 +431,7 @@ def main(argv: list[str] | None = None) -> int:
     baseline = load_baseline()
     errors = check(current, baseline)
     # ADVISORY: вторичный функциональный счётчик — печатается всегда, exit code НЕ трогает.
-    print(render_function_advisory(measure_functions()))
+    print(render_function_advisory(fn_metrics))
     for e in errors:
         print(f"  [FAIL] {e}")
     if errors:
