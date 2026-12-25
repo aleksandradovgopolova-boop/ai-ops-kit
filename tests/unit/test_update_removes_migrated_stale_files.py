@@ -78,26 +78,30 @@ def child(tmp_path_factory):
     return root
 
 
+@pytest.fixture(scope="module")
+def stale_update(child, tmp_path_factory):
+    """Один реальный update с устаревшим файлом; результат только читают."""
+    import shutil
+    root = tmp_path_factory.mktemp("stale") / "work"
+    shutil.copytree(child, root)
+    old_dir = root / ".ai" / "managed" / "validation"
+    old_dir.mkdir(parents=True, exist_ok=True)
+    (old_dir / STALE).write_text("# валидатор кита, ребёнку не нужен\n", encoding="utf-8")
+    rc = _load(root)._update_ops().cmd_update(force=True, in_place=True)
+    assert rc == 0, "обновление не прошло"
+    return root
+
+
 @pytest.mark.unit
-def test_stale_file_moved_by_migration_is_removed_in_the_same_update(child, tmp_path):
+def test_stale_file_moved_by_migration_is_removed_in_the_same_update(stale_update):
     """Файл лежит по СТАРОМУ пути; миграция переносит его на новый; обновление обязано убрать его.
 
     Проверяем не рассуждение о порядке, а факт: после одного `update` файла нет ни по старому пути,
     ни по новому.
     """
-    import shutil
-    root = tmp_path / "work"
-    shutil.copytree(child, root)
-
+    root = stale_update
     old_dir = root / ".ai" / "managed" / "validation"
-    old_dir.mkdir(parents=True, exist_ok=True)
-    (old_dir / STALE).write_text("# валидатор кита, ребёнку не нужен\n", encoding="utf-8")
     new_path = root / ".ai" / "managed" / "ai_ops_kit" / "validation" / STALE
-
-    inst = _load(root)
-    rc = inst._update_ops().cmd_update(force=True, in_place=True)
-
-    assert rc == 0, "обновление не прошло"
     assert not (old_dir / STALE).exists(), "файл остался по старому пути"
     assert not new_path.exists(), (
         "миграция перенесла лишний файл, и уборка его не увидела — мёртвый груз остался у ребёнка")
@@ -150,18 +154,10 @@ def test_diff_is_recomputed_after_the_migration_chain():
 
 
 @pytest.mark.unit
-def test_report_names_what_was_actually_applied(child, tmp_path):
+def test_report_names_what_was_actually_applied(stale_update):
     """Отчёт обязан называть применённое, а не запланированное до миграций."""
     import json
-    import shutil
-    root = tmp_path / "report"
-    shutil.copytree(child, root)
-    old_dir = root / ".ai" / "managed" / "validation"
-    old_dir.mkdir(parents=True, exist_ok=True)
-    (old_dir / STALE).write_text("# лишний\n", encoding="utf-8")
-
-    inst = _load(root)
-    inst._update_ops().cmd_update(force=True, in_place=True)
+    root = stale_update
 
     rep = json.loads((root / ".ai" / "runtime" / "last-update-report.json").read_text("utf-8"))
     removed = [c["path"] for c in (rep.get("managed_changes") or [])
