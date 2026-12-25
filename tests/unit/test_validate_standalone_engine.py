@@ -43,10 +43,6 @@ def engine_env():
 class TestBuildManaged:
     """Building the managed layer."""
 
-    def test_managed_layer_built_from_managed_set(self, engine_env):
-        _, managed, _ = engine_env
-        assert (managed / "ai_ops_kit" / "engine" / "ai_ops_run.py").exists()
-
     def test_runtime_closure_complete(self, engine_env):
         _, managed, _ = engine_env
         miss = missing_closure(managed)

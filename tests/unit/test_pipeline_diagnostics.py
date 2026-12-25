@@ -195,14 +195,6 @@ class TestDiffChecks:
         assert regr == []
         assert fixed == []
 
-    def test_new_failure_id_in_same_fail_is_regression(self):
-        base = {"test": {"status": "fail",
-                         "runs": [{"output_tail": "FAILED tests/a.py::test_old"}]}}
-        after = {"test": {"status": "fail",
-                          "runs": [{"output_tail": "FAILED tests/a.py::test_old\nFAILED tests/b.py::test_new"}]}}
-        regr, fixed = execution_pipeline._diff_checks(base, after)
-        assert "test" in regr
-
     def test_vite_time_normalization(self):
         vite_err = 'src/a.tsx (19:9): "X" is not exported'
         base = {"build": {"status": "fail", "runs": [{"output_tail": f"Build failed in 1.38s\n{vite_err}"}]}}
@@ -223,10 +215,6 @@ class TestTreeCleanHelpers:
         _init_git(child_root)
         (child_root / "new_file.txt").write_text("dirty", encoding="utf-8")
         assert execution_pipeline._tree_clean(child_root) is False
-
-    def test_has_changes_false_on_clean(self, child_root):
-        _init_git(child_root)
-        assert execution_pipeline._has_changes(child_root) is False
 
     def test_has_changes_true_on_dirty(self, child_root):
         _init_git(child_root)

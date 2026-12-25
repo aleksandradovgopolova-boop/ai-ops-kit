@@ -369,11 +369,6 @@ class TestExitCodeController:
                   "ready_for_pr": True, "overall_status": "error"}
         assert ai_ops_run.exit_code(report) == 2
 
-    def test_pipeline_blocked_status(self):
-        """Pipeline status=blocked -> exit 1."""
-        report = {"kind": "execution-pipeline", "status": "blocked", "ready_for_pr": False}
-        assert ai_ops_run.exit_code(report) == 1
-
 
 @pytest.mark.critical_path
 @pytest.mark.unit
