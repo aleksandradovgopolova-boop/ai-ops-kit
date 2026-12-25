@@ -22,6 +22,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -255,7 +256,16 @@ def test_standalone_validator_runs_from_a_copy(repo_copy, name):
 @pytest.mark.parametrize("name", NEEDS_ARTIFACT)
 def test_validator_requiring_artifact_refuses_empty_call(repo_copy, name):
     """Без входных данных проверять нечего — сказать «ок» валидатор не вправе."""
-    r = _run(repo_copy, name)
+    if name == "validate_code_duplication":
+        # Без базы чистое дерево допустимо. Дубли задаём явно, независимо от состояния кита.
+        from test_validate_code_duplication import _fn
+
+        with tempfile.TemporaryDirectory(dir=repo_copy) as tmp:
+            (Path(tmp) / "twins.py").write_text(_fn("first_copy") + _fn("second_copy"), encoding="utf-8")
+            r = _run(repo_copy, name)
+        assert r.returncode == 1 and b"first_copy" in r.stdout and b"second_copy" in r.stdout
+    else:
+        r = _run(repo_copy, name)
     assert r.returncode != 0, f"{name} вернул 0 без артефакта — это молчаливый зелёный"
 
 
