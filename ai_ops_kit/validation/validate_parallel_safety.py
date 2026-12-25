@@ -46,9 +46,6 @@ from pathlib import Path
 
 import yaml
 
-PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is_file()),
-           Path(__file__).resolve().parents[2])
-
 _REG = "registry/coordination-files.yaml"
 _CHILD_REG = ".ai/project/coordination-files.yaml"
 # #384: файл-признак машинного install/update-PR кита. ДЕФОЛТ на случай реестра без ключа

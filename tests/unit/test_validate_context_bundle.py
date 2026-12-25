@@ -1,21 +1,15 @@
 """Гранулярные тесты validate_context_bundle (миграция с селфтеста)."""
 from __future__ import annotations
 
-import json
-import sys
 import tempfile
 from pathlib import Path
 
 import pytest
 
-from validate_context_bundle import (
-    PKG,
-    REQUIRED_INCLUDED,
-    check,
-)
+from validate_context_bundle import REQUIRED_INCLUDED, check
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def good_bundle():
     """Минимальный валидный ContextBundle."""
     return {
@@ -32,39 +26,29 @@ def good_bundle():
 class TestContextBundleValidation:
 
     def test_valid_bundle(self, good_bundle):
-        # Копия, не мутация: фикстура module-scoped, и запись в неё утекала в соседние тесты —
-        # test_agent_in_both_... проходил только ПОСЛЕ этого теста (в xdist падал).
-        bundle = json.loads(json.dumps(good_bundle))
-        bundle["included"]["agents"] = ["a"]
-        assert check(bundle) == []
+        good_bundle["included"]["agents"] = ["a"]
+        assert check(good_bundle) == []
 
     def test_wrong_kind_rejected(self):
         assert any("ContextBundle" in e for e in check({"kind": "x"}))
 
     def test_excluded_without_reason_rejected(self, good_bundle):
-        bad = json.loads(json.dumps(good_bundle))
-        bad["excluded"] = [{"source": "agent:foo"}]
-        assert any("reason" in e for e in check(bad))
+        good_bundle["excluded"] = [{"source": "agent:foo"}]
+        assert any("reason" in e for e in check(good_bundle))
 
     def test_overflow_without_open_questions_rejected(self, good_bundle):
-        bad = json.loads(json.dumps(good_bundle))
-        bad["overflow"] = True
-        bad["open_questions"] = []
-        assert any("молча" in e for e in check(bad))
+        good_bundle["overflow"] = True
+        good_bundle["open_questions"] = []
+        assert any("молча" in e for e in check(good_bundle))
 
     def test_agent_in_both_included_and_excluded_rejected(self, good_bundle):
-        bad = json.loads(json.dumps(good_bundle))
-        # Самодостаточно: agents ставится ЗДЕСЬ, а не наследуется от мутации фикстуры соседним
-        # тестом (scope="module" + порядок исполнения; в xdist порядок другой — тест падал в CI
-        # и проходил локально, класс «первый по случайности»).
-        bad["included"]["agents"] = ["a"]
-        bad["excluded"] = [{"source": "agent:a", "reason": "x"}]
-        assert any("included и excluded" in e for e in check(bad))
+        good_bundle["included"]["agents"] = ["a"]
+        good_bundle["excluded"] = [{"source": "agent:a", "reason": "x"}]
+        assert any("included и excluded" in e for e in check(good_bundle))
 
     def test_negative_tokens_rejected(self, good_bundle):
-        bad = json.loads(json.dumps(good_bundle))
-        bad["estimated_tokens"] = -1
-        assert any("estimated_tokens" in e for e in check(bad))
+        good_bundle["estimated_tokens"] = -1
+        assert any("estimated_tokens" in e for e in check(good_bundle))
 
     def test_real_compiler_produces_valid_bundle(self, good_bundle):
         from ai_ops_kit.context import context_compiler

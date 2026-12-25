@@ -28,9 +28,6 @@ from pathlib import Path
 
 import yaml
 
-PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is_file()),
-           Path(__file__).resolve().parents[2])
-
 _BUDGET = "quality/pr-budget.yaml"
 
 

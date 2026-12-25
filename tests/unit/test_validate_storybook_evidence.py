@@ -3,18 +3,11 @@ from __future__ import annotations
 
 import json
 import tempfile
+from pathlib import Path
 
 import pytest
 
-from validate_storybook_evidence import (  # noqa: F401
-    BUILD,
-    PKG,
-    Path,
-    SCHEMA,
-    STATUS3,
-    check,
-    sys,
-)
+from validate_storybook_evidence import BUILD, SCHEMA, STATUS3, check
 
 
 @pytest.fixture
@@ -34,34 +27,14 @@ def good_bundle():
             {
                 "v": 5,
                 "entries": {
-                    "c--default": {
+                    f"c--{name.lower()}": {
                         "type": "story",
-                        "id": "c--default",
+                        "id": f"c--{name.lower()}",
                         "title": "C",
-                        "name": "Default",
+                        "name": name,
                         "importPath": "./C.tsx",
-                    },
-                    "c--loading": {
-                        "type": "story",
-                        "id": "c--loading",
-                        "title": "C",
-                        "name": "Loading",
-                        "importPath": "./C.tsx",
-                    },
-                    "c--empty": {
-                        "type": "story",
-                        "id": "c--empty",
-                        "title": "C",
-                        "name": "Empty",
-                        "importPath": "./C.tsx",
-                    },
-                    "c--error": {
-                        "type": "story",
-                        "id": "c--error",
-                        "title": "C",
-                        "name": "Error",
-                        "importPath": "./C.tsx",
-                    },
+                    }
+                    for name in ("Default", "Loading", "Empty", "Error")
                 },
             },
         )
@@ -93,30 +66,27 @@ class TestValidateStorybookEvidence:
         assert check(good_bundle) == []
 
     def test_a11y_pass_with_blocking_violations_produces_error(self, good_bundle):
-        bad_a11y = json.loads(json.dumps(good_bundle))
-        bad_a11y["accessibility"] = {
+        good_bundle["accessibility"] = {
             "status": "pass",
             "blocking_violations": 3,
             "total_violations": 3,
         }
-        assert any("blocking_violations>0" in x for x in check(bad_a11y))
+        assert any("blocking_violations>0" in x for x in check(good_bundle))
 
     def test_interaction_pass_with_passed_lt_total_produces_error(self, good_bundle):
-        bad_inter = json.loads(json.dumps(good_bundle))
-        bad_inter["interaction_tests"] = {"status": "pass", "total": 5, "passed": 3}
-        assert any("passed=total" in x for x in check(bad_inter))
+        good_bundle["interaction_tests"] = {"status": "pass", "total": 5, "passed": 3}
+        assert any("passed=total" in x for x in check(good_bundle))
 
     def test_state_coverage_complete_with_uncovered_required_produces_error(
         self, good_bundle
     ):
-        bad_sc = json.loads(json.dumps(good_bundle))
-        bad_sc["state_coverage"] = {
+        good_bundle["state_coverage"] = {
             "required": ["default", "empty"],
             "states": {"default": True, "empty": False},
             "missing": [],
             "complete": True,
         }
-        errs = check(bad_sc)
+        errs = check(good_bundle)
         assert any("missing несогласован" in x for x in errs) or any(
             "complete" in x for x in errs
         )
@@ -124,46 +94,41 @@ class TestValidateStorybookEvidence:
     def test_design_system_pass_with_unjustified_new_component_produces_error(
         self, good_bundle
     ):
-        bad_ds = json.loads(json.dumps(good_bundle))
-        bad_ds["design_system"] = {
+        good_bundle["design_system"] = {
             "status": "pass",
             "reused_components": [],
             "new_components": ["AdHoc"],
             "new_components_justified": False,
         }
-        assert any("без обоснования" in x for x in check(bad_ds))
+        assert any("без обоснования" in x for x in check(good_bundle))
 
     def test_extra_key_in_section_produces_error(self, good_bundle):
-        bad_key = json.loads(json.dumps(good_bundle))
-        bad_key["accessibility"]["nonsense"] = 1
-        assert any("лишний ключ" in x for x in check(bad_key))
+        good_bundle["accessibility"]["nonsense"] = 1
+        assert any("лишний ключ" in x for x in check(good_bundle))
 
     def test_wrong_kind_produces_error(self, good_bundle):
-        bad_kind = json.loads(json.dumps(good_bundle))
-        bad_kind["kind"] = "Nope"
-        assert any("kind" in x for x in check(bad_kind))
+        good_bundle["kind"] = "Nope"
+        assert any("kind" in x for x in check(good_bundle))
 
     def test_new_component_duplicating_catalog_produces_reuse_error(self, good_bundle):
-        dup = json.loads(json.dumps(good_bundle))
-        dup["component_catalog"] = ["c", "button"]
-        dup["design_system"] = {
+        good_bundle["component_catalog"] = ["c", "button"]
+        good_bundle["design_system"] = {
             "status": "pass",
             "reused_components": [],
             "new_components": ["Button"],
             "new_components_justified": True,
         }
-        assert any("reuse" in x for x in check(dup))
+        assert any("reuse" in x for x in check(good_bundle))
 
     def test_unique_new_component_no_reuse_error(self, good_bundle):
-        dup = json.loads(json.dumps(good_bundle))
-        dup["component_catalog"] = ["c", "button"]
-        dup["design_system"] = {
+        good_bundle["component_catalog"] = ["c", "button"]
+        good_bundle["design_system"] = {
             "status": "pass",
             "reused_components": [],
             "new_components": ["BrandNewThing"],
             "new_components_justified": True,
         }
-        assert not any("reuse" in x for x in check(dup))
+        assert not any("reuse" in x for x in check(good_bundle))
 
     def test_validator_enums_match_schema(self):
         sch = json.loads(SCHEMA.read_text(encoding="utf-8"))

@@ -29,9 +29,6 @@ try:
 except ImportError:
     import _bootstrap  # noqa: F401
 
-PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is_file()),
-            Path(__file__).resolve().parents[1])
-
 # Проверяющая логика вынесена ВНИЗ в `checks` (v3.38-приём): её зовут и рантайм
 # (context/context_compiler.compile_bundle), и эта CLI-обёртка — без восходящего ребра
 # context -> validation (иначе взаимная пара с validate_context_qualification -> context).

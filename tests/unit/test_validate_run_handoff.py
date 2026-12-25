@@ -3,12 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from validate_run_handoff import (  # noqa: F401
-    PKG,
-    check,
-    json,
-    sys,
-)
+from validate_run_handoff import check
 
 
 @pytest.fixture
@@ -34,30 +29,26 @@ def test_wrong_kind_raises():
 
 @pytest.mark.unit
 def test_missing_next_action_raises(valid_handoff):
-    no_next = json.loads(json.dumps(valid_handoff))
-    del no_next["next_action"]
-    assert any("next_action" in e for e in check(no_next))
+    del valid_handoff["next_action"]
+    assert any("next_action" in e for e in check(valid_handoff))
 
 
 @pytest.mark.unit
 def test_verification_without_failed_raises(valid_handoff):
-    bad_ver = json.loads(json.dumps(valid_handoff))
-    bad_ver["verification"] = {"passed": []}
-    assert any("verification" in e for e in check(bad_ver))
+    valid_handoff["verification"] = {"passed": []}
+    assert any("verification" in e for e in check(valid_handoff))
 
 
 @pytest.mark.unit
 def test_decision_without_id_raises(valid_handoff):
-    bad_dec = json.loads(json.dumps(valid_handoff))
-    bad_dec["decisions"] = [{"summary": "s"}]
-    assert any("decisions[0]" in e for e in check(bad_dec))
+    valid_handoff["decisions"] = [{"summary": "s"}]
+    assert any("decisions[0]" in e for e in check(valid_handoff))
 
 
 @pytest.mark.unit
 def test_null_resume_from_revision_is_valid(valid_handoff):
-    null_rev = json.loads(json.dumps(valid_handoff))
-    null_rev["resume_from_revision"] = None
-    assert check(null_rev) == []
+    valid_handoff["resume_from_revision"] = None
+    assert check(valid_handoff) == []
 
 
 @pytest.mark.unit

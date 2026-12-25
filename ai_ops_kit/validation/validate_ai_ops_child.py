@@ -34,7 +34,6 @@ try:                                          # v3.34: валидатор дву
 except ImportError:                                # запуск скриптом: корня на пути ещё нет,
     import _bootstrap                              # noqa: F401 — и положить его может только он сам
 REPO_ROOT = Path.cwd()
-CI = PKG / "validation"
 
 CHILD_CONFIG = REPO_ROOT / ".ai-ops.yaml"
 AI_DIR = REPO_ROOT / ".ai"

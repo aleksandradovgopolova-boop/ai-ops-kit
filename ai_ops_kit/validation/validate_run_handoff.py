@@ -28,9 +28,6 @@ try:
 except ImportError:
     import _bootstrap  # noqa: F401
 
-PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is_file()),
-            Path(__file__).resolve().parents[1])
-
 # Проверяющая логика вынесена ВНИЗ в `checks` (v3.38-приём): её зовут и рантайм
 # (engine/run_handoff.build_handoff), и эта CLI-обёртка — без восходящего ребра engine -> validation.
 from ai_ops_kit.checks.run_handoff import check  # noqa: E402,F401

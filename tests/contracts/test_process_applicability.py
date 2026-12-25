@@ -13,12 +13,14 @@
 """
 from __future__ import annotations
 
-import json
 import tempfile
 from pathlib import Path
 
 import pytest
 import yaml
+
+import validate_feature_blueprint
+from ai_ops_kit.gates import verification_tiers
 
 
 # ============================================================================
@@ -165,33 +167,21 @@ class TestProgressiveVerification:
 
     def test_docs_only_returns_skip_tier(self):
         """docs-only изменения возвращают skip tier, не запускают product tests."""
-        import sys
-        from ai_ops_kit.gates import verification_tiers
-
         tier = verification_tiers.decide_tier(["README.md", "docs/guide.md"])
         assert tier == "skip", "docs-only должен возвращать skip tier (WP4)"
 
     def test_draft_intent_returns_affected_tier(self):
         """draft lifecycle_intent возвращает affected tier, не full."""
-        import sys
-        from ai_ops_kit.gates import verification_tiers
-
         tier = verification_tiers.decide_tier(["tools/module.py"], lifecycle_intent="draft")
         assert tier == "affected", "draft intent должен возвращать affected tier (WP4)"
 
     def test_merge_candidate_intent_returns_full_tier(self):
         """merge_candidate lifecycle_intent возвращает full tier."""
-        import sys
-        from ai_ops_kit.gates import verification_tiers
-
         tier = verification_tiers.decide_tier(["tools/module.py"], lifecycle_intent="merge_candidate")
         assert tier == "full", "merge_candidate intent должен возвращать full tier (WP4)"
 
     def test_no_affected_tests_returns_unknown_status(self):
         """Если граф не нашёл затронутых тестов, возвращается impact_unknown, не 'не влияет'."""
-        import sys
-        from ai_ops_kit.gates import verification_tiers
-
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             (root / "tools").mkdir()
@@ -209,98 +199,52 @@ class TestProgressiveVerification:
 class TestReleaseEvidence:
     """Доказательство: released требует SHA-verified DeliveryReceipt."""
 
-    def test_released_without_delivery_receipt_fails(self):
+    @pytest.fixture
+    def released_feature(self, tmp_path):
+        fdir = tmp_path / "test-feature"
+        fdir.mkdir()
+        bp = {
+            "schema_version": 1, "kind": "feature-blueprint",
+            "feature": {"id": "test-feature", "name": "Test", "status": "released",
+                        "current_stage": "delivery"},
+            "artifacts": {
+                "discovery": [{"path": "discovery/problem.md", "status": "done"}],
+                "delivery": [{"path": "delivery/plan.md", "status": "done"}],
+            },
+        }
+        (fdir / "discovery").mkdir()
+        (fdir / "delivery").mkdir()
+        (fdir / "discovery" / "problem.md").write_text("# Problem\n", encoding="utf-8")
+        (fdir / "delivery" / "plan.md").write_text("# Plan\n", encoding="utf-8")
+        (fdir / "blueprint.yaml").write_text(yaml.safe_dump(bp, allow_unicode=True), encoding="utf-8")
+        return fdir
+
+    def test_released_without_delivery_receipt_fails(self, released_feature):
         """feature.status=released без DeliveryReceipt -> fail."""
-        import sys
-        sys.path.insert(0, str(Path(__file__).parents[2] / "validation"))
-        import validate_feature_blueprint
+        errors = validate_feature_blueprint.validate_dir(released_feature)
+        released_errors = [e for e in errors if "released" in e]
+        assert len(released_errors) > 0, "released без DeliveryReceipt должен fail (WP5)"
 
-        with tempfile.TemporaryDirectory() as td:
-            fdir = Path(td) / "test-feature"
-            fdir.mkdir()
-            bp = {
-                "schema_version": 1, "kind": "feature-blueprint",
-                "feature": {"id": "test-feature", "name": "Test", "status": "released",
-                            "current_stage": "delivery"},
-                "artifacts": {
-                    "discovery": [{"path": "discovery/problem.md", "status": "done"}],
-                    "delivery": [{"path": "delivery/plan.md", "status": "done"}],
-                },
-            }
-            (fdir / "discovery").mkdir()
-            (fdir / "delivery").mkdir()
-            (fdir / "discovery" / "problem.md").write_text("# Problem\n", encoding="utf-8")
-            (fdir / "delivery" / "plan.md").write_text("# Plan\n", encoding="utf-8")
-            (fdir / "blueprint.yaml").write_text(yaml.safe_dump(bp, allow_unicode=True), encoding="utf-8")
-
-            errors = validate_feature_blueprint.validate_dir(fdir)
-            released_errors = [e for e in errors if "released" in e]
-            assert len(released_errors) > 0, "released без DeliveryReceipt должен fail (WP5)"
-
-    def test_released_with_sha_verified_delivery_receipt_passes(self):
+    def test_released_with_sha_verified_delivery_receipt_passes(self, released_feature):
         """feature.status=released с SHA-verified DeliveryReceipt -> ok."""
-        import sys
-        sys.path.insert(0, str(Path(__file__).parents[2] / "validation"))
-        import validate_feature_blueprint
+        # Добавляем SHA-verified DeliveryReceipt
+        receipt = {"schema_version": 1, "kind": "DeliveryReceipt", "delivery_id": "d1",
+                   "workitem_id": "test-feature", "sha_verified": True, "remote_sha": "abc123"}
+        (released_feature / "delivery-receipt.yaml").write_text(yaml.safe_dump(receipt, allow_unicode=True), encoding="utf-8")
 
-        with tempfile.TemporaryDirectory() as td:
-            fdir = Path(td) / "test-feature"
-            fdir.mkdir()
-            bp = {
-                "schema_version": 1, "kind": "feature-blueprint",
-                "feature": {"id": "test-feature", "name": "Test", "status": "released",
-                            "current_stage": "delivery"},
-                "artifacts": {
-                    "discovery": [{"path": "discovery/problem.md", "status": "done"}],
-                    "delivery": [{"path": "delivery/plan.md", "status": "done"}],
-                },
-            }
-            (fdir / "discovery").mkdir()
-            (fdir / "delivery").mkdir()
-            (fdir / "discovery" / "problem.md").write_text("# Problem\n", encoding="utf-8")
-            (fdir / "delivery" / "plan.md").write_text("# Plan\n", encoding="utf-8")
-            (fdir / "blueprint.yaml").write_text(yaml.safe_dump(bp, allow_unicode=True), encoding="utf-8")
+        errors = validate_feature_blueprint.validate_dir(released_feature)
+        released_errors = [e for e in errors if "released" in e]
+        assert len(released_errors) == 0, \
+            "released с SHA-verified DeliveryReceipt должен pass (WP5)"
 
-            # Добавляем SHA-verified DeliveryReceipt
-            receipt = {"schema_version": 1, "kind": "DeliveryReceipt", "delivery_id": "d1",
-                       "workitem_id": "test-feature", "sha_verified": True, "remote_sha": "abc123"}
-            (fdir / "delivery-receipt.yaml").write_text(yaml.safe_dump(receipt, allow_unicode=True), encoding="utf-8")
-
-            errors = validate_feature_blueprint.validate_dir(fdir)
-            released_errors = [e for e in errors if "released" in e]
-            assert len(released_errors) == 0, \
-                "released с SHA-verified DeliveryReceipt должен pass (WP5)"
-
-    def test_released_with_sha_unverified_delivery_receipt_fails(self):
+    def test_released_with_sha_unverified_delivery_receipt_fails(self, released_feature):
         """feature.status=released с sha_verified=false DeliveryReceipt -> fail."""
-        import sys
-        sys.path.insert(0, str(Path(__file__).parents[2] / "validation"))
-        import validate_feature_blueprint
+        # Добавляем DeliveryReceipt с sha_verified=false
+        receipt = {"schema_version": 1, "kind": "DeliveryReceipt", "delivery_id": "d1",
+                   "workitem_id": "test-feature", "sha_verified": False, "remote_sha": "abc123"}
+        (released_feature / "delivery-receipt.yaml").write_text(yaml.safe_dump(receipt, allow_unicode=True), encoding="utf-8")
 
-        with tempfile.TemporaryDirectory() as td:
-            fdir = Path(td) / "test-feature"
-            fdir.mkdir()
-            bp = {
-                "schema_version": 1, "kind": "feature-blueprint",
-                "feature": {"id": "test-feature", "name": "Test", "status": "released",
-                            "current_stage": "delivery"},
-                "artifacts": {
-                    "discovery": [{"path": "discovery/problem.md", "status": "done"}],
-                    "delivery": [{"path": "delivery/plan.md", "status": "done"}],
-                },
-            }
-            (fdir / "discovery").mkdir()
-            (fdir / "delivery").mkdir()
-            (fdir / "discovery" / "problem.md").write_text("# Problem\n", encoding="utf-8")
-            (fdir / "delivery" / "plan.md").write_text("# Plan\n", encoding="utf-8")
-            (fdir / "blueprint.yaml").write_text(yaml.safe_dump(bp, allow_unicode=True), encoding="utf-8")
-
-            # Добавляем DeliveryReceipt с sha_verified=false
-            receipt = {"schema_version": 1, "kind": "DeliveryReceipt", "delivery_id": "d1",
-                       "workitem_id": "test-feature", "sha_verified": False, "remote_sha": "abc123"}
-            (fdir / "delivery-receipt.yaml").write_text(yaml.safe_dump(receipt, allow_unicode=True), encoding="utf-8")
-
-            errors = validate_feature_blueprint.validate_dir(fdir)
-            released_errors = [e for e in errors if "released" in e]
-            assert len(released_errors) > 0, \
-                "released с sha_verified=false DeliveryReceipt должен fail (WP5)"
+        errors = validate_feature_blueprint.validate_dir(released_feature)
+        released_errors = [e for e in errors if "released" in e]
+        assert len(released_errors) > 0, \
+            "released с sha_verified=false DeliveryReceipt должен fail (WP5)"
