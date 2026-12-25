@@ -36,12 +36,15 @@ def test_collect_composes_existing_signals_on_real_kit(monkeypatch):
         assert len(group["sources"]) == len(group["members"])
 
 
-def test_report_not_gate_main_always_returns_zero(capsys):
-    """Садовник СОВЕТУЕТ, не блокирует: main возвращает 0 (иначе рост вширь)."""
+def test_report_not_gate_main_always_returns_zero(tmp_path, monkeypatch, capsys):
+    """Садовник СОВЕТУЕТ, не блокирует даже при найденном кандидате."""
+    module, _ = _plant_inventory(tmp_path, monkeypatch)
     assert garden.main([]) == 0
-    capsys.readouterr()  # сбросить вывод текстового отчёта
+    assert module.replace(".", "/") + ".py" in capsys.readouterr().out
     assert garden.main(["--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["kind"] == "kit-garden-report"
+    report = json.loads(capsys.readouterr().out)
+    assert report["kind"] == "kit-garden-report"
+    assert report["dormant_modules"][0]["module"] == module
 
 
 def test_render_names_candidates_and_clean_state():
