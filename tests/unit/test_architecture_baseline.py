@@ -10,6 +10,8 @@ import pytest
 
 from ai_ops_kit.engops.architecture_baseline import (
     AXES,
+    _SKIP_DIRS,
+    _iter_files,
     Path,
     analyze,
     check,
@@ -87,6 +89,18 @@ class TestAnalyzeRealTree:
 
     def test_check_valid_on_real_tree(self, baseline):
         assert check(baseline) == []
+        root = Path(baseline["root"])
+        for folder in ("a", "b", "a/deep", "b/deep", "a/node_modules", ".ai", "a/dist"):
+            d = root / folder
+            d.mkdir(parents=True)
+            for i in range(4):
+                (d / f"{i}.sql").write_text("", encoding="utf-8")
+        # Compare with native rglob ordering, including the first-ten schema contract.
+        original = [p for p in root.rglob("*") if p.is_file()
+                    and not any(part in _SKIP_DIRS for part in p.relative_to(root).parts)]
+        assert list(_iter_files(root)) == original
+        assert analyze(root, sha="abc123")["data_and_migrations"]["schema_files"] == [
+            str(p.relative_to(root)) for p in original if p.suffix == ".sql"][:10]
 
 
 @pytest.mark.unit

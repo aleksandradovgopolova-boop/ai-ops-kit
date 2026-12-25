@@ -40,12 +40,22 @@ def _git_sha(root: Path):
 
 
 def _iter_files(root: Path):
-    for p in root.rglob("*"):
-        if not p.is_file():
-            continue
-        if any(part in _SKIP_DIRS for part in p.relative_to(root).parts):
-            continue
-        yield p
+    if sys.platform == "win32":  # Path.walk and rglob differ on Windows junctions.
+        yield from (p for p in root.rglob("*") if p.is_file()
+                    and not any(part in _SKIP_DIRS for part in p.relative_to(root).parts))
+        return
+
+    def visible_files(directory):
+        return (p for p in directory.glob("*") if p.is_file() and p.name not in _SKIP_DIRS)
+
+    yield from visible_files(root)
+    for directory, dirs, _ in root.walk():
+        dirs[:] = [name for name in dirs if name not in _SKIP_DIRS]
+        for name in dirs:
+            yield from visible_files(directory / name)
+        # pathlib rglob changed from Path.walk order to a LIFO stack in 3.13.
+        if sys.version_info >= (3, 13):
+            dirs.reverse()
 
 
 def _read(p: Path, limit=200_000):
