@@ -432,7 +432,7 @@ def _iter_source_files(root: Path, suffixes: frozenset) -> Iterator[Path]:
     for directory, dirs, files in root.walk():
         # prune до обхода: rglob сначала перечислял даже .git/node_modules/venv.
         dirs[:] = [name for name in dirs if name not in _SKIP_DIRS]
-        paths.extend(directory / name for name in files)
+        paths.extend(directory / name for name in (*dirs, *files))
     for path in sorted(paths):
         if path.is_file() and path.suffix in suffixes:
             yield path
