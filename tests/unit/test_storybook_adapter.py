@@ -101,33 +101,28 @@ class TestEvidenceForGate:
 
 @pytest.mark.unit
 class TestNoArtifacts:
-    def test_no_storybook_detected_absent(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            b = build_bundle(root, commit_sha=None)
-            assert b["storybook"]["detected"] is False
-            assert b["storybook"]["build_status"] == "absent"
+    def test_no_storybook_detected_absent(self, tmp_path):
+        b = build_bundle(tmp_path, commit_sha=None)
+        assert b["storybook"]["detected"] is False
+        assert b["storybook"]["build_status"] == "absent"
 
-    def test_no_artifacts_all_not_run(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            b = build_bundle(root, commit_sha=None)
-            assert b["interaction_tests"]["status"] == "not_run"
-            assert b["accessibility"]["status"] == "not_run"
-            assert b["visual_regression"]["status"] == "not_run"
-            assert b["design_system"]["status"] == "not_run"
+    def test_no_artifacts_all_not_run(self, tmp_path):
+        b = build_bundle(tmp_path, commit_sha=None)
+        assert b["interaction_tests"]["status"] == "not_run"
+        assert b["accessibility"]["status"] == "not_run"
+        assert b["visual_regression"]["status"] == "not_run"
+        assert b["design_system"]["status"] == "not_run"
 
-    def test_evidence_for_gate_empty_all_not_run(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            b = build_bundle(root, commit_sha=None)
-            eg = evidence_for_gate(b)
-            assert all(v["deterministic_status"] == "not_run" for v in eg.values())
+    def test_evidence_for_gate_empty_all_not_run(self, tmp_path):
+        b = build_bundle(tmp_path, commit_sha=None)
+        eg = evidence_for_gate(b)
+        assert all(v["deterministic_status"] == "not_run" for v in eg.values())
 
 
 @pytest.mark.unit
 class TestRawFormats:
-    def test_storybook_config_without_index_build_fail(self):
+    @pytest.fixture
+    def raw_root(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             _write(root, ".storybook/main.js", {})
@@ -136,46 +131,25 @@ class TestRawFormats:
             _write(root, "test-results/axe.json",
                    {"violations": [{"impact": "critical"}, {"impact": "minor"}, {"impact": "serious"}]})
             _write(root, "test-results/visual.json", {"changed": 2})
-            b = build_bundle(root)
-            assert b["storybook"]["build_status"] == "fail"
+            yield root
 
-    def test_vitest_raw_fail(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            _write(root, ".storybook/main.js", {})
-            _write(root, "test-results/vitest.json",
-                   {"numTotalTests": 4, "numFailedTests": 1, "numPassedTests": 3})
-            _write(root, "test-results/axe.json",
-                   {"violations": [{"impact": "critical"}, {"impact": "minor"}, {"impact": "serious"}]})
-            _write(root, "test-results/visual.json", {"changed": 2})
-            b = build_bundle(root)
-            assert b["interaction_tests"] == {"status": "fail", "total": 4, "passed": 3}
+    def test_storybook_config_without_index_build_fail(self, raw_root):
+        b = build_bundle(raw_root)
+        assert b["storybook"]["build_status"] == "fail"
 
-    def test_axe_raw_blocking(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            _write(root, ".storybook/main.js", {})
-            _write(root, "test-results/vitest.json",
-                   {"numTotalTests": 4, "numFailedTests": 1, "numPassedTests": 3})
-            _write(root, "test-results/axe.json",
-                   {"violations": [{"impact": "critical"}, {"impact": "minor"}, {"impact": "serious"}]})
-            _write(root, "test-results/visual.json", {"changed": 2})
-            b = build_bundle(root)
-            assert b["accessibility"]["status"] == "fail"
-            assert b["accessibility"]["blocking_violations"] == 2
-            assert b["accessibility"]["total_violations"] == 3
+    def test_vitest_raw_fail(self, raw_root):
+        b = build_bundle(raw_root)
+        assert b["interaction_tests"] == {"status": "fail", "total": 4, "passed": 3}
 
-    def test_visual_changed_fail(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            _write(root, ".storybook/main.js", {})
-            _write(root, "test-results/vitest.json",
-                   {"numTotalTests": 4, "numFailedTests": 1, "numPassedTests": 3})
-            _write(root, "test-results/axe.json",
-                   {"violations": [{"impact": "critical"}, {"impact": "minor"}, {"impact": "serious"}]})
-            _write(root, "test-results/visual.json", {"changed": 2})
-            b = build_bundle(root)
-            assert b["visual_regression"] == {"status": "fail", "changed": 2}
+    def test_axe_raw_blocking(self, raw_root):
+        b = build_bundle(raw_root)
+        assert b["accessibility"]["status"] == "fail"
+        assert b["accessibility"]["blocking_violations"] == 2
+        assert b["accessibility"]["total_violations"] == 3
+
+    def test_visual_changed_fail(self, raw_root):
+        b = build_bundle(raw_root)
+        assert b["visual_regression"] == {"status": "fail", "changed": 2}
 
 
 @pytest.mark.unit
@@ -232,7 +206,8 @@ class TestExactShaBinding:
 
 @pytest.mark.unit
 class TestScoping:
-    def test_other_component_stories_not_affected(self):
+    @pytest.fixture
+    def unrelated_root(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             _write(root, ".ai/ui-evidence/meta.json", {"commit_sha": "SHA1"})
@@ -246,27 +221,17 @@ class TestScoping:
                 "a--error": {"type": "story", "id": "a--error", "title": "A", "name": "Error",
                              "importPath": "./src/features/Widget.tsx"}}})
             _write(root, ".ai/ui-evidence/interaction.json", {"status": "pass", "total": 4, "passed": 4})
-            b = build_bundle(root, changed_files=["src/admin/Panel.tsx"])
-            assert b["affected_stories"] == []
-            assert b["affected_components"] == []
+            yield root
 
-    def test_ux_not_closed_without_affected_stories(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            _write(root, ".ai/ui-evidence/meta.json", {"commit_sha": "SHA1"})
-            _write(root, "storybook-static/index.json", {"v": 5, "entries": {
-                "a--default": {"type": "story", "id": "a--default", "title": "A", "name": "Default",
-                               "importPath": "./src/features/Widget.tsx"},
-                "a--loading": {"type": "story", "id": "a--loading", "title": "A", "name": "Loading",
-                               "importPath": "./src/features/Widget.tsx"},
-                "a--empty": {"type": "story", "id": "a--empty", "title": "A", "name": "Empty",
-                             "importPath": "./src/features/Widget.tsx"},
-                "a--error": {"type": "story", "id": "a--error", "title": "A", "name": "Error",
-                             "importPath": "./src/features/Widget.tsx"}}})
-            _write(root, ".ai/ui-evidence/interaction.json", {"status": "pass", "total": 4, "passed": 4})
-            b = build_bundle(root, changed_files=["src/admin/Panel.tsx"])
-            eg = evidence_for_gate(b, expected_sha="SHA1")
-            assert eg["ux_review"]["deterministic_status"] != "pass"
+    def test_other_component_stories_not_affected(self, unrelated_root):
+        b = build_bundle(unrelated_root, changed_files=["src/admin/Panel.tsx"])
+        assert b["affected_stories"] == []
+        assert b["affected_components"] == []
+
+    def test_ux_not_closed_without_affected_stories(self, unrelated_root):
+        b = build_bundle(unrelated_root, changed_files=["src/admin/Panel.tsx"])
+        eg = evidence_for_gate(b, expected_sha="SHA1")
+        assert eg["ux_review"]["deterministic_status"] != "pass"
 
     def test_suffix_match_not_bare_basename(self):
         assert _matches_changed("./a/Card.tsx", ["b/Card.tsx"]) is False
@@ -275,7 +240,8 @@ class TestScoping:
 
 @pytest.mark.unit
 class TestComponentReuse:
-    def test_catalog_from_all_index_components(self):
+    @pytest.fixture
+    def catalog_root(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             _write(root, "storybook-static/index.json", {"v": 5, "entries": {
@@ -283,37 +249,26 @@ class TestComponentReuse:
                     "title": "Components/MetricCard", "name": "Default", "importPath": "./src/MetricCard.tsx"},
                 "components-button--default": {"type": "story", "id": "components-button--default",
                     "title": "Components/Button", "name": "Default", "importPath": "./src/Button.tsx"}}})
-            _write(root, ".ai/ui-evidence/design-system.json",
-                   {"reused_components": [], "new_components": ["Button"], "new_components_justified": True})
-            b = build_bundle(root)
-            assert set(b["component_catalog"]) == {"metriccard", "button"}
+            yield root
 
-    def test_reuse_violations_duplicate_catalog(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            _write(root, "storybook-static/index.json", {"v": 5, "entries": {
-                "components-metriccard--default": {"type": "story", "id": "components-metriccard--default",
-                    "title": "Components/MetricCard", "name": "Default", "importPath": "./src/MetricCard.tsx"},
-                "components-button--default": {"type": "story", "id": "components-button--default",
-                    "title": "Components/Button", "name": "Default", "importPath": "./src/Button.tsx"}}})
-            _write(root, ".ai/ui-evidence/design-system.json",
-                   {"reused_components": [], "new_components": ["Button"], "new_components_justified": True})
-            b = build_bundle(root)
-            assert reuse_violations(b) == ["Button"]
+    def test_catalog_from_all_index_components(self, catalog_root):
+        _write(catalog_root, ".ai/ui-evidence/design-system.json",
+               {"reused_components": [], "new_components": ["Button"], "new_components_justified": True})
+        b = build_bundle(catalog_root)
+        assert set(b["component_catalog"]) == {"metriccard", "button"}
 
-    def test_unique_new_component_no_violation(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            _write(root, "storybook-static/index.json", {"v": 5, "entries": {
-                "components-metriccard--default": {"type": "story", "id": "components-metriccard--default",
-                    "title": "Components/MetricCard", "name": "Default", "importPath": "./src/MetricCard.tsx"},
-                "components-button--default": {"type": "story", "id": "components-button--default",
-                    "title": "Components/Button", "name": "Default", "importPath": "./src/Button.tsx"}}})
-            _write(root, ".ai/ui-evidence/design-system.json",
-                   {"reused_components": ["Button"], "new_components": ["DashboardViewport"],
-                    "new_components_justified": True})
-            b = build_bundle(root)
-            assert reuse_violations(b) == []
+    def test_reuse_violations_duplicate_catalog(self, catalog_root):
+        _write(catalog_root, ".ai/ui-evidence/design-system.json",
+               {"reused_components": [], "new_components": ["Button"], "new_components_justified": True})
+        b = build_bundle(catalog_root)
+        assert reuse_violations(b) == ["Button"]
+
+    def test_unique_new_component_no_violation(self, catalog_root):
+        _write(catalog_root, ".ai/ui-evidence/design-system.json",
+               {"reused_components": ["Button"], "new_components": ["DashboardViewport"],
+                "new_components_justified": True})
+        b = build_bundle(catalog_root)
+        assert reuse_violations(b) == []
 
 
 @pytest.mark.unit
