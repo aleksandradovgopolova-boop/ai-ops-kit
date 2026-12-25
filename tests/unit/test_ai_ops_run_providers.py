@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from _pipeline_helpers import _init_git
+
 PKG_ROOT = Path(__file__).resolve().parents[2]
 
 from ai_ops_kit.engine import ai_ops_run
@@ -62,17 +64,9 @@ class TestProviderFallback:
 class TestRouteSelection:
     """Tests for task routing — QUICK vs ENGINEERING."""
 
-    def _init_repo(self, child_root):
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
-
     def test_quick_route_returns_planned(self, child_root):
         """QUICK task with controller engine -> planned status."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         report = ai_ops_run.run(
             task_text="fix typo",
             signals={"task_type": "QUICK", "size": "small", "risk": "low"},
@@ -84,7 +78,7 @@ class TestRouteSelection:
 
     def test_engineering_route_returns_planned(self, child_root):
         """ENGINEERING task with controller engine -> planned status."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         report = ai_ops_run.run(
             task_text="refactor module",
             signals={"task_type": "ENGINEERING", "size": "medium", "risk": "medium"},

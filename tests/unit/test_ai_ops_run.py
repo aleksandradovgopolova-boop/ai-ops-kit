@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from _pipeline_helpers import _init_git
+
 PKG_ROOT = Path(__file__).resolve().parents[2]
 
 from ai_ops_kit.engine import ai_ops_run
@@ -20,12 +22,7 @@ class TestPlannedPath:
 
     def test_planned_status(self, child_root):
         """run() with engine=controller should return planned status."""
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
+        _init_git(child_root)
 
         report = ai_ops_run.run(
             task_text="fix a typo",
@@ -38,12 +35,7 @@ class TestPlannedPath:
 
     def test_planned_writes_artifacts(self, child_root):
         """Planned path should write WorkItem and RunPlan to disk."""
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
+        _init_git(child_root)
 
         report = ai_ops_run.run(
             task_text="test task",
@@ -66,12 +58,7 @@ class TestNamedFeatureBinding:
 
     def test_named_feature(self, child_root):
         """feature='library-view' should bind to that name."""
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
+        _init_git(child_root)
 
         report = ai_ops_run.run(
             task_text="add library view",
@@ -84,12 +71,7 @@ class TestNamedFeatureBinding:
 
     def test_unnamed_feature_gets_hash(self, child_root):
         """Without feature name, workitem_id should be wi-<hash>."""
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
+        _init_git(child_root)
 
         report = ai_ops_run.run(
             task_text="test task",
@@ -133,12 +115,7 @@ class TestEnginePipeline:
 
     def test_pipeline_engine_delegates(self, child_root):
         """engine=pipeline should delegate to execution_pipeline.run_pipeline."""
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
+        _init_git(child_root)
 
         def mock_proposer(ctx):
             return "done"
@@ -167,12 +144,7 @@ class TestMainCli:
 
     def test_main_with_run_subcommand(self, child_root):
         """main(['run', ...]) should dispatch to run() and return an exit code."""
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
+        _init_git(child_root)
 
         exit_code = ai_ops_run.main([
             "run", "test task", str(child_root),
@@ -182,12 +154,7 @@ class TestMainCli:
 
     def test_main_with_execute_flag(self, child_root):
         """main(['run', ..., '--execute']) should trigger pipeline execution."""
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
+        _init_git(child_root)
 
         exit_code = ai_ops_run.main([
             "run", "test task", str(child_root),
@@ -201,17 +168,9 @@ class TestMainCli:
 class TestArtifactWriting:
     """Tests for artifact writing — plan, workitem files created."""
 
-    def _init_repo(self, child_root):
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
-
     def test_artifact_writing_plan_and_workitem(self, child_root):
         """Controller path writes workitem.yaml, run-plan.yaml, and run-report.json."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         report = ai_ops_run.run(
             task_text="add feature",
             signals={"task_type": "QUICK"},
@@ -227,7 +186,7 @@ class TestArtifactWriting:
 
     def test_run_report_is_valid_json(self, child_root):
         """run-report.json must be parseable JSON."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         report = ai_ops_run.run(
             task_text="test task",
             signals={"task_type": "QUICK"},
@@ -375,17 +334,9 @@ class TestExitCodeController:
 class TestMainResumeSubcommand:
     """Tests for main() — resume subcommand."""
 
-    def _init_repo(self, child_root):
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
-
     def test_resume_no_handoff(self, child_root):
         """resume without handoff -> can_resume=False, exit 1."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         exit_code = ai_ops_run.main([
             "resume", str(child_root), "nonexistent-feature",
         ])
@@ -393,7 +344,7 @@ class TestMainResumeSubcommand:
 
     def test_resume_json_output(self, child_root, capsys):
         """resume --json -> JSON output."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         exit_code = ai_ops_run.main([
             "resume", str(child_root), "nonexistent-feature", "--json",
         ])
@@ -412,17 +363,9 @@ class TestMainResumeSubcommand:
 class TestRunWithPipelineErrors:
     """Tests for run() — pipeline error handling paths."""
 
-    def _init_repo(self, child_root):
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
-
     def test_provider_exception_returns_error_report(self, child_root):
         """Provider raising exception -> error report (not traceback)."""
-        self._init_repo(child_root)
+        _init_git(child_root)
 
         def boom(context):
             raise ConnectionResetError("connection lost")
@@ -444,7 +387,7 @@ class TestRunWithPipelineErrors:
 
     def test_pipeline_with_mock_proposer(self, child_root):
         """Pipeline with mock proposer -> completes with lifecycle artifacts."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         pscript = iter([{"op": "write", "path": "new.py", "content": "x=1\n"}, {"done": True}])
         report = ai_ops_run.run(
             task_text="add file",
@@ -465,7 +408,7 @@ class TestRunWithPipelineErrors:
 
     def test_pipeline_writes_lifecycle_journal(self, child_root):
         """Pipeline execution writes lifecycle-journal with run_start + run_end."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         pscript = iter([{"op": "write", "path": "j.py", "content": "j=1\n"}, {"done": True}])
         ai_ops_run.run(                      # предмет проверки — журнал на диске, не возврат
             task_text="journal test",
@@ -490,17 +433,9 @@ class TestRunWithPipelineErrors:
 class TestMainRunSubcommand:
     """Tests for main() — run subcommand argument parsing."""
 
-    def _init_repo(self, child_root):
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
-
     def test_run_with_signals_json(self, child_root, capsys):
         """main(['run', ..., '--signals', '{...}']) parses signals correctly."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         exit_code = ai_ops_run.main([
             "run", "test task", str(child_root),
             "--engine", "controller",
@@ -516,7 +451,7 @@ class TestMainRunSubcommand:
 
     def test_run_with_feature_flag(self, child_root, capsys):
         """main(['run', ..., '--feature', 'name']) binds to named feature."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         exit_code = ai_ops_run.main([
             "run", "test task", str(child_root),
             "--engine", "controller",
@@ -532,7 +467,7 @@ class TestMainRunSubcommand:
 
     def test_run_with_max_steps(self, child_root):
         """main(['run', ..., '--max-steps', '10']) passes max_steps."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         exit_code = ai_ops_run.main([
             "run", "test task", str(child_root),
             "--engine", "controller",
@@ -543,7 +478,7 @@ class TestMainRunSubcommand:
 
     def test_run_human_output(self, child_root, capsys):
         """main(['run', ...]) without --json -> human-readable output."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         exit_code = ai_ops_run.main([
             "run", "test task", str(child_root),
             "--engine", "controller",

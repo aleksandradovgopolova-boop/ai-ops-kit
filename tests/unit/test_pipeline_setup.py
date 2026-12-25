@@ -25,12 +25,7 @@ class TestContainment:
 
     def test_default_policy_blocks_push(self, child_root):
         """Default policy should have block_push=True."""
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
+        _init_git(child_root)
 
         def mock_proposer(ctx):
             return "done"
@@ -49,24 +44,16 @@ class TestContainment:
 class TestResolveBase:
     """Tests for _resolve_base — base branch resolution."""
 
-    def _init_repo(self, child_root):
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
-
     def test_auto_mode_resolves(self, child_root):
         """base=None (auto) should always resolve (falls back to current branch)."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         result = execution_pipeline._resolve_base(child_root, None)
         assert result["resolved"] is True
         assert result["mode"] == "auto"
 
     def test_explicit_existing_branch_resolves(self, child_root):
         """Explicit existing local branch -> resolved=True."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         _, out, _ = execution_pipeline._git(child_root, "rev-parse", "--abbrev-ref", "HEAD")
         branch = out.strip()
         result = execution_pipeline._resolve_base(child_root, branch)
@@ -75,7 +62,7 @@ class TestResolveBase:
 
     def test_explicit_nonexistent_branch_fails(self, child_root):
         """Explicit non-existent branch -> resolved=False."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         result = execution_pipeline._resolve_base(child_root, "no-such-branch-xyz")
         assert result["resolved"] is False
         assert result["mode"] == "explicit"

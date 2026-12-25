@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from _pipeline_helpers import _init_git
+
 PKG_ROOT = Path(__file__).resolve().parents[2]
 
 from ai_ops_kit.engine import ai_ops_run
@@ -25,17 +27,9 @@ pytestmark = pytest.mark.slow
 class TestResumeImmutablePolicy:
     """Tests for resume — immutable policy enforcement."""
 
-    def _init_repo(self, child_root):
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
-
     def test_resume_drift_detection(self, child_root):
         """Resume with changed task_type -> error (drift detected)."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         fdir = child_root / "features" / "drift-test"
         fdir.mkdir(parents=True)
         (fdir / "run-settings.yaml").write_text(
@@ -56,7 +50,7 @@ class TestResumeImmutablePolicy:
 
     def test_resume_corrupt_settings(self, child_root):
         """Resume with corrupt run-settings -> error (fail-closed)."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         fdir = child_root / "features" / "corrupt-test"
         fdir.mkdir(parents=True)
         (fdir / "run-settings.yaml").write_text("", encoding="utf-8")
@@ -73,7 +67,7 @@ class TestResumeImmutablePolicy:
 
     def test_resume_with_replan_flag(self, child_root):
         """Resume with replan=True -> bypasses drift check (no drift error)."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         fdir = child_root / "features" / "replan-test"
         fdir.mkdir(parents=True)
         (fdir / "run-settings.yaml").write_text(

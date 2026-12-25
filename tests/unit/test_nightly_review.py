@@ -19,11 +19,12 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from _nightly_helpers import _build_repo, _findings
 
 PKG_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PKG_ROOT))
@@ -33,16 +34,7 @@ from ai_ops_kit.intelligence import nightly_review as nr  # noqa: E402
 
 @pytest.fixture()
 def repo(tmp_path):
-    """Git-репозиторий с одним коммитом — минимум, на котором обзор осмыслен."""
-    root = tmp_path / "product"
-    root.mkdir()
-    (root / "README.md").write_text("# p\n", encoding="utf-8")
-    subprocess.run(["git", "init", "-q", "-b", "main", str(root)], check=True)
-    for k, v in (("user.email", "t@t.t"), ("user.name", "t")):
-        subprocess.run(["git", "-C", str(root), "config", k, v], check=True)
-    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
-    subprocess.run(["git", "-C", str(root), "commit", "-qm", "init"], check=True)
-    return root
+    return _build_repo(tmp_path)
 
 
 @pytest.mark.unit
@@ -428,19 +420,6 @@ def test_a_broken_feedback_shard_is_skipped_not_fatal(repo):
 # «нет истории» != «без изменений», направление НЕ выдумывается.
 
 from datetime import datetime, timedelta  # noqa: E402
-
-
-def _findings(**counts):
-    """Синтетические находки: {check: n} -> n записей `ok is False` для этой проверки.
-
-    Обзор даёт одну запись на проверку, но тренд считает по СЧЁТЧИКУ находок, поэтому здесь можно
-    задать любое число расхождений на проверку и проверить арифметику направления.
-    """
-    out = []
-    for check, n in counts.items():
-        for _ in range(int(n)):
-            out.append({"check": check, "subject": check, "ok": False, "detail": "расхождение"})
-    return out
 
 
 @pytest.mark.unit

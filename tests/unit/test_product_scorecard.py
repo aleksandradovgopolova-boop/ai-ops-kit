@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 import yaml
@@ -289,11 +290,13 @@ def _readout(root: Path, feature: str, **fields) -> None:
 
 
 def test_outcome_coverage_counts_features_with_a_measured_result(child: Path):
-    """Замер есть -> доля считается, а не объявляется неизмеримой."""
+    """Замер есть -> доля считается по одному снимку, а не читается заново для каждой фичи."""
     _readout(child, "f-full")
-    m = ps.outcome_coverage(_graph(child), child)
+    with patch.object(ps, "_measured_readouts", wraps=ps._measured_readouts) as readouts:
+        m = ps.outcome_coverage(_graph(child), child)
     assert m["measured"] is True
     assert (m["numerator"], m["denominator"]) == (1, 2)
+    readouts.assert_called_once_with(child)
 
 
 def test_outcome_coverage_is_an_honest_zero_not_an_unmeasured_slot(child: Path):
@@ -310,9 +313,11 @@ def test_outcome_coverage_does_not_count_unknown_as_a_measurement(child: Path):
 
 
 def test_outcome_coverage_is_unmeasured_without_any_feature(tmp_path: Path):
-    """Ни одной фичи -> долю считать не от чего, и это «не измерено», а не ноль."""
-    m = ps.outcome_coverage({"nodes": [], "edges": []}, tmp_path)
+    """Ни одной фичи -> долю считать не от чего, отчёты о результатах не читаются."""
+    with patch.object(ps, "_measured_readouts", wraps=ps._measured_readouts) as readouts:
+        m = ps.outcome_coverage({"nodes": [], "edges": []}, tmp_path)
     assert m["measured"] is False and m["value"] is None and m["reason"]
+    readouts.assert_not_called()
 
 
 def test_learning_to_decision_rate_is_unmeasured_until_something_is_measured(child: Path):

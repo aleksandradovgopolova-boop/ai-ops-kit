@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -22,12 +21,7 @@ class TestBasicPipelineFlow:
 
     def test_pipeline_returns_report_structure(self, child_root):
         """Pipeline must return a report with all required keys."""
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
+        _init_git(child_root)
 
         def mock_proposer(ctx):
             return "done"
@@ -47,12 +41,7 @@ class TestBasicPipelineFlow:
 
     def test_pipeline_workitem_id_present(self, child_root):
         """Pipeline report should have a workitem_id."""
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
+        _init_git(child_root)
 
         def mock_proposer(ctx):
             return "done"
@@ -71,17 +60,9 @@ class TestBasicPipelineFlow:
 class TestRunPipelineRequiredKeys:
     """Tests for run_pipeline() return structure — all required keys present."""
 
-    def _init_repo(self, child_root):
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
-
     def test_run_pipeline_returns_required_keys(self, child_root):
         """run_pipeline must return overall_status, ready_for_pr, gates, checks."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         report = execution_pipeline.run_pipeline(
             task="test task",
             signals={"task_type": "QUICK", "size": "small", "risk": "low"},
@@ -96,7 +77,7 @@ class TestRunPipelineRequiredKeys:
 
     def test_run_pipeline_with_mock_provider(self, child_root):
         """End-to-end with mock proposer — pipeline completes without error."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         ops = iter([{"op": "write", "path": "src/test.py", "content": "x = 1\n"}, {"done": True}])
         report = execution_pipeline.run_pipeline(
             task="add feature",
@@ -110,7 +91,7 @@ class TestRunPipelineRequiredKeys:
 
     def test_run_pipeline_blocked_on_preflight_failure(self, child_root):
         """Explicit non-existent base -> status=error, ready_for_pr=False."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         report = execution_pipeline.run_pipeline(
             task="test",
             signals={"task_type": "QUICK"},
@@ -125,7 +106,7 @@ class TestRunPipelineRequiredKeys:
 
     def test_run_pipeline_changed_files_is_list(self, child_root):
         """Pipeline report should include changed_files as a list (or None)."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         report = execution_pipeline.run_pipeline(
             task="test",
             signals={"task_type": "QUICK"},
@@ -137,7 +118,7 @@ class TestRunPipelineRequiredKeys:
 
     def test_run_pipeline_security_gate_integration(self, child_root):
         """security gate is evaluated but NOT self-reviewable."""
-        self._init_repo(child_root)
+        _init_git(child_root)
         report = execution_pipeline.run_pipeline(
             task="test",
             signals={"task_type": "QUICK"},
