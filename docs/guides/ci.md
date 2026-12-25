@@ -1,89 +1,81 @@
 # CI Configuration
 
-AI Ops Kit держит CI в двух слоях: быстрый путь на каждый PR и полный набор на non-draft PR
-и push в main. Ниже — **канонический, аудируемый список обязательных статус-проверок защиты
-ветки** (то, что GitHub называет *required status checks* в branch protection), плюс что из
-проверок advisory, почему тяжёлое не гоняется на каждом PR и где живёт ночное.
+Здесь — CI самого AI Ops Kit: обязательные проверки PR, наблюдательные проверки и выпуск.
+Полный `package-quality` работает на готовом PR; обычный push в main не повторяет этот набор.
+Как кит живёт в вашем продукте: [дочерний репозиторий](child-repo.md).
 
 ## Обязательные статус-проверки защиты main
 
-Настройка branch protection живёт в GitHub и в репозитории не видна — поэтому её декларация
-хранится как данные в `quality/required-contexts.yaml`, а валидатор
-`ai_ops_kit/validation/validate_required_contexts.py` сверяет этот список с реальными job в
-`.github/workflows/*` (объявлен контекст, а job нет — красное; job есть, а не объявлен —
-warning, не всякая job обязана блокировать). Таблица ниже — тот же список в читаемом виде;
-источник истины — `required-contexts.yaml`, а не эта страница.
+Настройка branch protection живёт в GitHub. **Источник истины для обязательных контекстов**
+(required status checks) — `quality/required-contexts.yaml`; для точных имён джоб premerge —
+`quality/premerge-checks.json`. Валидатор `validate_required_contexts.py` сверяет декларацию
+с `.github/workflows/*`: отсутствующая джоба — ошибка, необязательная — предупреждение.
 
-| Контекст (workflow / job) | Workflow | Что проверяет |
-|---------------------------|----------|---------------|
-| `pr-smoke / smoke` | `pr-smoke.yml` | Быстрый critical path (~2 мин): contract-тесты, ключевые валидаторы, формат заголовка PR |
-| `package-quality / lint` | `package-quality.yml` | ruff класса «поломка» (F821/F811/B023/F841), битые `# noqa`, towncrier, `cz check` |
-| `package-quality / quality (fast-1…fast-4)` | `package-quality.yml` | Быстрый набор `-m "not slow"`, четыре группы по файлам, ровно по замеренному времени (`--ci-shard K/4`, `ai_ops_kit/devtools/ci_shard.py`, веса — `quality/ci-shard-weights.json`) |
-| `package-quality / quality (selftests-a)` | `package-quality.yml` | Группа selftests-a (`selftests-a.sh`, `-m "slow and not nightly"`) |
-| `package-quality / quality (selftests-m)` | `package-quality.yml` | Группа selftests-m (`selftests-m.sh`) |
-| `package-quality / quality (selftests-u)` | `package-quality.yml` | Обновление с каждого выпущенного кита (`test_upgrade_from_released_versions.py`), тесты по ядрам поштучно |
-| `package-quality / quality (selftests-p)` | `package-quality.yml` | Подготовленное обновление сессии (`test_prepared_session_update.py`), тесты по ядрам поштучно |
-| `package-quality / quality (contracts)` | `package-quality.yml` | Contract-группа pytest (`contracts.sh`) |
-| `package-quality / clean-install` | `package-quality.yml` | Установка в чистый репозиторий, где кита нет рядом |
-| `package-quality / upgrade-path` | `package-quality.yml` | Обновление предыдущий выпуск → рабочее дерево |
-| `package-quality / pipeline-e2e (3.12)` | `package-quality.yml` | 20 process-contract тестов (инварианты процессов WP2–WP5) на Python 3.12 |
-| `package-quality / security-scan` | `package-quality.yml` | Детерминированный скан диффа PR: секреты, неодобренные зависимости, injection-surface |
-| `docs / build` | `docs.yml` | Сборка документации |
-
-Эти десять контекстов должны стоять в required status checks защиты main. Из них
-`clean-install`, `upgrade-path`, `pipeline-e2e` и `security-scan` — именно те проверки, что
-защищают **дочерний** репозиторий: они гоняют установку/обновление кита в чистое окружение и
-скан диффа, то есть ловят регресс до того, как тег доедет до дочки.
+Полный пакетный набор охватывает lint, быстрые и медленные pytest-группы, контракты,
+чистую установку, обновление, совместимость Python, security-scan и объём поставки.
+Отдельные workflow проверяют данные PR (включая DCO), Windows-хуки и документацию.
+Зелёный результат на старом SHA не заменяет проверки итогового head.
 
 ### Оговорки по событиям
 
-- `security-scan` идёт только на событии `pull_request` (ей нужна база `origin/main` для diff) —
-  как и `docs / build`. На push в main предмета сравнения нет, поэтому там она не запускается.
-- Группы `quality (*)` не запускаются на **draft**-PR: условие
-  `github.event_name != 'pull_request' || github.event.pull_request.draft == false`. Форма
-  записана именно так (а не `== false`), потому что на событиях `push` и `workflow_dispatch`
-  объекта `pull_request` нет: `null == false` в выражениях Actions ложно, и без защитной ветки
-  `github.event_name != 'pull_request'` джоба молча скипалась бы — обязательный контекст на push
-  в main не отдавался бы никогда.
+- Обязательный `package-quality` не гоняется на каждом push в main: обычные PR-гейты
+  выполняются до слияния, релизный гейт — по правилам ниже. Для кандидата истории есть
+  отдельная ветка `ci/history-cutover-qualification`, сохранены ручной и reusable-входы.
+- `security-scan` и `delivered-footprint` выполняются только на PR; `docs / build` —
+  также при push в main и вручную.
+- `pipeline-e2e` проверяет Python 3.12 и 3.13; в branch protection обязателен контекст 3.12,
+  применимый 3.13 проверяется перед слиянием тоже.
 
 ## Advisory-гейты (не блокируют слияние)
 
-Обкатываются non-blocking по политике dp-002 — печатают отчёт, но в required status checks не
-внесены; перевод в блокирующие — осознанное решение владельца после обкатки.
+Эти гейты не внесены в branch protection; перевод в required status checks — решение владельца.
+Advisory здесь означает отсутствие блокировки GitHub, а не разрешение игнорировать
+применимые проверки перед слиянием (см. [AGENTS.md](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/main/AGENTS.md)).
 
 | Job | Workflow | Статус |
 |-----|----------|--------|
-| `parallel-safety` | `pr-smoke.yml` | `--strict` (краснеет на PR, смешавшем код с координационным файлом — `planning/plan.yaml`, `history/plan-history.yaml`, `decisions/registry.yaml`, `registry/release-claims.yaml`), но пока **не** в required — красный виден, слияние не блокирует |
+| `parallel-safety` | `pr-smoke.yml` | `--strict` (краснеет на PR, смешавшем код с координационным файлом — `planning/plan.yaml`, `history/plan-history.yaml`, `decisions/registry.yaml`, `registry/release-claims.yaml`), не в required — красный виден, но GitHub сам слияние не блокирует |
 | `pr-size` | `pr-smoke.yml` | Advisory (без `--strict`): «одна работа = один малый PR», потолки из `quality/pr-budget.yaml`; только печатает отчёт |
 
-Оба job идут только на `pull_request` (`if: github.event_name == 'pull_request'`): им нужен
-PR-дифф против `origin/main`, которого на других событиях нет.
+Оба job идут только при PR: им нужен дифф против `origin/main`.
+`smoke-uv` — отдельный PR-пилот среды; `image-smoke` — контейнерный smoke по применимым
+путям. Их результаты не заменяют обязательные проверки.
+
+`smoke-macos` — отдельный наблюдательный workflow. Очередь или отмена до получения runner
+не удерживает PR или выпуск и не считается PASS. Реальный обнаруженный дефект оценивают по
+риску до поставки. Тайм-аут 10 минут относится к выполнению джобы, а не ожиданию runner.
+Обязательный тайм-аут не засчитывается; автоповтор — только при подтверждённой
+инфраструктурной отмене до шагов.
 
 ## Draft PR
 
-На draft-PR гоняется быстрый путь (`pr-smoke`), но не тяжёлые группы `package-quality`
-(см. фильтр draft выше). Полный набор включается, когда PR выходит из draft.
+На draft-PR группы `quality (*)`, `smoke`, `windows-team-hook` и `smoke-macos`
+пропускаются; остальные применимые jobs (включая lint, чистую установку, совместимость
+и документацию) могут выполняться. Группы качества и smoke включаются при
+`ready_for_review` или новом non-draft head.
 
 ## Nightly (вне пути PR)
 
 Тяжёлое снято с обратной связи каждого PR (замер #462: два теста держали стену — мутационный
-гейт ~6 мин и агрегатный bench ~2.5 мин). Помечено `-m nightly` и гоняется ночью, на push в
-main и вручную (`workflow_dispatch`), а не блокирует PR — но остаётся исполняемым и обязательным.
+гейт ~6 мин и агрегатный bench ~2.5 мин). Nightly работает по расписанию и вручную
+(`workflow_dispatch`), не на каждом push в main (решение владельца 16.12.2026) и не блокирует PR.
 
 | Workflow | Job | Когда | Что |
 |----------|-----|-------|-----|
-| `nightly-quality.yml` | `heavy-gates` | cron ~03:37 UTC, push в main, вручную | Мутационный гейт + агрегатный bench (`-m nightly`) |
-| `nightly-coverage.yml` | `coverage` | cron ~03:17 UTC, push в main, вручную | Покрытие обычных fast/slow/contracts без nightly/release_gate, цели `ai_ops_kit` + `installer`, пол 70%; снято с обязательных 2026-09-03 |
+| `nightly-quality.yml` | `heavy-gates` | cron ~03:37 UTC, вручную | Мутационный гейт + агрегатный bench (`-m nightly`) |
+| `nightly-coverage.yml` | `coverage` | cron ~03:17 UTC, вручную | Покрытие обычных fast/slow/contracts без nightly/release_gate, цели `ai_ops_kit` + `installer`, пол 70%; снято с обязательных 2026-09-03 |
 
 Процент покрытия относится к этому обычному набору; исторические 71% полного набора не являются
 его замером. Ошибка теста, отсутствие данных или результат ниже 70% оставляют проверку красной.
-Мутационный корпус и агрегатный bench по-прежнему исполняет `nightly-quality` на cron/push/manual;
-выпуск дополнительно сам исполняет actual mutation на точном релизном коммите до тега — джобой
+Выпуск дополнительно исполняет actual mutation на точном релизном коммите до тега — джобой
 `mutation-gate` в трёх частях параллельно (`AI_OPS_MUTATION_SHARD=K/3`).
+
+<a id="release"></a>
 
 ## Выпуск
 
-`release.yml` на push в main: `check` решает, нужен ли выпуск. Полный набор `package-quality`
+`release.yml` на push в main или вручную: дешёвая джоба `check` сверяет VERSION и наличие тега.
+Если выпуск нужен, полный набор `package-quality`
 (`full-gate`) не повторяется, если дерево файлов main совпадает с деревом головы PR и последний
 PR-прогон package-quality на ней зелёный целиком (`ai_ops_kit/devtools/release_pr_gate.py`); иначе
 гоняется полностью. Тег ставит `release` только после успеха полного набора (здесь или в PR на том
@@ -95,7 +87,8 @@ PR-прогон package-quality на ней зелёный целиком (`ai_o
 ## Слияние
 
 Зелёный PR вливается squash-слиянием (`gh pr merge --squash` / кнопка «Squash and merge»)
-после того, как обязательные контексты на нём зелёные. Кит **не** привязан к GitHub merge queue:
+после успеха существующих применимых проверок на точном head (оговорка macOS выше).
+Кит **не** привязан к GitHub merge queue:
 очередь слияния недоступна для личных репозиториев и привязала бы кит к фиче конкретного форджа
 (фордж-нейтральный пивот 04.09.2026). Ранее объявленный триггер `merge_group:` в обоих workflow
 и его обвязка (draft-фильтр под merge_group, «капкан статусов») сняты — механизм был мёртв, потому
@@ -108,18 +101,6 @@ PR-прогон package-quality на ней зелёный целиком (`ai_o
 через `git merge-tree --write-tree` (git 2.38+) и меряет объём ИТОГА, а не ветки. Он fail-closed
 (не посчитали итог — не зелёный) и не зависит ни от какой фордж-фичи. Пробы — в
 `tests/unit/test_merge_preview.py`.
-
-## Release
-
-Автоматический GitHub Release при изменении VERSION в main.
-
-```yaml
-# .github/workflows/release.yml
-on:
-  push:
-    branches: [main]
-    paths: [VERSION]
-```
 
 ## Локальный запуск
 
