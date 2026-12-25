@@ -22,12 +22,7 @@ class TestBaselineDiff:
 
     def test_baseline_diff_report_key(self, child_root):
         """With baseline_diff=True, report should include baseline key."""
-        subprocess.run(["git", "init"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=child_root, capture_output=True)
-        (child_root / "dummy.txt").write_text("init", encoding="utf-8")
-        subprocess.run(["git", "add", "."], cwd=child_root, capture_output=True)
-        subprocess.run(["git", "commit", "-m", "init"], cwd=child_root, capture_output=True)
+        _init_git(child_root)
 
         def mock_proposer(ctx):
             (child_root / "file.txt").write_text("change", encoding="utf-8")
