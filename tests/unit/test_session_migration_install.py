@@ -54,18 +54,20 @@ def old_install_seed(tmp_path_factory):
     cfg.setdefault("standard", {})["team_session"] = "required"
     config.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     run([sys.executable, str(old / "installer/ai_ops.py"), "update", "--in-place"], source=old)
-    shutil.copytree(tmp_path, seed, symlinks=True)
+    tmp_path.rename(seed)
     return tmp_path, seed, root, env, run
 
 
 @pytest.fixture
-def old_install(old_install_seed):
+def old_install(old_install_seed, tmp_path):
     current, seed, root, env, run = old_install_seed
-    # Restore original absolute paths (including the historical source and Git metadata).
-    # Every case gets private inodes/modes; the pristine source is never mutated by a case.
-    shutil.rmtree(current)
+    # Restore original absolute paths without deleting readonly Git objects on Windows.
+    # Every case gets private inodes/modes; the pristine source remains untouched.
     shutil.copytree(seed, current, symlinks=True)
-    return current, root, env, run
+    try:
+        yield current, root, env, run
+    finally:
+        current.rename(tmp_path / "retired")
 
 
 @pytest.mark.slow
