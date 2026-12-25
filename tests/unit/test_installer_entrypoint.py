@@ -323,8 +323,10 @@ def external_audit_project(tmp_path):
     (root / 'src').mkdir()
     (root / 'src/app.py').write_text('raise RuntimeError("project code must not execute")\n', encoding='utf-8')
     (root / 'package.json').write_text('{"dependencies":{"zod":"1.0"}}\n', encoding='utf-8')
+    # Keep background Git maintenance out of the subsequent filesystem snapshot.
     for args in (['add', '.'], ['commit', '-qm', 'chore: seed audit fixture']):
-        subprocess.run(['git', *args], cwd=root, env=env, check=True, capture_output=True)
+        subprocess.run(['git', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', *args],
+                       cwd=root, env=env, check=True, capture_output=True)
     return root, env
 
 

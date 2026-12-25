@@ -21,6 +21,11 @@ dist/
 # в коммит (см. tests/unit/test_ci_template_delivery.py про отпечатки не в тот репозиторий).
 .ai/runtime/
 
+# Parent-only Grok generation staging; native .cursor/commands remains tracked.
+# Daughters retain their own installer/owner-managed ignore policy.
+/.ai/generated/grok/
+/.ai/generated/.generation.json
+
 # Кеш детекции стека: `load_or_detect()` пишет его при первом же запуске любой команды в этом
 # репозитории (`project_detector.PROFILE_REL`). Файл машинный и с `status: draft` — тот же класс,
 # что `.ai/runtime/`, и по той же причине в историю не нужен (ревизия 2026-08-11).
