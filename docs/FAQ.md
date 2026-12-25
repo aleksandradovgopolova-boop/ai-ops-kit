@@ -21,7 +21,7 @@ Node.js — только для OpenSpec. Ключи провайдера при
 - `ai-ops` — точка входа для команд (`./ai-ops …`).
 
 ### Как понять, что установилось правильно?
-`./ai-ops doctor`, `./ai-ops model`; см. [установку](guides/installation.md).
+`./ai-ops doctor`; в полном профиле также `./ai-ops model`. См. [установку](guides/installation.md).
 
 ## Обновление
 
@@ -36,13 +36,13 @@ Node.js — только для OpenSpec. Ключи провайдера при
 остаются на ревью.
 
 ### Как обновить вручную?
-[Проверка и обновление](guides/installation.md): `./ai-ops diff`, затем `./ai-ops update`.
+[Проверка и обновление](guides/installation.md): `AI_OPS_HOME=/путь/к/проверенному-киту ./ai-ops diff`, затем `./ai-ops update`.
 Мажор — отдельно согласуйте и прочитайте `MIGRATION_GUIDE_*.md`.
 
 ### Как узнать, что моя копия отстала?
-Команда с кодом возврата, а не отчёт:
+Из корня дочки, с checkout кита на проверяемой версии:
 ```bash
-./ai-ops check-update
+python3 /путь/к/проверенному-киту/installer/ai_ops.py check-update
 ```
 `0` — копия соответствует своей версии; `2` — отстала (разошлись версии/содержимое или managed-слой
 правили на месте); `1` — проверить не удалось. В `ai-ops-validate.yml` проверка сравнивает
@@ -58,9 +58,10 @@ Managed-слой (`.ai/managed/`) — нет: его перезапишет об
 В минимальном профиле владелец включает CI: `ci_workflows: true`, затем `./ai-ops update`.
 В полном CI-шаблоны уже предусмотрены.
 Для автоматического запуска CI на update-PR настройте GitHub Actions secret `AI_OPS_PAT`
-(fine-grained PAT или GitHub App token с правами contents:write и pull-requests:write);
-не храните его в репозитории.
-PR от обычного `GITHUB_TOKEN` сам по себе не запускает pull_request CI.
+(fine-grained PAT или GitHub App token для нужного репозитория: Contents и Pull requests — write;
+при изменении workflow-файлов также Workflows — write). Не храните токен в репозитории.
+Без этого секрета не рассчитывайте на автоматический запуск CI: события opened/synchronize/reopened
+от `GITHUB_TOKEN` требуют одобрения запуска ([правила GitHub](https://docs.github.com/en/actions/concepts/security/github_token)).
 Проверки самого кита описаны в [CI родителя](guides/ci.md).
 
 ### Как поменять «уровень общения» кита?
