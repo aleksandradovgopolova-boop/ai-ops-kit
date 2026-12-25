@@ -47,6 +47,43 @@ def _count_overrides_for_target(signals: list[dict], target_prefix: str) -> tupl
     return len(directions), directions
 
 
+def _adjust(base: float, count: int, directions: list[str], *, risk: bool = False) -> dict[str, Any]:
+    field = "severity" if risk else "score"
+    if count == 0:
+        return {
+            f"adjusted_{field}": base,
+            f"base_{field}": base,
+            "override_count": 0,
+            "override_shift": 0.0,
+            "explanation": "без override'ов — оценка не изменена",
+        }
+
+    # У риска положительный сдвиг означает снижение severity, у приоритета — повышение score.
+    first, second = ("down", "up") if risk else ("up", "down")
+    primary, secondary = directions.count(first), directions.count(second)
+    net = primary - secondary
+    clamped = max(-MAX_SHIFT, min(MAX_SHIFT, net * SINGLE_OVERRIDE_SHIFT))
+    adjusted = round(max(0.0, min(1.0, base - clamped if risk else base + clamped)), 3)
+    shift = round(clamped, 3)
+    if risk:
+        explanation = (
+            f"риск скорректирован на основе {count} override'ов (reject={primary}, confirm={secondary})"
+        )
+    else:
+        direction_word = "повышен" if net > 0 else "понижен"
+        explanation = (
+            f"приоритет {direction_word} на основе {count} override'ов "
+            f"(up={primary}, down={secondary}, сдвиг={clamped:+.3f})"
+        )
+    return {
+        f"adjusted_{field}": adjusted,
+        f"base_{field}": base,
+        "override_count": count,
+        "override_shift": shift,
+        "explanation": explanation,
+    }
+
+
 def adjust_priority(
     root: Path,
     *,
@@ -70,35 +107,7 @@ def adjust_priority(
         # Ищем по более широкому префиксу (priority: без конкретного id)
         count, directions = _count_overrides_for_target(signals, "priority:")
 
-    if count == 0:
-        return {
-            "adjusted_score": base_score,
-            "base_score": base_score,
-            "override_count": 0,
-            "override_shift": 0.0,
-            "explanation": "без override'ов — оценка не изменена",
-        }
-
-    # Вычисляем чистый сдвиг
-    ups = directions.count("up")
-    downs = directions.count("down")
-    net = ups - downs  # положительный = человек повышал, отрицательный = понижал
-
-    raw_shift = net * SINGLE_OVERRIDE_SHIFT
-    clamped = max(-MAX_SHIFT, min(MAX_SHIFT, raw_shift))
-    adjusted = max(0.0, min(1.0, base_score + clamped))
-
-    direction_word = "повышен" if net > 0 else "понижен"
-    return {
-        "adjusted_score": round(adjusted, 3),
-        "base_score": base_score,
-        "override_count": count,
-        "override_shift": round(clamped, 3),
-        "explanation": (
-            f"приоритет {direction_word} на основе {count} override'ов "
-            f"(up={ups}, down={downs}, сдвиг={clamped:+.3f})"
-        ),
-    }
+    return _adjust(base_score, count, directions)
 
 
 def adjust_risk(
@@ -115,31 +124,4 @@ def adjust_risk(
     signals = human_override.override_signals(root, registry_rel)
     count, directions = _count_overrides_for_target(signals, f"risk:{risk_category}")
 
-    if count == 0:
-        return {
-            "adjusted_severity": base_severity,
-            "base_severity": base_severity,
-            "override_count": 0,
-            "override_shift": 0.0,
-            "explanation": "без override'ов — оценка не изменена",
-        }
-
-    # Для рисков: 'down' = человек отклонил риск (severity ниже), 'up' = подтвердил
-    downs = directions.count("down")
-    ups = directions.count("up")
-    net = downs - ups  # положительный = человек снижал риск
-
-    raw_shift = net * SINGLE_OVERRIDE_SHIFT
-    clamped = max(-MAX_SHIFT, min(MAX_SHIFT, raw_shift))
-    adjusted = max(0.0, min(1.0, base_severity - clamped))  # снижение severity
-
-    return {
-        "adjusted_severity": round(adjusted, 3),
-        "base_severity": base_severity,
-        "override_count": count,
-        "override_shift": round(clamped, 3),
-        "explanation": (
-            f"риск скорректирован на основе {count} override'ов "
-            f"(reject={downs}, confirm={ups})"
-        ),
-    }
+    return _adjust(base_severity, count, directions, risk=True)
