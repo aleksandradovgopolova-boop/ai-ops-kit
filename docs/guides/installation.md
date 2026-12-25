@@ -147,6 +147,7 @@ Node.js нужен только для OpenSpec: опция включена в 
 
 ```bash
 ./ai-ops doctor
+# В полном профиле:
 ./ai-ops model --json
 ./ai-ops status
 ```
@@ -154,7 +155,8 @@ Node.js нужен только для OpenSpec: опция включена в 
 `doctor` проверяет локальную установку, а не доступ к аккаунту модели или готовность
 релиза. `model` показывает известное и неизвестное, а не выполняет продуктовую задачу.
 Обновление — отдельное решение: изучите [каналы](../release-channels.md) и
-`./ai-ops diff`, затем применяйте штатный `./ai-ops update`. Прямые правки
+выберите согласованный выпуск в checkout кита. Задайте `export AI_OPS_HOME=/путь/к/проверенному-киту`,
+выполните `./ai-ops diff` (только managed-слой), затем `./ai-ops update` из того же источника. Прямые правки
 `.ai/managed/` остановят обновление; собственные правила храните в `.ai/custom/`.
 
 Для разработки самого кита — [CONTRIBUTING](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/main/CONTRIBUTING.md).

@@ -402,11 +402,17 @@ def conform(root: Path, rules_path: Path | None = None) -> list[dict]:
     root = Path(root)
     rules = load_rules(rules_path) if rules_path else load_all_rules(root)
     findings = []
+    files = None  # один снимок путей на вызов; содержимое по-прежнему читают отдельные эвристики
     for article_id, (fn, advice) in _HEURISTICS.items():
         meta = rules.get(article_id)
         if meta is None:
             continue                                    # статьи нет в доставленной версии — молчим честно
-        hits = fn(root)
+        if article_id in _PER_FILE_ARTICLES or article_id == "CODE-003":
+            if files is None:
+                files = _files(root)
+            hits = fn(root, files)
+        else:
+            hits = fn(root)
         if not hits:
             continue
         findings.append({

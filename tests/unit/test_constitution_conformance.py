@@ -28,10 +28,19 @@ def _dup_pair() -> str:
     return f"def alpha(x):\n{body}\ndef beta(x):\n{body}\n"
 
 
-def test_finds_duplication_and_recommends(tmp_path):
+def test_finds_duplication_and_recommends(tmp_path, monkeypatch):
     """На дереве с двумя структурно-одинаковыми функциями — находка CODE-003 с рекомендацией."""
     (tmp_path / "m.py").write_text(_dup_pair(), encoding="utf-8")
+    walks = []
+    original = cc.iter_source_files
+
+    def track(root):
+        walks.append(root)
+        return original(root)
+
+    monkeypatch.setattr(cc, "iter_source_files", track)
     findings = cc.conform(tmp_path, rules_path=REAL_RULES)
+    assert walks == [tmp_path]  # все четыре кодовые статьи используют один снимок
     dup = [f for f in findings if f["article_id"] == "CODE-003"]
     assert dup, f"дубликат не найден; находки: {[f['article_id'] for f in findings]}"
     assert dup[0]["recommendation"], "у находки нет рекомендации владельцу"
@@ -54,11 +63,12 @@ def test_clean_code_yields_no_findings(tmp_path):
     assert "соответствует" in cc.summary(findings).lower()
 
 
-def test_only_delivered_articles_are_cited(tmp_path):
+def test_only_delivered_articles_are_cited(tmp_path, monkeypatch):
     """Статьи нет в доставленном реестре -> находки по ней не выдаются (версия дочки — истина)."""
     (tmp_path / "m.py").write_text(_dup_pair(), encoding="utf-8")
     empty = tmp_path / "empty-rules.yaml"
     empty.write_text("version: '1.0'\nrules_total: 0\nrules: []\n", encoding="utf-8")
+    monkeypatch.setattr(cc, "iter_source_files", lambda _: pytest.fail("нет кодовых статей"))
     findings = cc.conform(tmp_path, rules_path=empty)
     assert findings == [], "выданы находки по статьям, которых нет в доставленном реестре"
 
@@ -148,13 +158,14 @@ def _prod_finding(findings, article_id):
 
 # PROD-002 — «Названы ДЛЯ КОГО и задача (JTBD)» ────────────────────────────────────────────────────
 
-def test_prod002_flags_feature_without_audience(tmp_path):
+def test_prod002_flags_feature_without_audience(tmp_path, monkeypatch):
     """positive: у фичи пустой who — находка PROD-002 с рекомендацией и метаданными из реестра."""
     _write(tmp_path / "registry" / "features.yaml",
            "features:\n"
            "  - id: alerts\n    name: Оповещения\n"
            "    description: {what: 'Шлём уведомления', who: '', verify: 'x'}\n"
            "    status: active\n    owner: team\n")
+    monkeypatch.setattr(cc, "iter_source_files", lambda _: pytest.fail("только продуктовые статьи"))
     findings = cc.conform(tmp_path, rules_path=PROD_RULES)
     f = _prod_finding(findings, "PROD-002")
     assert f, f"PROD-002 не сработал; находки: {[x['article_id'] for x in findings]}"
