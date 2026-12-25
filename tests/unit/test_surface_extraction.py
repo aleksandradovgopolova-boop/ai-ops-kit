@@ -67,11 +67,14 @@ def test_does_not_verify_undetermined_surfaces(tmp_path):
 def test_deterministic_and_skips_unparsable(tmp_path):
     _write(tmp_path, "a/routes.py", _FLASK)
     _write(tmp_path, "b/broken.py", "def oops(:\n    pass\n")  # SyntaxError → молча пропущен
+    _write(tmp_path, ".hidden/routes.py", _FLASK)  # скрытый ≠ служебный
     first = extract_surfaces(tmp_path)
+    for rel in ("node_modules/routes.py", "a/.git/routes.py", "b/.venv/routes.py"):
+        _write(tmp_path, rel, _FLASK)
     second = extract_surfaces(tmp_path)
-    assert first == second
+    assert first == second  # даже вложенные служебные каталоги не меняют результат
     assert first == sorted(first, key=lambda s: (s["ref"], s["kind"], s["extractor"]))
-    assert len(first) == 2  # два маршрута из a/routes.py; битый файл не уронил извлечение
+    assert len(first) == 4  # два маршрута в каждом из a/ и .hidden/; битый файл пропущен
 
 
 def test_screens_do_not_disturb_python_route_and_cli(tmp_path):

@@ -72,11 +72,6 @@ def _read_list_key(p: Path, key: str, out: set) -> None:
             out.add(x.strip())
 
 
-def _read_paths(p: Path, out: set) -> None:
-    """Прочитать paths: из одного реестра в накопитель. Молча пропускает отсутствующий/битый файл."""
-    _read_list_key(p, "paths", out)
-
-
 def _collect(root: Path, key: str, defaults=None) -> set:
     """Собрать список из ключа `key`: базовый реестр (`defaults`) + пакетный + расширение дочки."""
     out: set = set()

@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -22,12 +23,14 @@ OLD = "ef6cdf6970ae3ef71724834c9ccf1e4c0824fa45"
 INSTALLED = migration.INSTALL + (".github",)
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("outcome", ["rollback", "new-turn", "no-turn-id"])
-def test_stock_old_source_update_migration_and_state_rollback(tmp_path, outcome):
+@pytest.fixture(scope="module")
+def old_install_seed(tmp_path_factory):
     available = subprocess.run(["git", "cat-file", "-e", OLD + "^{commit}"], cwd=SOURCE, capture_output=True)
     if available.returncode:
         pytest.skip("historical source ef6cdf unavailable in shallow checkout; requires full-history qualification")
+    base = tmp_path_factory.mktemp("session-migration")
+    tmp_path, seed = base / "current", base / "pristine"
+    tmp_path.mkdir()
     old = tmp_path / "old-kit"
     old.mkdir()
     archive = subprocess.run(["git", "archive", OLD], cwd=SOURCE, check=True, capture_output=True).stdout
@@ -51,6 +54,26 @@ def test_stock_old_source_update_migration_and_state_rollback(tmp_path, outcome)
     cfg.setdefault("standard", {})["team_session"] = "required"
     config.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     run([sys.executable, str(old / "installer/ai_ops.py"), "update", "--in-place"], source=old)
+    tmp_path.rename(seed)
+    return tmp_path, seed, root, env, run
+
+
+@pytest.fixture
+def old_install(old_install_seed, tmp_path):
+    current, seed, root, env, run = old_install_seed
+    # Restore original absolute paths without deleting readonly Git objects on Windows.
+    # Every case gets private inodes/modes; the pristine source remains untouched.
+    shutil.copytree(seed, current, symlinks=True)
+    try:
+        yield current, root, env, run
+    finally:
+        current.rename(tmp_path / "retired")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("outcome", ["rollback", "new-turn", "no-turn-id"])
+def test_stock_old_source_update_migration_and_state_rollback(old_install, outcome):
+    tmp_path, root, env, run = old_install
     # Own product changes exist before the requests; migration must preserve these bytes.
     (root / "src/calc.py").write_text("def add(a, b):\n    return a + b  # owner change\n", encoding="utf-8")
     requests = {}
