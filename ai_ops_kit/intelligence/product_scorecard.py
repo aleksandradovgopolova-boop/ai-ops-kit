@@ -314,7 +314,8 @@ def outcome_coverage(graph: dict, child_root) -> dict:
             "outcome_coverage", "Доля фич с реальным результатом после релиза",
             measured=False,
             reason="в проекте нет паспортов фич (features/<id>/blueprint.yaml) — долю считать не от чего")
-    have = [f for f in feats if f in _measured_readouts(child_root)]
+    readouts = _measured_readouts(child_root)
+    have = [f for f in feats if f in readouts]
     return _metric(
         "outcome_coverage", "Доля фич с реальным результатом после релиза",
         measured=True, value=len(have) / len(feats),
