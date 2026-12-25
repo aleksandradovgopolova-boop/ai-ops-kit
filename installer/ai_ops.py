@@ -288,7 +288,7 @@ def _unknown_flags(cmd, unknown):
     """#1637: мутирующая команда не выполняется с флагом, которого не знает. -> текст отказа."""
     text = f"ОТКАЗ: ai-ops {cmd} не знает {' '.join(unknown)} — ничего не изменено."
     if cmd == "update" and "--dry-run" in unknown:
-        text += (" Посмотреть, что придёт, без изменений: ./ai-ops check-update; при"
+        text += (" Посмотреть managed-дифф без обновления: python3 /путь/к/проверенному-киту/installer/ai_ops.py diff; при"
                  " update_policy: pr обновление и так готовится в отдельной ветке.")
     return text + f" Справка: повторите вызов {cmd} с --help."
 

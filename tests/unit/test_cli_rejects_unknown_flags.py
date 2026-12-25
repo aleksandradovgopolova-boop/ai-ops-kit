@@ -54,7 +54,8 @@ def test_installer_core_refuses_in_process_without_touching_anything(tmp_path, m
 
 def test_dry_run_is_refused_with_a_way_to_look_without_changes(tmp_path):
     r = _installer(tmp_path, "update", "--dry-run")
-    assert "check-update" in r.stderr
+    assert "managed-дифф" in r.stderr and "python3 /путь/к/проверенному-киту/installer/ai_ops.py diff" in r.stderr
+    assert "check-update" not in r.stderr and r.returncode == 2
 
 
 def test_installer_init_does_not_take_a_flag_for_a_path(tmp_path):
@@ -77,7 +78,8 @@ def test_child_wrapper_refuses_unknown_update_flag_before_cloning(tmp_path):
     shutil.copyfile(ENTRY, wrapper)
     r = subprocess.run(["bash", str(wrapper), "update", "--dry-run"], cwd=tmp_path, env=ENV,
                        capture_output=True, text=True, encoding="utf-8", timeout=60)
-    assert r.returncode == 2 and "ОТКАЗ" in r.stderr and "check-update" in r.stderr
+    assert r.returncode == 2 and "ОТКАЗ" in r.stderr and "managed-дифф" in r.stderr
+    assert "AI_OPS_HOME=/путь/к/проверенному-киту ./ai-ops diff" in r.stderr and "check-update" not in r.stderr
     # Известные флаги проходят разбор дальше (здесь — до «не установлен»: managed нет).
     r = subprocess.run(["bash", str(wrapper), "update", "--in-place"], cwd=tmp_path, env=ENV,
                        capture_output=True, text=True, encoding="utf-8", timeout=60)
