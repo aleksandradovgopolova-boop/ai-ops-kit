@@ -45,7 +45,9 @@ def test_capture_preserves_opaque_owner_link_and_does_not_enter_host_tree(prepar
     link = owner_link(root)
     host, target = host_tree(root, tmp_path)
     before = retained(root, task)
-    target_before = target.stat(), target.read_bytes()
+    # Read before taking the baseline so our own read cannot change atime between stats.
+    expected = target.read_bytes()
+    target_before = target.stat()
     # Establish the actual old failure before checking the bounded inventory.
     with pytest.raises(OSError):
         store.read(link)
@@ -64,7 +66,8 @@ def test_capture_preserves_opaque_owner_link_and_does_not_enter_host_tree(prepar
     assert retained(root, task) == before
     assert os.readlink(link) == 'missing-owner-target.md'
     assert os.readlink(host) == str(target)
-    assert (target.stat(), target.read_bytes()) == target_before
+    assert target.stat() == target_before
+    assert target.read_bytes() == expected
 
 
 @pytest.mark.parametrize('change', ['target', 'type', 'refs'])

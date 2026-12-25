@@ -7,8 +7,4 @@ schema_version: 1
 kind: code-duplication-ratchet
 scan_root: ai_ops_kit
 min_stmts: 10
-groups:
-  - key: fa4b40716f25638b
-    members:
-      - ai_ops_kit/validation/validate_model_qualification.py::derive_cascade_status
-      - ai_ops_kit/validation/validate_model_qualification.py::derive_judge_status
+groups: []

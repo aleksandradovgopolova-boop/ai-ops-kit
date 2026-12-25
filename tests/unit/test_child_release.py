@@ -134,7 +134,9 @@ def test_release_checks_run_independently_of_console_process(tmp_path, console, 
     builder = tmp_path / "console.py"
     builder.write_text(
         "from pathlib import Path\nimport sys, time\n"
-        "Path('console-started').write_text('started')\n"
+        # Publish the marker only after its payload is complete.
+        "Path('console-started.tmp').write_text('started')\n"
+        "Path('console-started.tmp').replace('console-started')\n"
         + ("time.sleep(60)\n" if console == "hung" else
            f"sys.exit({1 if console == 'failure' else 0})\n"), encoding="utf-8")
     worker = subprocess.Popen([sys.executable, str(builder)], cwd=tmp_path)
