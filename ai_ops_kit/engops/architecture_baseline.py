@@ -99,26 +99,53 @@ def _dependencies(root: Path):
     return deps or {"manifests": "not_detected"}
 
 
-def _api_surface(root: Path, files):
-    markers = {"fastapi/flask route": ("@app.", "@router.", "APIRouter("),
-               "express route": ("app.get(", "app.post(", "router.get(", "router.post("),
-               "openapi/swagger spec": (),
-               "graphql": ("type Query", "type Mutation")}
-    found = {}
+def _code_signals(files):
+    """One read per code file, retaining the original per-signal text limits."""
+    routes = {"fastapi/flask route": ("@app.", "@router.", "APIRouter("),
+              "express route": ("app.get(", "app.post(", "router.get(", "router.post("),
+              "graphql": ("type Query", "type Mutation")}
+    orms = (("sqlalchemy", "sqlalchemy"), ("prisma", "@prisma/client"),
+            ("typeorm", "typeorm"), ("drizzle", "drizzle-orm"))
+    markers = {
+        "failure_modes": {
+            "error_handling_present": ("try:", "except ", "try {", "catch (", ".catch("),
+            "retry_or_timeout_present": ("retry", "timeout", "backoff", "circuit")},
+        "observability": {
+            "logging_present": ("logging", "logger", "console.log", "winston", "pino"),
+            "metrics_or_tracing_present": ("prometheus", "opentelemetry", "sentry", "datadog", "metrics")},
+        "security_boundaries": {
+            "authn_authz_present": ("jwt", "oauth", "authenticate", "authorize",
+                                    "@login_required", "getServerSession", "passport"),
+            "secrets_via_env": ("os.environ", "process.env", "getenv"),
+            "input_validation_present": ("pydantic", "zod", "joi", "validator", "schema.validate")},
+    }
+    axes = {axis: dict.fromkeys(group, False) for axis, group in markers.items()}
+    api, orm = {}, set()
     for p in files:
         if p.suffix not in _CODE_EXT:
             continue
         txt = _read(p, 40_000)
-        for name, subs in markers.items():
-            if subs and any(s in txt for s in subs):
-                found[name] = found.get(name, 0) + 1
+        for name, subs in routes.items():
+            if any(s in txt for s in subs):
+                api[name] = api.get(name, 0) + 1
+        short = txt[:20_000]
+        orm.update(name for name, sub in orms if sub in short)
+        probe = txt[:30_000]
+        for axis, group in markers.items():
+            for name, subs in group.items():
+                if not axes[axis][name] and any(s in probe for s in subs):
+                    axes[axis][name] = True
+    return api, sorted(orm), axes
+
+
+def _api_surface(root: Path, found):
     for spec in ("openapi.yaml", "openapi.json", "swagger.yaml"):
         if (root / spec).is_file():
             found["openapi/swagger spec"] = spec
     return found or {"endpoints": "not_detected"}
 
 
-def _data_and_migrations(root: Path, files):
+def _data_and_migrations(root: Path, files, orm):
     out = {}
     mig_dirs = [d for d in ("migrations", "alembic", "prisma/migrations", "db/migrate")
                 if (root / d).is_dir()]
@@ -128,17 +155,8 @@ def _data_and_migrations(root: Path, files):
               if p.name in ("schema.prisma", "schema.sql") or p.suffix == ".sql"][:10]
     if schema:
         out["schema_files"] = schema
-    orm = set()
-    for p in files:
-        if p.suffix not in _CODE_EXT:
-            continue
-        t = _read(p, 20_000)
-        for name, sub in (("sqlalchemy", "sqlalchemy"), ("prisma", "@prisma/client"),
-                          ("typeorm", "typeorm"), ("drizzle", "drizzle-orm")):
-            if sub in t:
-                orm.add(name)
     if orm:
-        out["orm"] = sorted(orm)
+        out["orm"] = orm
     return out or {"data_layer": "not_detected"}
 
 
@@ -169,23 +187,6 @@ def _integrations(root: Path, files):
     return out or {"integrations": "not_detected"}
 
 
-def _scan_any(files, subs, ext=_CODE_EXT, cap=30_000):
-    for p in files:
-        if p.suffix not in ext:
-            continue
-        t = _read(p, cap)
-        if any(s in t for s in subs):
-            return True
-    return False
-
-
-def _failure_modes(root, files):
-    out = {}
-    out["error_handling_present"] = _scan_any(files, ("try:", "except ", "try {", "catch (", ".catch("))
-    out["retry_or_timeout_present"] = _scan_any(files, ("retry", "timeout", "backoff", "circuit"))
-    return out
-
-
 def _deployment(root: Path):
     hits = [f for f in ("Dockerfile", "docker-compose.yml", "docker-compose.yaml", "Procfile",
                         "vercel.json", "netlify.toml", "fly.toml", "render.yaml", "Makefile")
@@ -199,20 +200,6 @@ def _deployment(root: Path):
     if ci:
         out["ci_workflows"] = ci
     return out or {"deployment": "not_detected"}
-
-
-def _observability(root, files):
-    return {"logging_present": _scan_any(files, ("logging", "logger", "console.log", "winston", "pino")),
-            "metrics_or_tracing_present": _scan_any(files, ("prometheus", "opentelemetry", "sentry",
-                                                            "datadog", "metrics"))}
-
-
-def _security_boundaries(root, files):
-    return {"authn_authz_present": _scan_any(files, ("jwt", "oauth", "authenticate", "authorize",
-                                                     "@login_required", "getServerSession", "passport")),
-            "secrets_via_env": _scan_any(files, ("os.environ", "process.env", "getenv")),
-            "input_validation_present": _scan_any(files, ("pydantic", "zod", "joi", "validator",
-                                                          "schema.validate"))}
 
 
 def _adr_and_drift(root: Path):
@@ -248,20 +235,22 @@ def analyze(root, sha=None):
     """Детерминированный снимок архитектуры на текущем дереве, помеченный SHA (read-only)."""
     root = Path(root)
     files = list(_iter_files(root))
+    sha = sha or _git_sha(root) or "unknown"
+    api, orm, signals = _code_signals(files)
     b = {
         "kind": "ArchitectureBaseline", "schema_version": 1,
-        "root": str(root), "sha": sha or _git_sha(root) or "unknown",
+        "root": str(root), "sha": sha,
         "analyzer": "deterministic", "file_count": len(files),
         "module_map": _module_map(root, files),
         "boundaries": _boundaries(root),
         "dependencies": _dependencies(root),
-        "api_surface": _api_surface(root, files),
-        "data_and_migrations": _data_and_migrations(root, files),
+        "api_surface": _api_surface(root, api),
+        "data_and_migrations": _data_and_migrations(root, files, orm),
         "integrations": _integrations(root, files),
-        "failure_modes": _failure_modes(root, files),
+        "failure_modes": signals["failure_modes"],
         "deployment": _deployment(root),
-        "observability": _observability(root, files),
-        "security_boundaries": _security_boundaries(root, files),
+        "observability": signals["observability"],
+        "security_boundaries": signals["security_boundaries"],
         "adr_and_drift": _adr_and_drift(root),
     }
     b["risks"] = _risks(b)

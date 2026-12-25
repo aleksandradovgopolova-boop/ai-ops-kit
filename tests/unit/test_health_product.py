@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import json
+
 import yaml
 
 from ai_ops_kit.intelligence import health_common as hc
@@ -47,7 +49,7 @@ CRIT_METRICS = {
 
 # ── третье состояние ≠ второе ──
 
-def test_empty_repo_is_unknown_not_green(tmp_path):
+def test_empty_repo_is_unknown_not_green(tmp_path, capsys):
     r = hp.product_health_report(tmp_path)
     assert r["band"] == hc.UNKNOWN
     assert r["complete"] is False
@@ -55,6 +57,14 @@ def test_empty_repo_is_unknown_not_green(tmp_path):
     # причина названа для КАЖДОГО непрочитанного сигнала — цвет без причины бесполезен
     assert len(r["reasons"]) == 3
     assert all(reason.strip() for reason in r["reasons"])
+    assert hp.main([]) == 1 and capsys.readouterr().out.strip() == hp.__doc__.strip()
+    missing = tmp_path / "missing"
+    assert hp.main([str(missing)]) == 2 and f"не каталог: {missing}" in capsys.readouterr().err
+    assert hp.main([str(tmp_path)]) == 0 and json.loads(capsys.readouterr().out) == r
+    out = tmp_path / "health.json"
+    assert hp.main([str(tmp_path), "-o", str(out)]) == 0
+    assert json.loads(out.read_text(encoding="utf-8")) == r
+    assert f"product health: unknown, не проверено: {r['unverified']}" in capsys.readouterr().out
 
 
 def test_partial_signals_report_green_but_flag_incomplete(tmp_path):
@@ -68,7 +78,7 @@ def test_partial_signals_report_green_but_flag_incomplete(tmp_path):
 
 # ── все цвета из метрик ──
 
-def test_healthy_metrics_and_artifacts_are_green(tmp_path):
+def test_healthy_metrics_and_artifacts_are_green(tmp_path, capsys):
     _write_metrics(tmp_path, GREEN_METRICS)
     _write_passport(tmp_path)
     _write_roadmap(tmp_path)
@@ -76,6 +86,10 @@ def test_healthy_metrics_and_artifacts_are_green(tmp_path):
     assert r["band"] == hc.GREEN
     assert r["complete"] is True
     assert r["unverified"] == []
+    out = tmp_path / "health.json"
+    assert hp.main([str(tmp_path), "-o", str(out)]) == 0
+    assert json.loads(out.read_text(encoding="utf-8")) == r
+    assert f"отчёт: {out} (product health: green)\n" == capsys.readouterr().out
 
 
 def test_warning_metrics_make_yellow(tmp_path):

@@ -370,13 +370,6 @@ def write_provenance(version, root=None, note=""):
     (root / ".provenance.json").write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
 
-def restore_managed_from(backup: Path):
-    """Атомарно вернуть managed-слой к состоянию backup (rollback)."""
-    if _ao().MANAGED.exists():
-        shutil.rmtree(_ao().MANAGED)
-    shutil.copytree(backup, _ao().MANAGED)
-
-
 _DEFERRED_ROOT_ENV = "_AI_OPS_DEFERRED_UPDATE_ROOT"
 
 

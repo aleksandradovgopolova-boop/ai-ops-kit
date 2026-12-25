@@ -17,7 +17,10 @@ health_delivery не копировали агрегацию цвета (dp-001:
 """
 from __future__ import annotations
 
+import json
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 
 GREEN = "green"
 YELLOW = "yellow"
@@ -87,3 +90,25 @@ def build_report(kind: str, signals, *, scope: str = "product") -> dict:
         "unverified": unverified,
         "signals": [s.as_dict() for s in signals],
     }
+
+
+def _report_main(argv, doc, report_fn, scope) -> int:
+    """Общий CLI health-отчётов; сам отчёт и его цвет вычисляет выбранный модуль."""
+    if not argv:
+        print(doc)
+        return 1
+    root = Path(argv[0])
+    if not root.is_dir():
+        print(f"не каталог: {root}", file=sys.stderr)
+        return 2
+    report = report_fn(root)
+    text = json.dumps(report, indent=2, ensure_ascii=False)
+    if "-o" in argv:
+        out = Path(argv[argv.index("-o") + 1])
+        out.write_text(text + "\n", encoding="utf-8")
+        band = report["band"]
+        tail = "" if report["complete"] else f", не проверено: {report['unverified']}"
+        print(f"отчёт: {out} ({scope} health: {band}{tail})")
+    else:
+        print(text)
+    return 0
