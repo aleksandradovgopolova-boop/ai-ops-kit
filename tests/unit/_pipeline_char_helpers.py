@@ -7,7 +7,8 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import MagicMock
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -132,3 +133,29 @@ def _committing_loop(files):
             (Path(work_root) / rel).write_text(content, encoding="utf-8")
         return _make_loop_result(stopped="done", steps=1)
     return _side
+
+
+@pytest.fixture
+def pipeline_mocks():
+    """Свежие зависимости стандартного запуска. Реальный Git и sandbox настраиваются отдельно."""
+    with (
+        patch(f"{_PATCH_BASE}._git") as git,
+        patch(f"{_SETUP_BASE}._resolve_base", return_value=_make_base_resolution()),
+        patch(f"{_PATCH_BASE}.run_plan") as run_plan,
+        patch(f"{_PATCH_BASE}.project_detector") as detect,
+        patch(f"{_STAGES_BASE}.tool_broker") as broker,
+        patch(f"{_PATCH_BASE}.tool_loop") as loop,
+        patch(f"{_SETUP_BASE}.evidence_collector") as evidence,
+        patch(f"{_STAGES_BASE}.gate_executor") as gates,
+        patch(f"{_STAGES_BASE}.contour_consistency_evidence",
+              return_value={"status": "pass", "provided": [], "evidence": {}}),
+    ):
+        run_plan.build_plan.return_value = _make_plan()
+        detect.detect.return_value = _make_profile()
+        broker.Policy.return_value = _make_policy()
+        loop.run_loop.return_value = _make_loop_result()
+        evidence.collect.return_value = _make_evidence_result()
+        gates.evaluate.return_value = _make_gates_result()
+        git.return_value = (0, "true", "")
+        yield SimpleNamespace(run_plan=run_plan, detect=detect, broker=broker,
+                              loop=loop, evidence=evidence, gates=gates)

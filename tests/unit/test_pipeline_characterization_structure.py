@@ -36,27 +36,8 @@ class TestPipelineReturnStructure:
     Фиксируем, какие ключи ВСЕГДА присутствуют в результате.
     """
 
-    @patch(f"{_STAGES_BASE}.contour_consistency_evidence", return_value={"status": "pass", "provided": [], "evidence": {}})
-    @patch(f"{_STAGES_BASE}.gate_executor")
-    @patch(f"{_SETUP_BASE}.evidence_collector")
-    @patch(f"{_PATCH_BASE}.tool_loop")
-    @patch(f"{_STAGES_BASE}.tool_broker")
-    @patch(f"{_PATCH_BASE}.project_detector")
-    @patch(f"{_PATCH_BASE}.run_plan")
-    @patch(f"{_SETUP_BASE}._resolve_base", return_value=_make_base_resolution())
-    @patch(f"{_PATCH_BASE}._git")
-    def test_return_has_required_keys(self, mock_git, mock_resolve, mock_run_plan,
-                                      mock_detect, mock_broker, mock_loop,
-                                      mock_evidence, mock_gates, mock_contour,
-                                      child_repo):
+    def test_return_has_required_keys(self, child_repo, pipeline_mocks):
         """Результат содержит все обязательные ключи."""
-        mock_run_plan.build_plan.return_value = _make_plan()
-        mock_detect.detect.return_value = _make_profile()
-        mock_broker.Policy.return_value = _make_policy()
-        mock_loop.run_loop.return_value = _make_loop_result()
-        mock_evidence.collect.return_value = _make_evidence_result()
-        mock_gates.evaluate.return_value = _make_gates_result()
-        mock_git.return_value = (0, "true", "")
 
         from ai_ops_kit.engine.execution_pipeline import run_pipeline
         result = run_pipeline("task", {}, child_repo, _make_proposer(),
@@ -72,27 +53,8 @@ class TestPipelineReturnStructure:
         for key in required_keys:
             assert key in result, f"Ключ '{key}' отсутствует в результате run_pipeline"
 
-    @patch(f"{_STAGES_BASE}.contour_consistency_evidence", return_value={"status": "pass", "provided": [], "evidence": {}})
-    @patch(f"{_STAGES_BASE}.gate_executor")
-    @patch(f"{_SETUP_BASE}.evidence_collector")
-    @patch(f"{_PATCH_BASE}.tool_loop")
-    @patch(f"{_STAGES_BASE}.tool_broker")
-    @patch(f"{_PATCH_BASE}.project_detector")
-    @patch(f"{_PATCH_BASE}.run_plan")
-    @patch(f"{_SETUP_BASE}._resolve_base", return_value=_make_base_resolution())
-    @patch(f"{_PATCH_BASE}._git")
-    def test_schema_version_is_one(self, mock_git, mock_resolve, mock_run_plan,
-                                   mock_detect, mock_broker, mock_loop,
-                                   mock_evidence, mock_gates, mock_contour,
-                                   child_repo):
+    def test_schema_version_is_one(self, child_repo, pipeline_mocks):
         """schema_version = 1 (контракт)."""
-        mock_run_plan.build_plan.return_value = _make_plan()
-        mock_detect.detect.return_value = _make_profile()
-        mock_broker.Policy.return_value = _make_policy()
-        mock_loop.run_loop.return_value = _make_loop_result()
-        mock_evidence.collect.return_value = _make_evidence_result()
-        mock_gates.evaluate.return_value = _make_gates_result()
-        mock_git.return_value = (0, "true", "")
 
         from ai_ops_kit.engine.execution_pipeline import run_pipeline
         result = run_pipeline("task", {}, child_repo, _make_proposer(),
@@ -109,64 +71,26 @@ class TestPipelinePhaseOrdering:
     Фиксируем, что фазы вызываются в правильном порядке (через порядок mock-вызовов).
     """
 
-    @patch(f"{_STAGES_BASE}.contour_consistency_evidence", return_value={"status": "pass", "provided": [], "evidence": {}})
-    @patch(f"{_STAGES_BASE}.gate_executor")
-    @patch(f"{_SETUP_BASE}.evidence_collector")
-    @patch(f"{_PATCH_BASE}.tool_loop")
-    @patch(f"{_STAGES_BASE}.tool_broker")
-    @patch(f"{_PATCH_BASE}.project_detector")
-    @patch(f"{_PATCH_BASE}.run_plan")
-    @patch(f"{_SETUP_BASE}._resolve_base", return_value=_make_base_resolution())
-    @patch(f"{_PATCH_BASE}._git")
-    def test_detect_before_tool_loop(self, mock_git, mock_resolve, mock_run_plan,
-                                     mock_detect, mock_broker, mock_loop,
-                                     mock_evidence, mock_gates, mock_contour,
-                                     child_repo):
+    def test_detect_before_tool_loop(self, child_repo, pipeline_mocks):
         """Детект вызывается ДО tool-loop (профиль нужен для контекста)."""
-        mock_run_plan.build_plan.return_value = _make_plan()
-        mock_detect.detect.return_value = _make_profile()
-        mock_broker.Policy.return_value = _make_policy()
-        mock_loop.run_loop.return_value = _make_loop_result()
-        mock_evidence.collect.return_value = _make_evidence_result()
-        mock_gates.evaluate.return_value = _make_gates_result()
-        mock_git.return_value = (0, "true", "")
 
         from ai_ops_kit.engine.execution_pipeline import run_pipeline
         run_pipeline("task", {}, child_repo, _make_proposer(),
                      commit=False, install_deps=False)
 
         # Оба вызваны
-        mock_detect.detect.assert_called_once()
-        mock_loop.run_loop.assert_called_once()
+        pipeline_mocks.detect.detect.assert_called_once()
+        pipeline_mocks.loop.run_loop.assert_called_once()
 
-    @patch(f"{_STAGES_BASE}.contour_consistency_evidence", return_value={"status": "pass", "provided": [], "evidence": {}})
-    @patch(f"{_STAGES_BASE}.gate_executor")
-    @patch(f"{_SETUP_BASE}.evidence_collector")
-    @patch(f"{_PATCH_BASE}.tool_loop")
-    @patch(f"{_STAGES_BASE}.tool_broker")
-    @patch(f"{_PATCH_BASE}.project_detector")
-    @patch(f"{_PATCH_BASE}.run_plan")
-    @patch(f"{_SETUP_BASE}._resolve_base", return_value=_make_base_resolution())
-    @patch(f"{_PATCH_BASE}._git")
-    def test_evidence_before_gates(self, mock_git, mock_resolve, mock_run_plan,
-                                   mock_detect, mock_broker, mock_loop,
-                                   mock_evidence, mock_gates, mock_contour,
-                                   child_repo):
+    def test_evidence_before_gates(self, child_repo, pipeline_mocks):
         """Evidence собирается ДО оценки гейтов (гейты нуждаются в evidence)."""
-        mock_run_plan.build_plan.return_value = _make_plan()
-        mock_detect.detect.return_value = _make_profile()
-        mock_broker.Policy.return_value = _make_policy()
-        mock_loop.run_loop.return_value = _make_loop_result()
-        mock_evidence.collect.return_value = _make_evidence_result()
-        mock_gates.evaluate.return_value = _make_gates_result()
-        mock_git.return_value = (0, "true", "")
 
         from ai_ops_kit.engine.execution_pipeline import run_pipeline
         run_pipeline("task", {}, child_repo, _make_proposer(),
                      commit=False, install_deps=False)
 
-        mock_evidence.collect.assert_called_once()
-        mock_gates.evaluate.assert_called_once()
+        pipeline_mocks.evidence.collect.assert_called_once()
+        pipeline_mocks.gates.evaluate.assert_called_once()
 
 
 @pytest.mark.unit
@@ -204,29 +128,9 @@ class TestPipelineContainment:
 
         assert result["containment"]["sandbox"] is True
 
-    @patch(f"{_STAGES_BASE}.contour_consistency_evidence", return_value={"status": "pass", "provided": [], "evidence": {}})
-    @patch(f"{_STAGES_BASE}.gate_executor")
-    @patch(f"{_SETUP_BASE}.evidence_collector")
-    @patch(f"{_PATCH_BASE}.tool_loop")
-    @patch(f"{_STAGES_BASE}.tool_broker")
-    @patch(f"{_PATCH_BASE}.project_detector")
-    @patch(f"{_PATCH_BASE}.run_plan")
-    @patch(f"{_SETUP_BASE}._resolve_base", return_value=_make_base_resolution())
-    @patch(f"{_PATCH_BASE}._git")
-    def test_block_push_always_true(self, mock_git, mock_resolve, mock_run_plan,
-                                    mock_detect, mock_broker, mock_loop,
-                                    mock_evidence, mock_gates, mock_contour,
-                                    child_repo):
+    def test_block_push_always_true(self, child_repo, pipeline_mocks):
         """containment.block_push = True всегда (модель не может push-ить)."""
-        mock_run_plan.build_plan.return_value = _make_plan()
-        mock_detect.detect.return_value = _make_profile()
-        pol = _make_policy()
-        pol.block_push = True
-        mock_broker.Policy.return_value = pol
-        mock_loop.run_loop.return_value = _make_loop_result()
-        mock_evidence.collect.return_value = _make_evidence_result()
-        mock_gates.evaluate.return_value = _make_gates_result()
-        mock_git.return_value = (0, "true", "")
+        pipeline_mocks.broker.Policy.return_value.block_push = True
 
         from ai_ops_kit.engine.execution_pipeline import run_pipeline
         result = run_pipeline("task", {}, child_repo, _make_proposer(),
@@ -242,27 +146,8 @@ class TestPipelineDeliveryPlan:
     run_pipeline НЕ открывает PR сама — только возвращает delivery_plan для контроллера.
     """
 
-    @patch(f"{_STAGES_BASE}.contour_consistency_evidence", return_value={"status": "pass", "provided": [], "evidence": {}})
-    @patch(f"{_STAGES_BASE}.gate_executor")
-    @patch(f"{_SETUP_BASE}.evidence_collector")
-    @patch(f"{_PATCH_BASE}.tool_loop")
-    @patch(f"{_STAGES_BASE}.tool_broker")
-    @patch(f"{_PATCH_BASE}.project_detector")
-    @patch(f"{_PATCH_BASE}.run_plan")
-    @patch(f"{_SETUP_BASE}._resolve_base", return_value=_make_base_resolution())
-    @patch(f"{_PATCH_BASE}._git")
-    def test_no_delivery_without_open_pr(self, mock_git, mock_resolve, mock_run_plan,
-                                         mock_detect, mock_broker, mock_loop,
-                                         mock_evidence, mock_gates, mock_contour,
-                                         child_repo):
+    def test_no_delivery_without_open_pr(self, child_repo, pipeline_mocks):
         """Без open_pr — delivery_plan = None."""
-        mock_run_plan.build_plan.return_value = _make_plan()
-        mock_detect.detect.return_value = _make_profile()
-        mock_broker.Policy.return_value = _make_policy()
-        mock_loop.run_loop.return_value = _make_loop_result()
-        mock_evidence.collect.return_value = _make_evidence_result()
-        mock_gates.evaluate.return_value = _make_gates_result()
-        mock_git.return_value = (0, "true", "")
 
         from ai_ops_kit.engine.execution_pipeline import run_pipeline
         result = run_pipeline("task", {}, child_repo, _make_proposer(),
@@ -280,31 +165,12 @@ class TestPipelineSignals:
     для классификации и gate evaluation.
     """
 
-    @patch(f"{_STAGES_BASE}.contour_consistency_evidence", return_value={"status": "pass", "provided": [], "evidence": {}})
-    @patch(f"{_STAGES_BASE}.gate_executor")
-    @patch(f"{_SETUP_BASE}.evidence_collector")
-    @patch(f"{_PATCH_BASE}.tool_loop")
-    @patch(f"{_STAGES_BASE}.tool_broker")
-    @patch(f"{_PATCH_BASE}.project_detector")
-    @patch(f"{_PATCH_BASE}.run_plan")
-    @patch(f"{_SETUP_BASE}._resolve_base", return_value=_make_base_resolution())
-    @patch(f"{_PATCH_BASE}._git")
-    def test_task_text_added_to_signals(self, mock_git, mock_resolve, mock_run_plan,
-                                        mock_detect, mock_broker, mock_loop,
-                                        mock_evidence, mock_gates, mock_contour,
-                                        child_repo):
+    def test_task_text_added_to_signals(self, child_repo, pipeline_mocks):
         """signals['task_text'] устанавливается из task (внутри копии).
 
         run_pipeline делает dict(signals) — копирует, не мутирует оригинал.
         task_text попадает во внутреннюю копию, которая идёт в build_plan и gate evaluation.
         """
-        mock_run_plan.build_plan.return_value = _make_plan()
-        mock_detect.detect.return_value = _make_profile()
-        mock_broker.Policy.return_value = _make_policy()
-        mock_loop.run_loop.return_value = _make_loop_result()
-        mock_evidence.collect.return_value = _make_evidence_result()
-        mock_gates.evaluate.return_value = _make_gates_result()
-        mock_git.return_value = (0, "true", "")
 
         from ai_ops_kit.engine.execution_pipeline import run_pipeline
         signals = {"task_type": "fix"}
@@ -314,7 +180,7 @@ class TestPipelineSignals:
         # run_pipeline копирует signals (dict(signals or {})), оригинал НЕ мутируется
         assert "task_text" not in signals  # оригинал чист
         # task_text попал во внутреннюю копию — проверяем через build_plan args
-        bp_call = mock_run_plan.build_plan.call_args
+        bp_call = pipeline_mocks.run_plan.build_plan.call_args
         inner_signals = bp_call[0][0]  # первый аргумент build_plan — signals
         assert inner_signals.get("task_text") == "my task"
 
@@ -427,34 +293,15 @@ class TestPipelinePhaseBaselineDiff:
     baseline-раздел и переключается на критерий no-regressions.
     """
 
-    @patch(f"{_STAGES_BASE}.contour_consistency_evidence", return_value={"status": "pass", "provided": [], "evidence": {}})
-    @patch(f"{_STAGES_BASE}.gate_executor")
-    @patch(f"{_SETUP_BASE}.evidence_collector")
-    @patch(f"{_PATCH_BASE}.tool_loop")
-    @patch(f"{_STAGES_BASE}.tool_broker")
-    @patch(f"{_PATCH_BASE}.project_detector")
-    @patch(f"{_PATCH_BASE}.run_plan")
-    @patch(f"{_SETUP_BASE}._resolve_base", return_value=_make_base_resolution())
-    @patch(f"{_PATCH_BASE}._git")
-    def test_baseline_diff_collects_baseline_and_reports(self, mock_git, mock_resolve, mock_run_plan,
-                                                         mock_detect, mock_broker, mock_loop,
-                                                         mock_evidence, mock_gates, mock_contour,
-                                                         child_repo):
+    def test_baseline_diff_collects_baseline_and_reports(self, child_repo, pipeline_mocks):
         """baseline_diff=True -> collect вызван дважды, отчёт несёт baseline + no-regressions."""
-        mock_run_plan.build_plan.return_value = _make_plan()
-        mock_detect.detect.return_value = _make_profile()
-        mock_broker.Policy.return_value = _make_policy()
-        mock_loop.run_loop.return_value = _make_loop_result()
-        mock_evidence.collect.return_value = _make_evidence_result()
-        mock_gates.evaluate.return_value = _make_gates_result()
-        mock_git.return_value = (0, "true", "")
 
         from ai_ops_kit.engine.execution_pipeline import run_pipeline
         result = run_pipeline("task", {}, child_repo, _make_proposer(),
                               commit=False, install_deps=False, baseline_diff=True)
 
         # collect вызван дважды: baseline (в _prepare_environment) + основной прогон
-        assert mock_evidence.collect.call_count == 2
+        assert pipeline_mocks.evidence.collect.call_count == 2
         # baseline-раздел присутствует, критерий переключён на no-regressions
         assert result["baseline"] is not None
         assert result["ready_criterion"] == "no-regressions"

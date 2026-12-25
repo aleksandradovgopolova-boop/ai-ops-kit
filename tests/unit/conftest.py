@@ -17,4 +17,4 @@ conftest фикстуры не используются как параметр�
 # намеренно не включён — это не «поломка»).
 from _installer_helpers import child, installed, installed_copy  # noqa: F401
 from _workpackage_helpers import three_area_sig, two_area_sig  # noqa: F401
-from _pipeline_char_helpers import child_repo  # noqa: F401
+from _pipeline_char_helpers import child_repo, pipeline_mocks  # noqa: F401
