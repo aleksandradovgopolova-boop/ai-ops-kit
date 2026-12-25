@@ -42,51 +42,15 @@ tsconfig, конфиги CI, docker-compose и т.п.) — и сам OpenAPI-с�
 """
 from __future__ import annotations
 
-import json
-
 try:
     import yaml
 except ImportError:  # pragma: no cover — PyYAML в поставке кита есть; дочка без него просто не даёт спек-поверхностей
     yaml = None  # type: ignore[assignment]
 
-from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface
+from ai_ops_kit.checks.surface_extractors._common import ParsedFile, Surface, _key_line, _load_spec
 
 # operation-ключи AsyncAPI 2.x внутри channel-item: канал + одна из них = операция.
 _V2_OPERATIONS = ("publish", "subscribe")
-
-# Расширения JSON — грузятся json.loads; всё прочее (.yaml/.yml) — yaml.safe_load.
-_JSON_SUFFIXES = (".json",)
-
-
-def _load(parsed: ParsedFile) -> object | None:
-    """Разобрать спеку детерминированно и без сети: json.loads для .json, yaml.safe_load иначе.
-
-    При любой ошибке разбора (битый файл, не тот формат) — None (пропуск, не падение). YAML —
-    надмножество JSON, но по расширению .json используем строгий json.loads.
-    """
-    rel = parsed.rel_path.lower()
-    try:
-        if rel.endswith(_JSON_SUFFIXES):
-            return json.loads(parsed.source)
-        if yaml is None:
-            return None
-        return yaml.safe_load(parsed.source)
-    except Exception:  # noqa: BLE001 — json/yaml любой сбой разбора = пропуск, не падение
-        return None
-
-
-def _key_line(lines: list, key: str, start: int) -> int:
-    """Индекс (0-базный) первой строки с индекса `start`, чей ключ — `key` (yaml `key:` или json "key").
-
-    Нужен, чтобы дать операции реальный file:line: сам разбор (safe_load/json.loads) номеров строк не
-    несёт. Ищем ключ и в YAML-форме (`operations:` / `publish:`), и в JSON-форме (`"operations":`,
-    одинарные кавычки — тоже). Совпадение только по началу очищенной строки. -1 — не найдено.
-    """
-    prefixes = (key + ":", '"' + key + '"', "'" + key + "'")
-    for idx in range(start, len(lines)):
-        if lines[idx].strip().startswith(prefixes):
-            return idx
-    return -1
 
 
 def _top_level_is_asyncapi(data: object) -> bool:
@@ -112,7 +76,7 @@ def extract_asyncapi_operations(parsed: ParsedFile) -> list:
     """
     if "asyncapi" not in parsed.source:
         return []
-    data = _load(parsed)
+    data = _load_spec(parsed, yaml)
     if not _top_level_is_asyncapi(data):
         return []
 

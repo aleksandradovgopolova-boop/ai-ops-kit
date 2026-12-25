@@ -21,6 +21,7 @@ import pytest
 
 from ai_ops_kit.validation.validate_test_taxonomy import (
     BASELINE_FILE,
+    _measure,
     check,
     classify_file,
     load_baseline,
@@ -195,7 +196,7 @@ DILUTED_SRC = textwrap.dedent("""\
 
 
 class TestFunctionLevelAdvisoryIsVisibleButNotEnforced:
-    def test_function_counter_sees_dilution_a_file_counter_misses(self, tmp_path):
+    def test_function_counter_sees_dilution_a_file_counter_misses(self, tmp_path, monkeypatch):
         """Ядро P2: структурная тест-функция внутри поведенческого файла видна ФУНКЦИОНАЛЬНО.
 
         Файл целиком поведенческий (файловая доля 1/1 = 100%), но функциональный счётчик разбивает
@@ -213,6 +214,34 @@ class TestFunctionLevelAdvisoryIsVisibleButNotEnforced:
         assert fn_metric["structural_fn_count"] == 1, fn_metric
         assert fn_metric["total_fn_count"] == 2, fn_metric
         assert fn_metric["behavioral_fn_share_pct"] == 50.0, fn_metric
+
+        # Общий замер сохраняет раздельную семантику даже для битого исходника.
+        from ai_ops_kit.validation import validate_test_taxonomy as taxonomy
+        (tests / "test_broken.py").write_text("def broken(:", encoding="utf-8")
+        expected = (measure(tests), measure_functions(tests))
+        assert expected[0]["structural"] == ["test_broken.py"]
+        assert expected[1] == fn_metric
+        reads, binds = [], []
+        read_tree, collect = taxonomy._read_tree, taxonomy._collect_product_bindings
+
+        def read(path):
+            reads.append(path.name)
+            return read_tree(path)
+
+        def bind(tree):
+            binds.append(tree)
+            return collect(tree)
+
+        with monkeypatch.context() as m:
+            m.setattr(taxonomy, "_read_tree", read)
+            m.setattr(taxonomy, "_collect_product_bindings", bind)
+            m.setattr(taxonomy, "TESTS_DIR", tests)
+            assert _measure(tests, files=True, functions=True) == expected
+            assert reads == ["test_broken.py", "test_diluted.py"] and len(binds) == 1
+            reads.clear()
+            binds.clear()
+            assert taxonomy.main(["--report"]) == 0
+            assert reads == ["test_broken.py", "test_diluted.py"] and len(binds) == 1
 
     def test_advisory_render_is_pure_and_marks_itself_advisory(self):
         """render_function_advisory — чистая печать над замером, помеченная advisory."""

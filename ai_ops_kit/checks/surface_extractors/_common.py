@@ -8,11 +8,12 @@
 
 Стек-специфичные хелперы (пути/имена конкретного фреймворка, конструкторы записей одного вида) живут
 рядом со своим экстрактором, а не здесь — общим считается только то, что пересекает границы стеков.
-Модуль читает лишь stdlib (`ast`) и не тянет ничего из ai_ops_kit — он в слое `checks` (primitives).
+Модуль читает лишь stdlib и не тянет ничего из ai_ops_kit — он в слое `checks` (primitives).
 """
 from __future__ import annotations
 
 import ast
+import json
 from dataclasses import dataclass
 
 
@@ -153,3 +154,33 @@ def _mask_text_noise(src: str, *, line_comment: str, block: tuple[str, str],
                 out[j] = " "
         i = end
     return "".join(out)
+
+
+def _load_spec(parsed: ParsedFile, yaml_module) -> object | None:
+    """Строгий JSON по расширению .json, иначе safe_load при наличии YAML-парсера.
+
+    Любой сбой разбора означает пропуск спеки, не падение скана. YAML импортируют
+    только экстракторы спек, остальные стеки остаются на stdlib.
+    """
+    rel = parsed.rel_path.lower()
+    try:
+        if rel.endswith(".json"):
+            return json.loads(parsed.source)
+        if yaml_module is not None:
+            return yaml_module.safe_load(parsed.source)
+        return None
+    except Exception:  # noqa: BLE001 — сбой разбора = пропуск, не падение
+        return None
+
+
+def _key_line(lines: list, key: str, start: int) -> int:
+    """0-базная строка с ключом YAML/JSON начиная со start; -1, если не найдена.
+
+    Разбор спеки не несёт номеров строк: ищем первый очищенный префикс
+    `key:` или ключ в кавычках (не совпадает с `keyById:`).
+    """
+    prefixes = (key + ":", '"' + key + '"', "'" + key + "'")
+    for idx in range(start, len(lines)):
+        if lines[idx].strip().startswith(prefixes):
+            return idx
+    return -1

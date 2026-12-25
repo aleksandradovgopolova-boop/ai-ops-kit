@@ -45,29 +45,10 @@ class TestPreflightClean:
 @pytest.mark.critical_path
 @pytest.mark.unit
 class TestSpecSufficiency:
-    """Tests for spec-first gate — blocks heavy tasks without spec."""
+    """Tests for spec sufficiency and atomicity."""
 
     def test_quick_without_spec_not_blocked(self, child_root):
-        """QUICK task without spec should not block (light task)."""
-        signals = {
-            "task_type": "QUICK",
-            "work_package_id": "root",
-        }
-        result = preflight.assess(
-            signals=signals,
-            child_root=child_root,
-            wid="test-wid",
-        )
-        assert result["ok"] is True
-
-
-@pytest.mark.critical_path
-@pytest.mark.unit
-class TestAtomicity:
-    """Tests for atomic gate — non-atomic tasks need decomposition confirmation."""
-
-    def test_atomic_task_passes(self, child_root):
-        """Atomic task with work_package_id should pass atomic gate."""
+        """QUICK without spec and with atomic root work package should pass."""
         signals = {
             "task_type": "QUICK",
             "work_package_id": "root",
