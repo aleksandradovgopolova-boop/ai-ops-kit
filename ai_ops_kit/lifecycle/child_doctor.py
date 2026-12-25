@@ -37,9 +37,6 @@ import yaml
 
 from ai_ops_kit.lifecycle import project_session_config
 
-PKG = next((_p for _p in Path(__file__).resolve().parents if (_p / "VERSION").is_file()),
-           Path(__file__).resolve().parents[2])
-
 ZONES = ("managed", "project", "custom", "generated", "runtime")
 _VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[.-][0-9A-Za-z.-]+)?$")
 
