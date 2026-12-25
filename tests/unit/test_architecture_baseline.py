@@ -47,6 +47,12 @@ class TestAnalyzeRealTree:
         (root / "src" / "shared").mkdir(parents=True)
         (root / "src" / "features" / "api.ts").write_text(
             "import { z } from 'zod';\nconst r = router.get('/x', () => {});\n", encoding="utf-8")
+        (root / "src" / "shared" / "signals.py").write_text(
+            "try:\n    logging.info(os.environ['KEY'])\nexcept Exception: retry()\n# @prisma/client\n"
+            + " " * 30_000 + "graphql type Query", encoding="utf-8")
+        (root / "src" / "shared" / "beyond_caps.py").write_text(
+            " " * 20_001 + "sqlalchemy" + " " * 10_000 + "jwt metrics" + " " * 10_000
+            + "router.get(", encoding="utf-8")
         (root / "package.json").write_text(
             '{"dependencies":{"anthropic":"^1","zod":"^3"},"devDependencies":{"vitest":"^1"}}',
             encoding="utf-8")
@@ -61,10 +67,11 @@ class TestAnalyzeRealTree:
         assert baseline["dependencies"]["node"]["dependencies"] == 2
 
     def test_express_route_detected(self, baseline):
-        assert "express route" in baseline["api_surface"]
+        assert baseline["api_surface"] == {"express route": 1, "graphql": 1}
 
     def test_migrations_detected(self, baseline):
         assert "migrations" in baseline["data_and_migrations"]["migration_dirs"]
+        assert baseline["data_and_migrations"]["orm"] == ["prisma"]
 
     def test_anthropic_sdk_integration(self, baseline):
         assert "anthropic" in baseline["integrations"]["sdk_providers"]
@@ -73,7 +80,10 @@ class TestAnalyzeRealTree:
         assert "Dockerfile" in baseline["deployment"]["deploy_configs"]
 
     def test_input_validation_present(self, baseline):
-        assert baseline["security_boundaries"]["input_validation_present"]
+        assert baseline["security_boundaries"] == {
+            "authn_authz_present": False, "secrets_via_env": True, "input_validation_present": True}
+        assert baseline["failure_modes"] == {"error_handling_present": True, "retry_or_timeout_present": True}
+        assert baseline["observability"] == {"logging_present": True, "metrics_or_tracing_present": False}
 
     def test_check_valid_on_real_tree(self, baseline):
         assert check(baseline) == []

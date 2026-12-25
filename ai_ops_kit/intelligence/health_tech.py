@@ -21,7 +21,6 @@ CI кит не ходит — тот же принцип, что у events-are-v
 """
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
@@ -129,23 +128,7 @@ def tech_health_report(root: Path) -> dict:
 
 
 def main(argv) -> int:
-    if not argv:
-        print(__doc__)
-        return 1
-    root = Path(argv[0])
-    if not root.is_dir():
-        print(f"не каталог: {root}", file=sys.stderr)
-        return 2
-    report = tech_health_report(root)
-    text = json.dumps(report, indent=2, ensure_ascii=False)
-    if "-o" in argv:
-        out = Path(argv[argv.index("-o") + 1])
-        out.write_text(text + "\n", encoding="utf-8")
-        tail = "" if report["complete"] else f", не проверено: {report['unverified']}"
-        print(f"отчёт: {out} (tech health: {report['band']}{tail})")
-    else:
-        print(text)
-    return 0
+    return hc._report_main(argv, __doc__, tech_health_report, "tech")
 
 
 if __name__ == "__main__":
