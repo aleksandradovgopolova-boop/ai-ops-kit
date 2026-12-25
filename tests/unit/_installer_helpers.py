@@ -6,7 +6,6 @@
 """
 
 import hashlib
-import importlib.util
 import os
 import shutil
 import subprocess
@@ -21,19 +20,6 @@ INSTALLER = KIT / "installer" / "ai_ops.py"
 
 
 # ---------------------------------------------------------------- инфраструктура
-
-def _load_installer():
-    """Импортировать installer/ai_ops.py как модуль (он не пакет — грузим по пути)."""
-    spec = importlib.util.spec_from_file_location("installer_ai_ops_under_test", INSTALLER)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-@pytest.fixture(scope="module")
-def ai_ops():
-    return _load_installer()
-
 
 def _git(root, *args):
     return subprocess.run(["git", "-C", str(root), *args],

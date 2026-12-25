@@ -16,6 +16,7 @@
 """
 
 import hashlib
+import importlib.util
 import json
 import warnings
 from pathlib import Path
@@ -26,8 +27,22 @@ import yaml
 from _installer_helpers import _run_cli, _tree_digest
 
 KIT = Path(__file__).resolve().parents[2]
+INSTALLER = KIT / "installer" / "ai_ops.py"
 
 pytestmark = pytest.mark.unit
+
+
+def _load_installer():
+    """Импортировать installer/ai_ops.py как модуль (он не пакет — грузим по пути)."""
+    spec = importlib.util.spec_from_file_location("installer_ai_ops_under_test", INSTALLER)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture(scope="module")
+def ai_ops():
+    return _load_installer()
 
 
 # ---------------------------------------------------------------- 1. чистый репозиторий
