@@ -16,7 +16,6 @@ from _installer_helpers import (
 )
 
 KIT = Path(__file__).resolve().parents[2]
-INSTALLER = KIT / "installer" / "ai_ops.py"
 
 pytestmark = pytest.mark.unit
 
@@ -42,14 +41,6 @@ def test_session_requests_do_not_enter_git_add_all(child, ai_ops, legacy):
     assert "src/calc.py" in _git(child, "ls-files").stdout
 
 
-def _load_installer():
-    """Импортировать installer/ai_ops.py как модуль (он не пакет — грузим по пути)."""
-    spec = importlib.util.spec_from_file_location("installer_ai_ops_under_test", INSTALLER)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 def _load_satellite(name):
     """Сателлит установщика (`ci_setup`/`child_scaffolding`) — как plan_merge_setup: грузим по пути,
     потому что часть функций ai_ops.py вынесена туда, а ленивый импорт из ai_ops здесь неудобен."""
@@ -57,11 +48,6 @@ def _load_satellite(name):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
-
-@pytest.fixture(scope="module")
-def ai_ops():
-    return _load_installer()
 
 
 @pytest.fixture(scope="module")

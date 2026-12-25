@@ -8,8 +8,7 @@ import sys
 
 import pytest
 
-from test_installer import _load_installer
-from _installer_helpers import _make_child_repo, _run_cli
+from _installer_helpers import _load_installer, _make_child_repo, _run_cli
 
 pytestmark = pytest.mark.unit
 
