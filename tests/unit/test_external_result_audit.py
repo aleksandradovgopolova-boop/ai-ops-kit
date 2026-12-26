@@ -65,6 +65,101 @@ def _inventory(root):
     return found
 
 
+@pytest.fixture
+def named_project(project):
+    _, requirements, evidence, _, _ = project
+    requirements.write_text(json.dumps({"sections": {"acceptance_criteria": [
+        {"id": "REQ-FILTER", "text": "Only the selected region remains"},
+        {"id": "REQ-ORDER", "text": "Preserve input order"}]}}), encoding="utf-8")
+    claim = json.loads(evidence.read_text())
+    for row, cid in zip(claim["criteria"], ("REQ-FILTER", "REQ-ORDER")):
+        row["id"] = cid
+    claim["reviewer"] = "writer"
+    evidence.write_text(json.dumps(claim), encoding="utf-8")
+    return project
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_named_criteria_cli_preserves_identity_and_project_without_trusting_claims(named_project, tmp_path, reverse):
+    root, requirements, evidence, base, head = named_project
+    data = json.loads(requirements.read_text())
+    if reverse:
+        data["sections"]["acceptance_criteria"].reverse()
+        requirements.write_text(json.dumps(data), encoding="utf-8")
+    witness = tmp_path / "outside-witness"
+    witness.write_text("unchanged", encoding="utf-8")
+    before = _inventory(tmp_path)
+    command = [sys.executable, str(KIT / "installer/ai_ops.py"), "audit", "result",
+               "--requirements", str(requirements), "--evidence", str(evidence),
+               "--base", base, "--head", head, "--json"]
+    run = subprocess.run(command, cwd=root, capture_output=True, text=True,
+                         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, timeout=10)
+    assert run.returncode == 1, run.stdout + run.stderr
+    report = json.loads(run.stdout)
+    expected = [row["id"] for row in data["sections"]["acceptance_criteria"]]
+    assert [row["id"] for row in report["criteria"]] == expected
+    rows = {row["id"]: row for row in report["criteria"]}
+    assert rows["REQ-FILTER"]["text"] == "Only the selected region remains"
+    assert rows["REQ-FILTER"]["implementation"]["status"] == "located_quote"
+    assert rows["REQ-FILTER"]["supplied_claim"] == "met"
+    assert rows["REQ-ORDER"]["implementation"]["status"] == "unknown"
+    assert rows["REQ-ORDER"]["supplied_claim"] == "undetermined"
+    assert all(row["verification"]["status"] == "not_checked" and row["acceptance"]["status"] == "unknown"
+               for row in rows.values())
+    assert not report["ready"] and not report["executed_project_commands"]
+    assert _inventory(tmp_path) == before
+    assert not (root / ".ai").exists()
+
+
+@pytest.mark.parametrize("entry", [
+    {"id": "REQ-FILTER", "text": "A second requirement"},
+    {"id": "", "text": "A requirement"},
+    {"id": None, "text": "A requirement"},
+    {"id": 7, "text": "A requirement"},
+    {"id": " REQ-SECOND", "text": "A requirement"},
+    {"id": "REQ\nSECOND", "text": "A requirement"},
+    {"id": "R" * 129, "text": "A requirement"},
+    {"id": "REQ-SECOND", "text": "  "},
+    {"id": "REQ-SECOND", "text": ["A requirement"]},
+    {"id": "REQ-SECOND"},
+    {"text": "A requirement without id"},
+    "A positional requirement",
+])
+def test_ambiguous_named_criteria_refuse_without_mutating_inputs(named_project, entry, capsys):
+    root, requirements, evidence, base, head = named_project
+    data = json.loads(requirements.read_text())
+    data["sections"]["acceptance_criteria"][1] = entry
+    requirements.write_text(json.dumps(data), encoding="utf-8")
+    before = _inventory(requirements.parent)
+    code = result_audit.main([str(root), "--requirements", str(requirements), "--evidence", str(evidence),
+                              "--base", base, "--head", head, "--json"])
+    assert code == 2
+    refusal = json.loads(capsys.readouterr().out)
+    assert refusal["kind"] == "external-result-audit" and refusal["error"] and not refusal["ready"]
+    assert _inventory(requirements.parent) == before
+
+
+def test_explicit_criteria_keep_existing_count_limit(named_project):
+    _, requirements, _, _, _ = named_project
+    requirements.write_text(json.dumps({"sections": {"acceptance_criteria": [
+        {"id": f"REQ-{index}", "text": "A requirement"} for index in range(201)]}}), encoding="utf-8")
+    with pytest.raises(result_audit.AuditInputError, match="больше 200"):
+        _audit(named_project, evidence=False)
+
+
+@pytest.mark.parametrize("record", [
+    "id: REQ-FILTER\n      id: REQ-ORDER\n      text: Preserve input order",
+    "id: REQ-FILTER\n      text: First requirement\n      text: Replacement requirement",
+])
+def test_duplicate_yaml_fields_cannot_silently_replace_named_criterion(named_project, record):
+    _, requirements, _, _, _ = named_project
+    requirements.write_text("sections:\n  acceptance_criteria:\n    - " + record + "\n", encoding="utf-8")
+    before = _inventory(requirements.parent)
+    with pytest.raises(result_audit.AuditInputError, match="повторный YAML-ключ"):
+        _audit(named_project, evidence=False)
+    assert _inventory(requirements.parent) == before
+
+
 def test_reports_real_change_and_grounded_quote_without_inventing_acceptance(project):
     report = _audit(project)
     assert report["changes"] == [{"status": "M", "path": "filter.py"}]

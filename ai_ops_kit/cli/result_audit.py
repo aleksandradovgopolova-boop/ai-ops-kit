@@ -30,6 +30,23 @@ class AuditInputError(ValueError):
     """Вход не позволяет сделать достоверный read-only отчёт."""
 
 
+class _RequirementsLoader(yaml.SafeLoader):
+    """SafeLoader с отказом вместо молчаливой потери повторного ключа."""
+
+    def construct_mapping(self, node, deep=False):
+        self.flatten_mapping(node)
+        keys = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            try:
+                if key in keys:
+                    raise AuditInputError("повторный YAML-ключ в требованиях: " + str(key))
+                keys.add(key)
+            except TypeError as exc:
+                raise AuditInputError("YAML-ключ требования должен быть скалярным") from exc
+        return super().construct_mapping(node, deep=deep)
+
+
 def _git(root, *args):
     env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1",
            "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": ""}
@@ -139,19 +156,44 @@ def _bounded_node(node):
             pending.extend((child, depth + 1) for child in values)
 
 
+def _named_criteria(node):
+    """Явные {id, text} не перенумеровываются; смешанная форма не угадывается."""
+    if not isinstance(node, list) or not any(isinstance(item, dict) and "id" in item for item in node):
+        return None
+    criteria, seen = [], set()
+    for item in node:
+        if not isinstance(item, dict):
+            raise AuditInputError("явные критерии должны быть списком записей {id, text} без смешанных форм")
+        cid, text = item.get("id"), item.get("text")
+        if (not isinstance(cid, str) or not cid or cid != cid.strip() or len(cid) > 128
+                or not all(char.isprintable() for char in cid)):
+            raise AuditInputError("ID критерия должен быть непустой строкой до 128 символов без краевых пробелов и управляющих символов")
+        if cid in seen:
+            raise AuditInputError("повторный ID критерия: " + cid)
+        if not isinstance(text, str) or not text.strip():
+            raise AuditInputError("критерий " + cid + " требует непустой строковый text")
+        seen.add(cid)
+        criteria.append({"id": cid, "text": text.strip()})
+    return criteria
+
+
 def _criteria(path):
     raw = _read(path)
     text = raw.decode("utf-8")
+    criteria = None
     if Path(path).suffix.lower() not in (".md", ".txt"):
-        data = yaml.safe_load(text)
+        data = yaml.load(text, Loader=_RequirementsLoader)
         if not isinstance(data, dict) or not isinstance(data.get("sections"), dict):
             raise AuditInputError("ожидается SpecDelta.sections.acceptance_criteria или Markdown")
         node = data["sections"].get("acceptance_criteria")
         _bounded_node(node)
-        text, problem = acceptance_verify._section_text(node)
-        if problem:
-            raise AuditInputError(problem)
-    criteria = acceptance_verify.parse_criteria(text)
+        criteria = _named_criteria(node)
+        if criteria is None:
+            text, problem = acceptance_verify._section_text(node)
+            if problem:
+                raise AuditInputError(problem)
+    if criteria is None:
+        criteria = acceptance_verify.parse_criteria(text)
     if len(criteria) > MAX_CRITERIA:
         raise AuditInputError(f"больше {MAX_CRITERIA} критериев — охват не подтверждён")
     return criteria, raw

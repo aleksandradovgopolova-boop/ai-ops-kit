@@ -1,5 +1,7 @@
 # Change Brief'ы — по одному на изменение
 
+- [Внешний аудит сохраняет ID требований — #1404 / #1791](1404-explicit-audit-criterion-ids.md).
+
 - [Таймаут запуска и второго чтения различаются — #1796](1796-resume-deadline-fixture.md).
 
 - [Адресный аудит нативных AI-конфигов через Agnix](agnix-targeted-audit.md).
