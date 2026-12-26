@@ -56,7 +56,22 @@ def alive(pid):
         return False
 
 
-def blocked_reader(tmp_path, monkeypatch, target, *, skip_reads=0):
+@pytest.fixture
+def spawned_workers(monkeypatch):
+    """Наблюдаем реальные процессы, не подменяя запуск, часы или ожидание."""
+    observed = []
+    original = sessions._spawn_with_retry
+
+    def spawn(*args, **kwargs):
+        process, job = original(*args, **kwargs)
+        observed.append((process, kwargs["timeout"]))
+        return process, job
+
+    monkeypatch.setattr(sessions, "_spawn_with_retry", spawn)
+    return observed
+
+
+def blocked_reader(tmp_path, monkeypatch, target, *, skip_reads=0, startup_delay=0):
     """Обычный файл остаётся regular; инъекция блокирует его read_bytes в OS FIFO read."""
     probe = tmp_path / "read-probe"
     probe.mkdir()
@@ -64,6 +79,8 @@ def blocked_reader(tmp_path, monkeypatch, target, *, skip_reads=0):
     os.mkfifo(fifo)
     shim = probe / "python-read-fixture"
     shim.write_text(f"""#!{PYTHON}
+import time
+time.sleep({startup_delay!r})
 import os, sys, runpy
 from pathlib import Path
 assert sys.argv[1:4] == ['-P', '-m', 'ai_ops_kit.cli.project_session_resume']
@@ -75,8 +92,9 @@ def read_bytes(path):
     if path.resolve() == Path({str(target.resolve())!r}):
         seen += 1
         if seen > {skip_reads!r}:
-            Path({str(marker)!r}).write_text(str(os.getpid()))
             fd = os.open({str(fifo)!r}, os.O_RDWR)
+            Path({str(marker.with_suffix('.reads'))!r}).write_text(str(seen))
+            Path({str(marker)!r}).write_text(str(os.getpid()))
             os.read(fd, 1)
     return original(path)
 Path.read_bytes = read_bytes
@@ -244,20 +262,53 @@ def test_valid_receipt_cannot_change_task_status_in_worker_response(project, pre
     assert state(project) == before
 
 
-def test_finished_host_response_second_binding_read_is_inside_same_deadline(project, tmp_path, monkeypatch, capsys):
+@pytest.fixture
+def finished_task(project, monkeypatch, capsys):
     from test_project_session_agents import pending_review
-    target = project / ".ai/managed/blocked.data"
-    target.write_text("regular file for second binding read", encoding="utf-8")
+    (project / ".ai/managed/blocked.data").write_text("regular file for second binding read", encoding="utf-8")
     _, _, output = pending_review(project, monkeypatch, capsys)
     task = sessions.load(project, "codex", "complete")
     assert task["verification"]["phase"] == "finished" and output["host_actions"]["jobs"]
-    before = state(project, "complete")
-    marker, _ = blocked_reader(tmp_path, monkeypatch, target, skip_reads=1)
-    started = time.monotonic()
-    with pytest.raises(ValueError, match="превысила 1.5 с") as error:
-        resume.validate(project, task, timeout=1.5)
+    return task
+
+
+def test_cold_worker_timeout_does_not_claim_second_binding_read(project, finished_task, tmp_path, monkeypatch, spawned_workers):
+    marker, _ = blocked_reader(tmp_path, monkeypatch, project / ".ai/managed/blocked.data",
+                               skip_reads=1, startup_delay=3)
+    spawned_workers.clear()
+    before, started = state(project, "complete"), time.monotonic()
+    directory = sessions.session_dir(project, "codex", "complete")
+    with pytest.raises(ValueError, match="превысила 1.5 с"):
+        with sessions.session_migration_store.barrier(project), sessions.session_lock(directory / "preparation"):
+            resume.validate(project, finished_task, timeout=1.5)
     assert time.monotonic() - started < 5
-    assert marker.exists() and not alive(int(marker.read_text(encoding="utf-8")))
+    assert len(spawned_workers) == 1
+    process, timeout = spawned_workers[0]
+    assert timeout == 1.5 and process.poll() is not None and not alive(process.pid)
+    assert not marker.exists(), "cold-start timeout не доказывает достижение второго чтения"
+    assert state(project, "complete") == before
+    assert_unlocked(project, "complete")
+
+
+def test_finished_host_response_second_binding_read_is_inside_same_deadline(project, finished_task, tmp_path, monkeypatch, spawned_workers):
+    target = project / ".ai/managed/blocked.data"
+    task = finished_task
+    before = state(project, "complete")
+    marker, _ = blocked_reader(tmp_path, monkeypatch, target, skip_reads=1, startup_delay=2)
+    spawned_workers.clear()
+    directory = sessions.session_dir(project, "codex", "complete")
+    started = time.monotonic()
+    with pytest.raises(ValueError, match="превысила 5 с") as error:
+        with sessions.session_migration_store.barrier(project), sessions.session_lock(directory / "preparation"):
+            resume.validate(project, task, timeout=5)
+    assert time.monotonic() - started < 6  # 2 с старта + новый бюджет 5 с сюда не помещаются
+    assert len(spawned_workers) == 1
+    process, timeout = spawned_workers[0]
+    assert timeout == 5
+    assert marker.exists(), "worker не дошёл до второго чтения: " + str(error.value)
+    assert marker.with_suffix(".reads").read_text(encoding="utf-8") == "2"
+    assert int(marker.read_text(encoding="utf-8")) == process.pid
+    assert process.poll() is not None and not alive(process.pid)
     assert ".ai/managed/blocked.data" in str(error.value)
     assert state(project, "complete") == before
     assert_unlocked(project, "complete")
