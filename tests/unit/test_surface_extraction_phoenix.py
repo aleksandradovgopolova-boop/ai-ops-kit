@@ -12,13 +12,10 @@ confidence). Свой файл, а не общий бэкенд-модуль: с
 """
 from __future__ import annotations
 
-import re
-
 from ai_ops_kit.checks.surface_extraction import extract_surfaces
-from ai_ops_kit.validation.validate_feature_registry import DEFAULT_SCHEMA, load_schema
-from ai_ops_kit.validation.validate_feature_registry import _check_object
 
 from _surface_extraction_helpers import (
+    _assert_surface_schema,
     _PHOENIX_FOREIGN,
     _PHOENIX_INTERPOLATION,
     _PHOENIX_NESTED,
@@ -126,12 +123,6 @@ def test_phoenix_does_not_break_other_stacks(tmp_path):
 def test_phoenix_records_conform_to_surface_schema(tmp_path):
     """Записи phoenix-router валидны по той же схеме surface, что судит реестр, и по паттерну ref."""
     _write(tmp_path, "lib/my_app_web/router.ex", _PHOENIX_ROUTER)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
     surfaces = [s for s in extract_surfaces(tmp_path) if s["extractor"] == "phoenix-router"]
     assert surfaces
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)

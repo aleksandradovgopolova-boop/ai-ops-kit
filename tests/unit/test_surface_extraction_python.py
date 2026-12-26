@@ -12,15 +12,12 @@
 """
 from __future__ import annotations
 
-import re
-
 import pytest
 
 from ai_ops_kit.checks.surface_extraction import extract_surfaces
-from ai_ops_kit.validation.validate_feature_registry import DEFAULT_SCHEMA, load_schema
-from ai_ops_kit.validation.validate_feature_registry import _check_object
 
 from _surface_extraction_helpers import (
+    _assert_surface_schema,
     _AIOHTTP,
     _ARGPARSE,
     _CLICK,
@@ -156,15 +153,9 @@ def test_cli_records_conform_to_surface_schema(tmp_path):
     """CLI-записи валидны по той же схеме surface, что судит реестр."""
     _write(tmp_path, "app/cli.py", _ARGPARSE)
     _write(tmp_path, "pyproject.toml", _PYPROJECT)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
     surfaces = [s for s in extract_surfaces(tmp_path) if s["kind"] == "cli"]
     assert surfaces
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)
 
 
 # ── E2: ещё веб-фреймворки (Django / DRF / aiohttp) ──────────────────────────────────────────────
@@ -224,16 +215,10 @@ def test_new_extractor_records_conform_to_surface_schema(tmp_path):
     _write(tmp_path, "site/urls.py", _DJANGO)
     _write(tmp_path, "api/urls.py", _DRF)
     _write(tmp_path, "srv/app.py", _AIOHTTP)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
 
     surfaces = extract_surfaces(tmp_path)
     assert {s["extractor"] for s in surfaces} == {"django-urls", "drf-router", "aiohttp-routes"}
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)
 
 
 def test_cli_extraction_isolated_from_broken_files(tmp_path):

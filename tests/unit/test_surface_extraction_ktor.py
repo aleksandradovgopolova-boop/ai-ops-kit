@@ -13,15 +13,12 @@ rails E9 / aspnet E10). Символ ref у Ktor — "<МЕТОД> <путь>" (
 """
 from __future__ import annotations
 
-import re
-
 import pytest
 
 from ai_ops_kit.checks.surface_extraction import extract_surfaces
-from ai_ops_kit.validation.validate_feature_registry import DEFAULT_SCHEMA, load_schema
-from ai_ops_kit.validation.validate_feature_registry import _check_object
 
 from _surface_extraction_helpers import (
+    _assert_surface_schema,
     _KTOR_DYNAMIC,
     _KTOR_FOREIGN,
     _KTOR_INSTALL_INDICATOR,
@@ -130,12 +127,6 @@ def test_ktor_records_conform_to_surface_schema(tmp_path):
     """Записи ktor-routing валидны по той же схеме surface, что судит реестр, и по паттерну ref."""
     _write(tmp_path, "src/App.kt", _KTOR_ROUTING)
     _write(tmp_path, "src/Orders.kt", _KTOR_ROUTE_EXTENSION)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
     surfaces = [s for s in extract_surfaces(tmp_path) if s["extractor"] == "ktor-routing"]
     assert surfaces
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)

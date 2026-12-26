@@ -19,15 +19,12 @@ django/drf/aiohttp, argparse/click/console_scripts) и `test_surface_extraction_
 """
 from __future__ import annotations
 
-import re
-
 import pytest
 
 from ai_ops_kit.checks.surface_extraction import extract_surfaces
-from ai_ops_kit.validation.validate_feature_registry import DEFAULT_SCHEMA, load_schema
-from ai_ops_kit.validation.validate_feature_registry import _check_object
 
 from _surface_extraction_helpers import (
+    _assert_surface_schema,
     _ANGULAR_MODULE,
     _ARGPARSE,
     _EXPRESS,
@@ -45,16 +42,10 @@ pytestmark = pytest.mark.unit
 def test_records_conform_to_surface_schema(tmp_path):
     """Каждая запись валидна по схеме surface — проверяем тем же валидатором, что судит реестр."""
     _write(tmp_path, "srv/routes.py", _FLASK)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
 
     surfaces = extract_surfaces(tmp_path)
     assert surfaces, "ожидались извлечённые поверхности"
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)
 
 
 def test_does_not_verify_undetermined_surfaces(tmp_path):

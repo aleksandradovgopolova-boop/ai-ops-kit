@@ -15,15 +15,12 @@ OpenAPI/Swagger (E12) — в `test_surface_extraction_backend.py`; кросс-с
 """
 from __future__ import annotations
 
-import re
-
 import pytest
 
 from ai_ops_kit.checks.surface_extraction import extract_surfaces
-from ai_ops_kit.validation.validate_feature_registry import DEFAULT_SCHEMA, load_schema
-from ai_ops_kit.validation.validate_feature_registry import _check_object
 
 from _surface_extraction_helpers import (
+    _assert_surface_schema,
     _ASYNCAPI_2_YAML,
     _ASYNCAPI_3_JSON,
     _ASYNCAPI_3_YAML,
@@ -139,12 +136,6 @@ def test_asyncapi_records_conform_to_surface_schema(tmp_path):
     """Записи asyncapi-spec валидны по той же схеме surface, что судит реестр, и по паттерну ref."""
     _write(tmp_path, "asyncapi/orders.yaml", _ASYNCAPI_2_YAML)
     _write(tmp_path, "asyncapi3.json", _ASYNCAPI_3_JSON)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
     surfaces = [s for s in extract_surfaces(tmp_path) if s["extractor"] == "asyncapi-spec"]
     assert surfaces
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)

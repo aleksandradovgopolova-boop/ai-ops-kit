@@ -30,10 +30,9 @@ import re
 import pytest
 
 from ai_ops_kit.checks.surface_extraction import extract_surfaces
-from ai_ops_kit.validation.validate_feature_registry import DEFAULT_SCHEMA, load_schema
-from ai_ops_kit.validation.validate_feature_registry import _check_object
 
 from _surface_extraction_helpers import (
+    _assert_surface_schema,
     _ASPNET_CONTROLLER,
     _ASPNET_DYNAMIC,
     _ASPNET_FOREIGN,
@@ -160,15 +159,9 @@ def test_go_records_conform_to_surface_schema(tmp_path):
     """Записи go-web валидны по той же схеме surface, что судит реестр, и по паттерну ref."""
     _write(tmp_path, "server/main.go", _GO_NET_HTTP)
     _write(tmp_path, "api/routes.go", _GO_GIN)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
     surfaces = [s for s in extract_surfaces(tmp_path) if s["extractor"] == "go-web"]
     assert surfaces
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)
 
 
 # ── E7: серверные HTTP-маршруты Java Spring (вид `route`, ТЕКСТОВЫЙ разбор .java) ──────────────────
@@ -250,15 +243,9 @@ def test_spring_records_conform_to_surface_schema(tmp_path):
     """Записи spring-web валидны по той же схеме surface, что судит реестр, и по паттерну ref."""
     _write(tmp_path, "src/UserController.java", _SPRING_REST_CONTROLLER)
     _write(tmp_path, "src/HomeController.java", _SPRING_PLAIN_CONTROLLER)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
     surfaces = [s for s in extract_surfaces(tmp_path) if s["extractor"] == "spring-web"]
     assert surfaces
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)
 
 
 # ── E8: операции GraphQL из SDL (вид `api`, ТЕКСТОВЫЙ разбор .graphql/.gql) ────────────────────────
@@ -351,15 +338,9 @@ def test_graphql_does_not_break_other_stacks(tmp_path):
 def test_graphql_records_conform_to_surface_schema(tmp_path):
     """Записи graphql-schema валидны по той же схеме surface, что судит реестр, и по паттерну ref."""
     _write(tmp_path, "schema/api.graphql", _GRAPHQL_SCHEMA)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
     surfaces = [s for s in extract_surfaces(tmp_path) if s["extractor"] == "graphql-schema"]
     assert surfaces
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)
 
 
 # ── E9: серверные HTTP-маршруты Ruby on Rails (вид `route`, ТЕКСТОВЫЙ разбор config/routes.rb) ─────
@@ -486,15 +467,9 @@ def test_rails_does_not_break_other_stacks(tmp_path):
 def test_rails_records_conform_to_surface_schema(tmp_path):
     """Записи rails-routes валидны по той же схеме surface, что судит реестр, и по паттерну ref."""
     _write(tmp_path, "config/routes.rb", _RAILS_ROUTES)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
     surfaces = [s for s in extract_surfaces(tmp_path) if s["extractor"] == "rails-routes"]
     assert surfaces
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)
 
 
 # ── E10: серверные HTTP-маршруты ASP.NET Core (вид `route`, ТЕКСТОВЫЙ разбор .cs) ──────────────────
@@ -581,15 +556,9 @@ def test_aspnet_records_conform_to_surface_schema(tmp_path):
     """Записи aspnet-routes валидны по той же схеме surface, что судит реестр, и по паттерну ref."""
     _write(tmp_path, "src/UsersController.cs", _ASPNET_CONTROLLER)
     _write(tmp_path, "Program.cs", _ASPNET_MINIMAL)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
     surfaces = [s for s in extract_surfaces(tmp_path) if s["extractor"] == "aspnet-routes"]
     assert surfaces
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)
 
 
 # ── E11: операции gRPC из Protocol Buffers (вид `api`, ТЕКСТОВЫЙ разбор .proto) ────────────────────
@@ -687,15 +656,9 @@ def test_grpc_does_not_break_other_stacks(tmp_path):
 def test_grpc_records_conform_to_surface_schema(tmp_path):
     """Записи grpc-proto валидны по той же схеме surface, что судит реестр, и по паттерну ref."""
     _write(tmp_path, "proto/order.proto", _GRPC_SERVICE)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
     surfaces = [s for s in extract_surfaces(tmp_path) if s["extractor"] == "grpc-proto"]
     assert surfaces
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)
 
 
 # ── E12: HTTP-эндпоинты из OpenAPI/Swagger-спеки (вид `route`, СТРУКТУРНЫЙ разбор .yaml/.yml/.json) ─
@@ -776,12 +739,6 @@ def test_openapi_records_conform_to_surface_schema(tmp_path):
     """Записи openapi-spec валидны по той же схеме surface, что судит реестр, и по паттерну ref."""
     _write(tmp_path, "docs/openapi.yaml", _OPENAPI_3_YAML)
     _write(tmp_path, "openapi.json", _OPENAPI_3_JSON)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
     surfaces = [s for s in extract_surfaces(tmp_path) if s["extractor"] == "openapi-spec"]
     assert surfaces
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)

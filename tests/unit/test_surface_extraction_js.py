@@ -13,15 +13,12 @@ confidence):
 """
 from __future__ import annotations
 
-import re
-
 import pytest
 
 from ai_ops_kit.checks.surface_extraction import extract_surfaces
-from ai_ops_kit.validation.validate_feature_registry import DEFAULT_SCHEMA, load_schema
-from ai_ops_kit.validation.validate_feature_registry import _check_object
 
 from _surface_extraction_helpers import (
+    _assert_surface_schema,
     _ANGULAR_DYNAMIC,
     _ANGULAR_FEATURE,
     _ANGULAR_MODULE,
@@ -96,16 +93,10 @@ def test_screen_records_conform_to_surface_schema(tmp_path):
     """Записи screen валидны по той же схеме surface, что судит реестр, и по паттерну ref."""
     _write(tmp_path, "web/App.jsx", _REACT_JSX)
     _write(tmp_path, "src/router.js", _VUE_ROUTER)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
     surfaces = [s for s in extract_surfaces(tmp_path) if s["kind"] == "screen"]
     assert surfaces
     assert {s["extractor"] for s in surfaces} == {"react-router", "vue-router"}
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)
 
 
 # ── E4: серверные JS/TS-маршруты (вид `route`) — Express / Nest / Next, ТЕКСТОВЫЙ/файловый разбор ──
@@ -196,16 +187,10 @@ def test_js_server_records_conform_to_surface_schema(tmp_path):
     _write(tmp_path, "server/app.js", _EXPRESS)
     _write(tmp_path, "src/cats.controller.ts", _NEST)
     _write(tmp_path, "pages/api/orders.ts", "export default function handler() {}\n")
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
     surfaces = [s for s in extract_surfaces(tmp_path)
                 if s["extractor"] in {"express", "nest", "next"}]
     assert {s["extractor"] for s in surfaces} == {"express", "nest", "next"}
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)
 
 
 # ── E5: экраны Angular Router (вид `screen`, ТЕКСТОВЫЙ разбор TypeScript) ─────────────────────────
@@ -252,12 +237,6 @@ def test_angular_isolated_from_broken_frontend(tmp_path):
 def test_angular_records_conform_to_surface_schema(tmp_path):
     """Записи angular-router валидны по той же схеме surface, что судит реестр, и по паттерну ref."""
     _write(tmp_path, "app/app-routing.module.ts", _ANGULAR_MODULE)
-    schema = load_schema(DEFAULT_SCHEMA)
-    sspec = schema["surface"]
     surfaces = [s for s in extract_surfaces(tmp_path) if s["extractor"] == "angular-router"]
     assert surfaces
-    for i, surf in enumerate(surfaces):
-        errors: list = []
-        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
-        assert errors == [], f"запись не по схеме: {errors}"
-        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"])
+    _assert_surface_schema(surfaces)
