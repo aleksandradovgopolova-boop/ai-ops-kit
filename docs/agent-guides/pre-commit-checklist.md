@@ -19,4 +19,4 @@
 
 - `ai_ops_kit/validation/validate_ai_ops_child.py` — проверяет установку кита в дочерний
   репозиторий, включая `.ai-ops.yaml`, зоны `.ai/*` и целостность managed-слоя.
-  Проверку на временной установке покрывает `tests/unit/test_installer.py`.
+  Проверку на временной установке покрывает `tests/unit/test_owner_path_end_to_end.py`.
