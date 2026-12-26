@@ -20,7 +20,8 @@ def installer():
 
 
 def test_projection_preserves_ast_lines_strings_and_directives(installer, monkeypatch):
-    raw = (b'#!/usr/bin/env python3\n# coding: utf-8\n'
+    raw = (b'#!/usr/bin/env python3\n# coding: utf-8\n\n'
+           b'# Introductory explanation before code\n\n'
            b'"""Module documentation."""\n'
            b'# Ordinary explanatory comment\n\n'
            b'# ruff: noqa: F401\n# custom-tool: keep\n'
@@ -34,7 +35,8 @@ def test_projection_preserves_ast_lines_strings_and_directives(installer, monkey
     assert ast.dump(ast.parse(raw, type_comments=True), include_attributes=True) == ast.dump(
         ast.parse(out, type_comments=True), include_attributes=True)
     for text in [b'ruff: noqa', b'custom-tool: keep', b'SPDX', b'Copyright', b'All rights reserved',
-                 b'# literal, not a comment', b'# inline comment', b'#!/usr/bin/env', b'coding: utf-8']:
+                 b'# literal, not a comment', b'# inline comment', b'#!/usr/bin/env', b'coding: utf-8',
+                 b'# Introductory explanation before code']:
         assert text in out
     assert out.count(b'\n') == raw.count(b'\n')
     assert installer.managed_content('ai_ops_kit/example.py', out) == out
@@ -70,6 +72,12 @@ def test_projection_preserves_ast_lines_strings_and_directives(installer, monkey
         pair = [ast.parse(text, type_comments=True) for text in (a, b)]
         assert same_parsed_ast(*pair) == (dump(pair[0], include_attributes=True)
                                         == dump(pair[1], include_attributes=True))
+
+
+def test_projection_preserves_token_row_behavior_with_bare_cr(installer):
+    # Tokenize может видеть первый комментарий и строковый литерал на одной строке.
+    raw = b'# prefix\r"""first\r# literal\r"""\r# remove me\r'
+    assert installer.managed_content('ai_ops_kit/example.py', raw) == raw[len(b'# prefix'):]
 
 
 @pytest.mark.parametrize('path,raw', [
