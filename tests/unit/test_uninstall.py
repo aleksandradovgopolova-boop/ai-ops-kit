@@ -102,6 +102,22 @@ def test_inventory_reads_each_entry_once_and_retains_original_bytes(tmp_path, mo
     assert [call for call in seen if call[0] in entries] == [(path, True) for path in entries]
 
 
+@pytest.mark.parametrize(('relative', 'error'), [
+    ('.ai/managed/../owner', 'недопустимый путь'),
+    ('.ai/managed', 'символическая ссылка'),
+    ('.ai/managed/asset', 'символическая ссылка'),
+])
+def test_inventory_refuses_invalid_paths_and_dangling_symlinks(tmp_path, relative, error):
+    from installer import uninstall_ops as u
+    if not u._supported():
+        pytest.skip('descriptor-safe inventory is explicitly unsupported on this platform')
+    root = tmp_path.resolve()
+    (root / '.ai').mkdir()
+    (root / '.ai/managed').symlink_to('missing', target_is_directory=True)
+    with pytest.raises(ValueError, match=error):
+        u._inventory(root, (relative,))
+
+
 def test_preview_then_apply_removes_real_kit_and_preserves_owner(fresh_installed):
     root, original = fresh_installed
     own = root / '.ai/custom/owner.txt'
