@@ -495,7 +495,6 @@ update_policy:
     # запуск скриптом идёт `python3 -m ai_ops_kit.<pkg>.<mod>` с PYTHONPATH=.ai/managed.
     - "ai_ops_kit/**/*.py"
     - "config/**/*"
-    - "qualification/**/*"
     - "containers/*"
     - "VERSION"
     # #1481: условия кита едут с каждой копией его кода.
