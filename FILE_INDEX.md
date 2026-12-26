@@ -941,6 +941,8 @@ workflow (release.yml: VERSION в main -> тег + Release; идемпотент
 - `ai_ops_kit/cli/project_session_resume.py` — ограниченный read-only worker prepared CLI resume; `docs/change-briefs/1434-runtime-recovery-delivery.md` и `1434-resume-read-deadline.md` — границы поставки и deadline.
 - `docs/change-briefs/1796-resume-deadline-fixture.md` — раздельные реальные пробы холодного запуска и второго чтения resume без изменения рабочих таймаутов.
 - `docs/change-briefs/1404-explicit-audit-criterion-ids.md` — явные ID внешних критериев сохраняются при перестановке без повышения доверия к claims.
+- `docs/change-briefs/1791-attested-behavior-evidence.md` — внешний анализ связывает удостоверенное review с реальным прогоном, контекстом и сценарным логом, не исполняя проект.
+- `docs/agent-guides/external-result-verification.md` — операторское удостоверение источника, привязка существующих review/collection, ограниченный claim и чтение результата внешнего анализа.
 - `docs/change-briefs/1434-host-producer-boundary.md` — явный интеграционный блокер при отсутствии native producer модельной квитанции.
 - `docs/change-briefs/1434-nonterminal-checkpoint.md` — сохранение полной матрицы прогресса без приёмки; безопасные блокировки общей POSIX-реализации.
 - `docs/change-briefs/1626-console-source-paths.md`, `1786-child-console-source-consistency.md` — выбранные владельцем источники дочернего пульта и сохранение семантического текста метрик.
