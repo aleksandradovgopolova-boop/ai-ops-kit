@@ -79,6 +79,29 @@ def preview(root):
     return digest.group(1)
 
 
+def test_inventory_reads_each_entry_once_and_retains_original_bytes(tmp_path, monkeypatch):
+    from installer import uninstall_ops as u
+    if not u._supported():
+        pytest.skip('descriptor-safe inventory is explicitly unsupported on this platform')
+    root = tmp_path.resolve()
+    managed = root / '.ai' / 'managed'
+    managed.mkdir(parents=True)
+    (managed / 'asset').write_bytes(b'asset\r\n')
+    (root / '.ai' / 'owner').write_bytes(b'owner')
+    seen = []
+    read = u._SafeTree.read
+
+    def observe(self, relative, *, content=False):
+        seen.append((relative, content))
+        return read(self, relative, content=content)
+
+    monkeypatch.setattr(u._SafeTree, 'read', observe)
+    entries = u._inventory(root, ('.ai/managed',))
+    assert [p for p in entries] == ['.ai', '.ai/managed', '.ai/managed/asset']
+    assert entries['.ai/managed/asset']['data'] == 'YXNzZXQNCg=='
+    assert [call for call in seen if call[0] in entries] == [(path, True) for path in entries]
+
+
 def test_preview_then_apply_removes_real_kit_and_preserves_owner(fresh_installed):
     root, original = fresh_installed
     own = root / '.ai/custom/owner.txt'

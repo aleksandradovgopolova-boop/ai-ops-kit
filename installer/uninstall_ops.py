@@ -146,12 +146,15 @@ class _SafeTree:
             out['data'] = base64.b64encode(data).decode('ascii')
         return out
 
-    def walk(self, relative):
-        yield relative
-        state = self.read(relative)
-        if state and state['kind'] == 'directory':
+    def walk(self, relative, roots):
+        _path(self.root, relative, roots)
+        state = self.read(relative, content=True)
+        if state is None:
+            return
+        yield relative, state
+        if relative not in PARENTS and state['kind'] == 'directory':
             for name in sorted(os.listdir(self.directory(relative))):
-                yield from self.walk(relative + '/' + name)
+                yield from self.walk(relative + '/' + name, roots)
 
     def put(self, relative, value, *, rollback=False):
         parent, name = self.location(relative, create=value is not None)
@@ -256,13 +259,13 @@ def _allowed(relative, roots):
 def _path(root, relative, roots):
     if not _allowed(relative, roots):
         raise ValueError(f'недопустимый путь в учёте: {relative!r}')
-    p = root / relative
-    for candidate in [root, *reversed(p.parents), p]:
-        if candidate != root and root not in candidate.parents:
-            continue
+    candidate = root
+    # Check root itself, then each validated component down to the leaf.
+    for component in ('', *relative.split('/')):
+        candidate /= component
         if candidate.is_symlink():
             raise ValueError(f'символическая ссылка: {relative}; ничего не изменено')
-    return p
+    return candidate
 
 
 def _signature(value):
@@ -273,12 +276,7 @@ def _inventory(root, roots):
     out, total = {}, 0
     with _SafeTree(root) as tree:
         for relative in [*PARENTS, *roots]:
-            candidates = [relative] if relative in PARENTS else tree.walk(relative)
-            for rel in candidates:
-                _path(root, rel, roots)
-                value = tree.read(rel, content=True)
-                if value is None:
-                    continue
+            for rel, value in tree.walk(relative, roots):
                 if rel in PARENTS and value['kind'] != 'directory':
                     raise ValueError(f'{rel}: родитель install footprint не каталог')
                 total += len(value.get('data', ''))
