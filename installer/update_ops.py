@@ -508,8 +508,8 @@ def _update_locked(force, smoke_checks, refresh_ci, in_place, preserve_lint_hook
     report["backup_ref"] = backup.relative_to(_ao().REPO_ROOT).as_posix()
 
     try:
-        # ВСЯ ДОСТАВКА АССЕТОВ — ДО РАННЕГО ВЫХОДА. Ниже стоит `if not changes and inst == target:
-        # return`, и до 3.36.2 за ним оставались CI-шаблоны, точка входа, блок политики общения, засев
+        # ВСЯ ДОСТАВКА АССЕТОВ — ДО РАННЕГО ВЫХОДА. До 3.36.2 за ним оставались
+        # CI-шаблоны, точка входа, блок политики общения, засев
         # планирования и маркеры зон. Ребёнок с совпадающей версией не получал НИЧЕГО из этого — а это
         # состояние любого репозитория, где кит уже стоит: именно так исправленный шаблон CI и не
         # доехал ни до кого. Все шаги идемпотентны и читают исходник кита, а не managed-слой ребёнка,
@@ -520,10 +520,9 @@ def _update_locked(force, smoke_checks, refresh_ci, in_place, preserve_lint_hook
         report.update(_assets)
         _ci_line = _core()._assets_report_line(_assets)
 
-        # Первый диф — только для РЕШЕНИЯ «есть ли что делать». Исполнять по нему нельзя: миграции
-        # ниже переносят файлы, и список удаляемых, посчитанный до них, указывает на старые пути.
-        changes = _core().build_diff()
-        if not changes and inst == target:
+        # Только при той же версии ранний выход зависит от дифа. Для самой поставки
+        # список изменений всё равно нужен после миграций, которые могут перенести файлы.
+        if inst == target and not _core().build_diff():
             if in_place:
                 installed_commands = _core().reconcile_codex_home()
                 if installed_commands:
