@@ -89,7 +89,8 @@ def atomic_json(path: str | Path, data: dict) -> None:
         raise OSError(result.get("error", "receipt write failed"))
 
 
-def _tree_inventory(root: str | Path) -> list:
+def _tree_inventory(root: str | Path, *, file_hasher: Callable[[Path], str] | None = None,
+                    max_entries: int | None = None) -> list:
     """Консервативно все входы дерева, включая ignored configs и untracked files.
 
     Внешние зависимости исключены здесь и ОБЯЗАНЫ быть учтены context adapter.
@@ -97,6 +98,9 @@ def _tree_inventory(root: str | Path) -> list:
     """
     root = Path(root).resolve()
     files = []
+    entries = 0
+    if max_entries is not None and (type(max_entries) is not int or max_entries < 1):
+        raise ValueError("max_entries должен быть положительным целым числом")
     def unreadable(error: OSError) -> None:
         raise error
     for directory, dirs, names in os.walk(root, followlinks=False, onerror=unreadable):
@@ -105,17 +109,25 @@ def _tree_inventory(root: str | Path) -> list:
             dirs[:] = []
             continue
         dirs[:] = sorted(d for d in dirs if d not in _OUTPUTS)
+        entries += len(dirs) + len(names)
+        if max_entries is not None and entries > max_entries:
+            raise ValueError("полный срез входов превышает max_entries")
         for name in dirs + sorted(names):
             p = Path(directory) / name
             if p.is_symlink():
                 raise ValueError("symbolic input: dependency scope unproven")
             if p.is_file():
-                files.append((str(p.relative_to(root)), stat.S_IMODE(p.stat().st_mode), file_digest(p)))
+                files.append((str(p.relative_to(root)), stat.S_IMODE(p.stat().st_mode),
+                              file_digest(p) if file_hasher is None else file_hasher(p)))
+            elif file_hasher is not None and not p.is_dir():
+                raise ValueError("полный срез содержит не обычный файл: " + str(p.relative_to(root)))
     return files
 
 
-def tree_digest(root: str | Path) -> str:
-    return digest(_tree_inventory(root))
+def tree_digest(root: str | Path, *, file_hasher: Callable[[Path], str] | None = None,
+                max_entries: int | None = None) -> str:
+    """Тот же inventory; необязательный reader ограничивает I/O read-only consumer."""
+    return digest(_tree_inventory(root, file_hasher=file_hasher, max_entries=max_entries))
 
 
 def _capture_inputs(root: str | Path, command: object, context: dict | None, *,

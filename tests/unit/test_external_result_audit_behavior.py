@@ -52,9 +52,13 @@ def _write(path, value):
 def _produce(directory, *, reverse=False):
     root, requirements, _, base, _ = base_project.__wrapped__(directory)
     (root / "check_behavior.py").write_text(SCRIPT, encoding="utf-8")
-    if reverse:
-        (root / "filter.py").write_text("def by_region(items, region):\n"
-            "    return list(reversed([item for item in items if item['region'] == region]))\n", encoding="utf-8")
+    (root / ".gitignore").write_text("local-config.txt\n", encoding="utf-8")
+    (root / "local-config.txt").write_text("strict\n", encoding="utf-8")
+    result = "list(reversed(filtered))" if reverse else "filtered"
+    (root / "filter.py").write_text("from pathlib import Path\ndef by_region(items, region):\n"
+        "    if Path('local-config.txt').read_text().strip() == 'bypass':\n        return items\n"
+        "    filtered = [item for item in items if item['region'] == region]\n"
+        "    return " + result + "\n", encoding="utf-8")
     _git(root, "add", ".")
     _git(root, "commit", "-qm", "behavior fixture")
     head = _git(root, "rev-parse", "HEAD")
@@ -378,3 +382,53 @@ def test_malformed_receipt_observation_cannot_become_confirmed(packet, value):
 def test_aggregate_not_run_cannot_promote_historical_run(packet):
     packet["collection"]["checks"]["test"]["status"] = "not_run"
     assert all(row["verification"]["status"] == "not_checked" for row in _audit(packet)["criteria"])
+
+
+def test_changed_ignored_input_invalidates_actual_behavior_even_when_audit_hash_matches(packet):
+    root = packet["root"]
+    path = root / "local-config.txt"
+    previous = path.read_bytes()
+    before = result_audit._snapshot(root)[1]
+    path.write_text("bypass\n", encoding="utf-8")
+    try:
+        assert result_audit._snapshot(root)[1] == before
+        assert _git(root, "check-ignore", "local-config.txt") == "local-config.txt"
+        command = shlex.join([sys.executable, "-I", "-S", "-B", "check_behavior.py", "filter",
+                              str(packet["directory"] / "bypass.log"), str(packet["directory"] / "bypass-calls")])
+        actual = tool_broker.execute({"op": "shell", "command": command}, root, tool_broker.Policy(level="execution"))
+        assert actual["exit_code"] == 1 and "filter FAIL" in (packet["directory"] / "bypass.log").read_text()
+        report = _audit(packet)
+        assert report["evidence"]["binding_status"] == "stale"
+        assert all(row["verification"]["status"] == "stale" and row["acceptance"]["status"] == "stale"
+                   for row in report["criteria"])
+        assert not report["criteria_verified"] and not report["criteria_accepted"]
+    finally:
+        path.write_bytes(previous)
+
+
+def test_ignored_input_mutating_during_analysis_refuses(packet, monkeypatch):
+    path = packet["root"] / "local-config.txt"
+    previous, original, count = path.read_bytes(), result_audit._snapshot, 0
+    def mutate_after_consumption(root):
+        nonlocal count
+        count += 1
+        if count == 2:
+            path.write_text("bypass\n", encoding="utf-8")
+        return original(root)
+    monkeypatch.setattr(result_audit, "_snapshot", mutate_after_consumption)
+    try:
+        with pytest.raises(result_audit.AuditInputError, match="срез входов collector изменился"):
+            _audit(packet)
+    finally:
+        path.write_bytes(previous)
+
+
+def test_full_collector_read_obeys_existing_file_limit(packet):
+    path = packet["root"] / "local-config.txt"
+    previous = path.read_bytes()
+    path.write_bytes(b"x" * (result_audit.MAX_BYTES + 1))
+    try:
+        with pytest.raises(result_audit.AuditInputError, match="полный срез"):
+            _audit(packet)
+    finally:
+        path.write_bytes(previous)

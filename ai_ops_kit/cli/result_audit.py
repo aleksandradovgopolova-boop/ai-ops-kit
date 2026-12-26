@@ -329,6 +329,24 @@ class _AttestedReview:
             raise AuditInputError("требуется существующий evidence-collection версии 1")
         if self.collection.get("revision") != expected["head"] or self.review.get("tested_revision") != expected["head"]:
             self.stale.append("tested_revision")
+        self.current_tree = self._collector_tree()
+
+    def _collector_tree(self):
+        files = total = 0
+        def bounded_hash(path):
+            nonlocal files, total
+            if path.resolve() != path:
+                raise AuditInputError("перенаправление во входах collector")
+            raw = _read(path)
+            files += 1
+            total += len(raw)
+            if files > MAX_FILES or total > MAX_TOTAL_BYTES:
+                raise AuditInputError("полный срез collector превышает предел чтения")
+            return _digest(raw)
+        try:
+            return claim_provenance.tree_digest(self.root, file_hasher=bounded_hash, max_entries=MAX_FILES * 2)
+        except (OSError, ValueError) as exc:
+            raise AuditInputError("полный срез входов collector не подтверждён: " + str(exc)) from exc
 
     def _read_artifact(self, path):
         path = Path(path)
@@ -424,6 +442,10 @@ class _AttestedReview:
         result = self._behavior(row, behavior) if isinstance(behavior, dict) else None
         if result:
             row["verification"] = result
+        if row["verification"]["status"] == "stale":
+            row["acceptance"] = {"status": "stale", "reviewer": self.reviewer}
+            row["next_action"] = "обновить прогон и независимое заключение для текущих входов"
+            return
         status = ("accepted" if claim["status"] == "met" and row["verification"]["status"] == "confirmed"
                   and row["implementation"]["status"] == "located_quote"
                   else "not_accepted" if claim["status"] == "unmet" or row["verification"]["status"] == "failed"
@@ -450,6 +472,8 @@ class _AttestedReview:
         record = self._receipt(behavior, run)
         if record is None:
             return {"status": "not_checked", "reason": "нет полного исходного наблюдения PASS/FAIL и контекста"}
+        if record["inputs"]["tree"] != self.current_tree:
+            return {"status": "stale", "reason": "изменился полный срез входов collector, включая ignored inputs"}
         source = _review_text(behavior.get("source"), "behavior.source")
         quote = _review_text(behavior.get("quote"), "behavior.quote")
         grounded = _row(self.root, row, {"source": source, "quote": quote}, "same_revision", self.files)
@@ -467,6 +491,8 @@ class _AttestedReview:
         for path, record in self.cache.items():
             if path.resolve() != record["canonical"] or _digest(_read(path)) != record["sha256"]:
                 raise AuditInputError("предоставленный артефакт изменился во время анализа")
+        if self._collector_tree() != self.current_tree:
+            raise AuditInputError("полный срез входов collector изменился во время анализа")
 
 
 def _summary(rows):
@@ -536,7 +562,8 @@ def audit(root, requirements, base, head, evidence=None, *, verification=None,
             "criteria": rows,
             "evidence": {"provenance": "operator-attested" if review else "supplied-untrusted" if evidence else "absent",
                          "freshness_hint": freshness,
-                         "binding_status": "stale" if review and review.stale else "matched" if review else "untrusted",
+                         "binding_status": ("stale" if review and (review.stale or any(
+                             row["verification"]["status"] == "stale" for row in rows)) else "matched" if review else "untrusted"),
                          "identity_authority": "external_operator" if review else None,
                          "identity_automatically_verified": False,
                          "sha256": _digest(evidence_bytes) if evidence_bytes is not None else None},

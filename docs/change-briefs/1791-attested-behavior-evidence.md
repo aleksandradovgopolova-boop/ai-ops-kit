@@ -8,7 +8,10 @@
 **Затрагиваемые пути.** Только внешний CLI `result_audit`: ограниченное чтение
 требований, acceptance-result, collection и явно связанных соседних логов →
 существующие `acceptance_result.check` и `claim_provenance.reusable` → строки,
-счётчики и понятный итог. Collector и Tool Broker переиспользуются в disposable
+счётчики и понятный итог. В foundation `claim_provenance.tree_digest` получает
+необязательные file_hasher/max_entries: прежний путь без параметров неизменен,
+consumer пересчитывает тот же полный collector tree безопасным bounded reader
+до/после анализа, включая ignored inputs по контракту collector. Collector и Tool Broker переиспользуются в disposable
 интеграционной пробе; анализ не запускает проектные команды или модели.
 
 **Доверие.** Дополнительный режим явно включается параметрами `--verification`,
@@ -27,7 +30,9 @@ audit fingerprint, writer session и SHA collection. Каждый `behavior` с�
 деревом collector, полным context зависимостей/toolchain/среды и hash полного
 артефакта наблюдения. Audit fingerprint и collector tree не приравниваются:
 оператор/reviewer удостоверяет их связь, consumer проверяет каждую явно названную
-привязку. Положительный claim ограничен зафиксированным окружением; текущая среда
+привязку и совпадение collector tree с текущими project inputs. Изменённый ignored
+helper/config делает старый PASS устаревшим; специальный файл или превышение
+бюджета не допускают подтверждения. Положительный claim ограничен зафиксированным окружением; текущая среда
 запуска аудитора им не квалифицируется. Reviewer и writer сравниваются после
 нормализации; самооценка отказывает.
 
