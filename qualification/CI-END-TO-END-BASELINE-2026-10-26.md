@@ -36,7 +36,15 @@
 
 Сырьё и определения метрик — в
 [`qualification/evidence/ci-end-to-end-baseline-20261026/`](evidence/ci-end-to-end-baseline-20261026/)
-(`report.json`, `commands.txt`, `raw-jobs/`, `runs-context-40.json`).
+(`report.json`, `commands.txt`, `runs-context-40.json`). Исходные ответы по 13 прогонам хранятся
+в [raw-jobs.tar.xz](evidence/ci-end-to-end-baseline-20261026/raw-jobs.tar.xz).
+Чтобы восстановить каталог `raw-jobs/` с оригинальными JSON, выполните из корня репозитория:
+
+```sh
+out_dir=$(mktemp -d)
+tar -xJf qualification/evidence/ci-end-to-end-baseline-20261026/raw-jobs.tar.xz -C "$out_dir"
+printf '%s\n' "$out_dir/raw-jobs"
+```
 
 ## Как считаем (чтобы не смешивать)
 
