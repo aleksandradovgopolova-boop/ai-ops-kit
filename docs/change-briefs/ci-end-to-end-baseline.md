@@ -9,7 +9,7 @@ wall / queue / execution / критический путь по контурам
 **Затрагиваемые пути.**
 - Документация замера: `qualification/CI-END-TO-END-BASELINE-2026-10-26.md`.
 - Доказательства: `qualification/evidence/ci-end-to-end-baseline-20261026/` (`report.json`,
-  `commands.txt`, `raw-jobs/`, `runs-context-40.json`).
+  `commands.txt`, `raw-jobs.tar.xz`, `runs-context-40.json`).
 - Индекс change-brief'ов и очередь newsfragments (по одной строке).
 - Исполняемого кода нет — только read-only чтение GitHub Actions через `gh`.
 
@@ -28,7 +28,7 @@ wall / queue / execution / критический путь по контурам
 **Доказательство.**
 - positive — `report.json` содержит сырые per-run/per-job timestamps и производные метрики на 5 SHA.
 - fail-closed — пропущенные jobs (`security-scan`, `delivered-footprint` на push) идут как `null`, не 0; падение `package-quality` на `f28fc143` зафиксировано как failure, а не скрыто.
-- side-effect proof — `commands.txt` воспроизводит сбор; `raw-jobs/` хранит исходные ответы `gh`.
+- side-effect proof — `commands.txt` воспроизводит сбор; `raw-jobs.tar.xz` сохраняет исходные ответы `gh`.
 
 **Не входит.**
 Ускорение, изменение проверок, политика объёма (отдельные срезы), CI дочек, step-level тайминг,
