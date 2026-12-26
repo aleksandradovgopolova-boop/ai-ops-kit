@@ -74,6 +74,12 @@ def test_projection_preserves_ast_lines_strings_and_directives(installer, monkey
                                         == dump(pair[1], include_attributes=True))
 
 
+def test_projection_preserves_token_row_behavior_with_bare_cr(installer):
+    # Tokenize может видеть первый комментарий и строковый литерал на одной строке.
+    raw = b'# prefix\r"""first\r# literal\r"""\r# remove me\r'
+    assert installer.managed_content('ai_ops_kit/example.py', raw) == raw[len(b'# prefix'):]
+
+
 @pytest.mark.parametrize('path,raw', [
     ('ai_ops_kit/broken.py', b'# keep on parse failure\ndef broken(:\n'),
     ('templates/example.py', b'# product template comment\nVALUE=1\n'),

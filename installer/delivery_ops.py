@@ -454,7 +454,6 @@ def is_runtime_asset(rel):
     return True
 
 
-
 @lru_cache(maxsize=512)
 def _compact_python(data):
     """Только full-line comments; строки и AST с координатами обязаны совпасть."""
@@ -463,15 +462,13 @@ def _compact_python(data):
         text = data.decode(encoding)
         before = ast.parse(text, type_comments=True)
         lines = io.StringIO(text).readlines()
-        tokens = tokenize.generate_tokens(io.StringIO(text).readline)
         trivia = {tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.INDENT,
                   tokenize.DEDENT, tokenize.ENDMARKER}
-        # До первого токена кода сохраняем лицензию и остальные вводные комментарии.
-        for token in tokens:
-            if token.type not in trivia:
-                break
+        first_code = None
         groups = []
-        for token in tokens:
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if first_code is None and token.type not in trivia:
+                first_code = token.start[0]
             if token.type != tokenize.COMMENT or token.line[:token.start[1]].strip():
                 continue
             if groups and groups[-1][-1].start[0] + 1 == token.start[0]:
@@ -483,7 +480,7 @@ def _compact_python(data):
                                r"spdx|copyright|licen[sc]e|redistribution|permission is hereby|"
                                r"all rights reserved", re.I)
         for group in groups:
-            if any(protected.search(t.string) for t in group):
+            if first_code is None or group[0].start[0] < first_code or any(protected.search(t.string) for t in group):
                 continue
             for token in group:
                 row, col = token.start
