@@ -10,6 +10,22 @@
 from __future__ import annotations
 
 
+import re
+
+from ai_ops_kit.validation.validate_feature_registry import DEFAULT_SCHEMA, load_schema
+from ai_ops_kit.validation.validate_feature_registry import _check_object
+
+
+def _assert_surface_schema(surfaces):
+    schema = load_schema(DEFAULT_SCHEMA)
+    sspec = schema["surface"]
+    for i, surf in enumerate(surfaces):
+        errors: list = []
+        _check_object(sspec["fields"], sspec["required"], surf, f"surface[{i}]", errors)
+        assert errors == [], f"запись не по схеме: {errors}"
+        assert re.match(r"^[^:|]+:[0-9]+(\|.+)?$", surf["ref"]), surf["ref"]
+
+
 def _write(root, rel, text):
     p = root / rel
     p.parent.mkdir(parents=True, exist_ok=True)
