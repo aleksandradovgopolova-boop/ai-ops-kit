@@ -463,10 +463,13 @@ def _compact_python(data):
         text = data.decode(encoding)
         before = ast.parse(text, type_comments=True)
         lines = io.StringIO(text).readlines()
-        tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
+        tokens = tokenize.generate_tokens(io.StringIO(text).readline)
         trivia = {tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.INDENT,
                   tokenize.DEDENT, tokenize.ENDMARKER}
-        first_code = next((t.start[0] for t in tokens if t.type not in trivia), len(lines) + 1)
+        # До первого токена кода сохраняем лицензию и остальные вводные комментарии.
+        for token in tokens:
+            if token.type not in trivia:
+                break
         groups = []
         for token in tokens:
             if token.type != tokenize.COMMENT or token.line[:token.start[1]].strip():
@@ -480,7 +483,7 @@ def _compact_python(data):
                                r"spdx|copyright|licen[sc]e|redistribution|permission is hereby|"
                                r"all rights reserved", re.I)
         for group in groups:
-            if group[0].start[0] < first_code or any(protected.search(t.string) for t in group):
+            if any(protected.search(t.string) for t in group):
                 continue
             for token in group:
                 row, col = token.start
@@ -491,7 +494,7 @@ def _compact_python(data):
                 tail = lines[row - 1][token.end[1]:]
                 lines[row - 1] = tail if col and not tail.strip() else lines[row - 1][:col] + tail
         compact = "".join(lines)
-        if not same_parsed_ast(before, ast.parse(compact, type_comments=True)):
+        if compact != text and not same_parsed_ast(before, ast.parse(compact, type_comments=True)):
             return data
         return compact.encode(encoding)
     except (SyntaxError, tokenize.TokenError, UnicodeError, LookupError):
