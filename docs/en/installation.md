@@ -11,7 +11,7 @@ Read [LICENSE](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/mai
 Pre-license-change contributions and attribution after the
 history rewrite remain an open legal question
 ([#1643](https://github.com/aleksandradovgopolova-boop/ai-ops-kit/issues/1643)) — do not treat it as resolved.
-The engine dependency is PyYAML 6.0.3+.
+The engine dependency is PyYAML 6.0.5+.
 
 ## New path: 3 commands
 

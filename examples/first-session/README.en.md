@@ -8,7 +8,7 @@ no fabricated interface, model calls or pretend “task completed” result.
 
 ## Run it
 
-You need Git, Python 3.12+ and PyYAML 6.0.3+. Without the dependency, the new
+You need Git, Python 3.12+ and PyYAML 6.0.5+. Without the dependency, the new
 `python3 installer/bootstrap.py --demo --language en` from a checkout prepares an
 isolated environment and calls this same example. It needs PyPI or a trusted local
 wheel cache for the dependency. [Complete path](../../docs/en/installation.md).
