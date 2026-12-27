@@ -10,9 +10,11 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -334,6 +336,75 @@ def test_release_idempotency_does_not_rely_on_local_tags(wf):
     assert "gh release view" in text or "git ls-remote" in text or "fetch-tags" in text, (
         f"{wf.name}: создание релиза не защищено проверкой существования у GitHub — "
         f"локального `git rev-parse` недостаточно, теги в checkout отсутствуют")
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="jq is provided by the release runner")
+@pytest.mark.parametrize(("case", "expected"), [
+    ("neither", "true"),
+    ("published", "false"),
+    ("annotated-tag", "false"),
+    ("tag-only", "incomplete"),
+    ("release-only", "incomplete"),
+    ("draft", "incomplete"),
+    ("draft-without-tag", "incomplete"),
+    ("mismatch", "incomplete"),
+    ("http-401", "unknown"),
+    ("http-404", "unknown"),
+    ("http-503", "unknown"),
+    ("tag-error", "unknown"),
+    ("bad-payload", "unknown"),
+])
+def test_release_check_distinguishes_publication_from_partial_state(tmp_path, case, expected):
+    """Run the actual workflow step with read-only discovery fixtures."""
+    workflow = yaml.safe_load((PKG / ".github/workflows/release.yml").read_text(encoding="utf-8"))
+    step = next(s for s in workflow["jobs"]["check"]["steps"] if s.get("id") == "check_release")
+    tag = "v1.2.3"
+    ref = f"refs/tags/{tag}"
+    target = "a" * 40
+    release = {"tag_name": tag, "target_commitish": target, "draft": False,
+               "published_at": "2026-01-01T00:00:00Z", "assets": []}
+    if case in ("draft", "draft-without-tag"):
+        release.update(draft=True, published_at=None)
+    if case == "mismatch":
+        release["target_commitish"] = "b" * 40
+    tagged = case not in ("neither", "release-only", "draft-without-tag")
+    refs = f"{target}\t{ref}" if tagged else ""
+    if case == "annotated-tag":
+        refs = f"{'c' * 40}\t{ref}\n{target}\t{ref}^{{}}"
+    pages = [[], [release]] if case not in ("neither", "tag-only") else [[dict(release, tag_name="v1.2.2")]]
+    output = tmp_path / "github-output"
+    (tmp_path / "VERSION").write_text("1.2.3\n", encoding="utf-8")
+    scripts = {
+        "gh": (
+            'test "$*" = "api --paginate --slurp repos/example/kit/releases?per_page=100" || exit 99\n'
+            'if [ -n "$HTTP_ERROR" ]; then printf "gh: HTTP %s\\n" "$HTTP_ERROR" >&2; exit 1; fi\n'
+            'printf "%s\\n" "$PAGES"\n'
+        ),
+        "git": (
+            'test "$*" = "ls-remote --exit-code --tags origin refs/tags/v1.2.3 refs/tags/v1.2.3^{}" || exit 99\n'
+            'printf "%s\\n" "$REFS"\nexit "$GIT_RESULT"\n'
+        ),
+    }
+    for command, body in scripts.items():
+        script = tmp_path / command
+        script.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        script.chmod(0o755)
+    env = dict(os.environ, PATH=str(tmp_path) + os.pathsep + os.environ["PATH"],
+               GITHUB_REPOSITORY="example/kit", GITHUB_OUTPUT=str(output),
+               GITHUB_SHA="d" * 40, HTTP_ERROR=case[5:] if case.startswith("http-") else "",
+               PAGES='{"message":"bad"}' if case == "bad-payload" else json.dumps(pages),
+               REFS=refs, GIT_RESULT="128" if case == "tag-error" else "0" if tagged else "2")
+    result = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, env=env,
+                            capture_output=True, text=True, timeout=10)
+    lines = output.read_text(encoding="utf-8").splitlines()
+    assert lines[:2] == ["version=1.2.3", f"tag={tag}"]
+    if expected in ("true", "false"):
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert lines[2:] == [f"needed={expected}"]
+    else:
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert f"::error::{expected}:" in result.stdout
+        assert len(lines) == 2
 
 
 @pytest.mark.unit

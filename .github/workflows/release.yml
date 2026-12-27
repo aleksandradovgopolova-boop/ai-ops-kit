@@ -5,7 +5,7 @@
 # `push: [main]` в package-quality), а release стартовал по его `workflow_run`. Этот дубль снят:
 # package-quality на main больше не гоняется на каждый merge. Финальный полный гейт на ТОЧНОМ
 # релизном SHA сохранён ЗДЕСЬ: release триггерится на push в main, дешёвой джобой `check` решает,
-# нужен ли выпуск (тег для текущей VERSION ещё не существует), и ТОЛЬКО если нужен — джоба
+# нужен ли выпуск (релиз и тег для текущей VERSION отсутствуют), и ТОЛЬКО если нужен — джоба
 # `full-gate` вызывает package-quality (`workflow_call`) на этом самом SHA. Джоба `release`
 # (мутационный гейт, дренаж очереди, слой владельца, создание тега/Release) зависит от `full-gate`
 # и выполняется лишь при его успехе. ЖЁСТКИЙ ИНВАРИАНТ: тег/Release не появляются, если полный
@@ -17,7 +17,7 @@
 # тот же набор уже прошёл на том же содержимом. Иначе — полный прогон, как прежде. Правило и разбор —
 # ai_ops_kit/devtools/release_pr_gate.py. Инвариант прежний по сути: тег только после зелёного полного набора на
 # ЭТОМ содержимом.
-# Идемпотентен: если тег/Release уже существуют — `check` ставит needed=false, выпуск пропускается.
+# Идемпотентен: опубликованный Release и соответствующий тег дают needed=false.
 name: release
 on:
   push:
@@ -26,7 +26,7 @@ on:
 permissions:
   contents: write
 jobs:
-  # Дешёвое решение «нужен ли выпуск»: без тестов, только VERSION + наличие тега. Гоняется на каждый
+  # Дешёвое решение «нужен ли выпуск»: без тестов, только VERSION и состояние Release/тега. Гоняется на каждый
   # push в main, но стоит секунды. Только при needed=true ниже поднимается полный гейт.
   check:
     runs-on: ubuntu-latest
@@ -49,17 +49,47 @@ jobs:
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "tag=$TAG" >> $GITHUB_OUTPUT
 
-          # v3.30: спрашиваем GitHub, а не локальный клон. actions/checkout теги НЕ тянет,
-          # поэтому `git rev-parse "$TAG"` всегда говорил «тега нет», и шаг шёл создавать уже
-          # существующий релиз -> HTTP 422 «Release.tag_name already exists». Заявленная в шапке
-          # идемпотентность не работала: КАЖДЫЙ мерж в main между релизами давал красный release.
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-             || git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
-            echo "needed=false" >> $GITHUB_OUTPUT
-            echo "Release/тег $TAG уже существует — пропуск (идемпотентность)"
+          # Полный список с правами workflow показывает и черновики; только успешный
+          # поиск в полном списке доказывает отсутствие Release для этого тега.
+          if ! pages=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100") ||
+             ! releases=$(jq -ce --arg tag "$TAG" '
+               if type == "array" and length > 0 and
+                  all(.[]; type == "array" and all(.[]; type == "object" and (.tag_name | type == "string")))
+               then [.[][] | select(.tag_name == $tag)]
+               else error("unexpected response from GitHub Releases") end
+             ' <<< "$pages"); then
+            echo "::error::unknown: не удалось проверить GitHub Release $TAG"
+            exit 2
+          fi
+
+          ref="refs/tags/$TAG"
+          if refs=$(git ls-remote --exit-code --tags origin "$ref" "$ref^{}"); then
+            sha=$(awk -v ref="$ref" '$2 == ref {tag=$1} $2 == ref "^{}" {peeled=$1}
+              END {if (tag) print (peeled ? peeled : tag)}' <<< "$refs")
+            if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::unknown: не удалось определить коммит тега $TAG"
+              exit 2
+            fi
+          elif [[ $? == 2 ]]; then
+            sha=""
           else
-            echo "needed=true" >> $GITHUB_OUTPUT
-            echo "Тег $TAG отсутствует — release нужен"
+            echo "::error::unknown: не удалось проверить удалённый тег $TAG"
+            exit 2
+          fi
+
+          if [[ -z "$sha" && "$releases" == '[]' ]]; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "Тег и Release $TAG отсутствуют — нужен выпуск"
+          elif [[ -n "$sha" ]] && jq -e --arg sha "$sha" '
+            length == 1 and .[0].draft == false and
+            (.[0].published_at | type == "string" and length > 0) and
+            .[0].target_commitish == $sha
+          ' <<< "$releases" >/dev/null; then
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            echo "Release $TAG опубликован, тег соответствует коммиту выпуска"
+          else
+            echo "::error::incomplete: для $TAG нет подтверждённой пары опубликованного Release и соответствующего тега"
+            exit 2
           fi
       - name: Проверено ли это дерево полным набором в PR
         id: pr_gate
