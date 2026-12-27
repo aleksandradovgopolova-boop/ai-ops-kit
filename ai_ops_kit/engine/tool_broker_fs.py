@@ -359,26 +359,28 @@ def _escapes_root(rel):
 
 
 def _relativize_inside_root(root, rel):
-    """Абсолютный путь, физически лежащий ВНУТРИ root -> путь относительно root. Иначе None.
+    """Абсолютный путь внутри root → относительное имя без разрешения внутренних ссылок.
 
-    F-016 (находка живой квалификации, раунд C, задача T2): writer предлагал абсолютный путь
-    внутри собственного worktree, брокер отклонял его как traversal (`_escapes_root` судит
-    лексически, без знания корня), writer повторял попытку относительным путём. Формально
-    безопасно, фактически — ложный отказ и лишний шаг цикла на ровном месте.
-
-    Проверка физическая (resolve), поэтому симлинк наружу сюда не пролезет: путь обязан
-    разрешиться внутрь настоящего корня."""
+    Физическая принадлежность корню обязательна. Указанное имя сохраняется для
+    Policy, а конечный путь отдельно проверяет execute(). Поддерживаются исходное
+    имя корня, канонический корень и эквивалентные представления корня файловой системы.
+    """
     if not rel or not os.path.isabs(str(rel)):
         return None
+    path = Path(rel)
     try:
-        target = Path(rel).resolve()
         base = Path(root).resolve()
-    except OSError:
+        path.resolve().relative_to(base)
+        for anchor in (Path(os.path.abspath(root)), base):
+            if path.is_relative_to(anchor):
+                return path.relative_to(anchor).as_posix()
+        # Берём внешний корень проекта, сохраняя все внутренние имена ссылок.
+        for anchor in reversed(path.parents):
+            if anchor.resolve() == base:
+                return path.relative_to(anchor).as_posix()
+    except (OSError, RuntimeError, ValueError):
         return None
-    try:
-        return target.relative_to(base).as_posix()
-    except ValueError:
-        return None
+    return None
 
 
 def _within_root(root, rel):

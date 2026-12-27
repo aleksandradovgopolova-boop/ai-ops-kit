@@ -490,7 +490,8 @@ class TestSymlinkTargetContainment:
         assert ev["allowed"] is False, ev
         assert victim.read_text(encoding="utf-8") == "SAFE-ORIGINAL"
 
-    def test_symlink_escaping_root_is_contained(self, tmp_path):
+    @pytest.mark.parametrize("absolute", [False, True])
+    def test_symlink_escaping_root_is_contained(self, tmp_path, absolute):
         import os
         outside = tmp_path.parent / "outside-target.sql"
         outside.write_text("OUTSIDE", encoding="utf-8")
@@ -498,7 +499,8 @@ class TestSymlinkTargetContainment:
         os.symlink(str(outside), tmp_path / "src" / "escape.sql")   # цель ЗА корнем
         pol = tool_broker.Policy(level="controlled-write", write_scope=["src/"],
                                  child_root=str(tmp_path))
-        ev = tool_broker.execute({"op": "write", "path": "src/escape.sql", "content": "PWNED"},
+        action_path = str(tmp_path / "src" / "escape.sql") if absolute else "src/escape.sql"
+        ev = tool_broker.execute({"op": "write", "path": action_path, "content": "PWNED"},
                                  tmp_path, pol)
         assert ev["allowed"] is False, ev
         assert outside.read_text(encoding="utf-8") == "OUTSIDE"
@@ -515,7 +517,8 @@ class TestSymlinkTargetContainment:
 
     @pytest.mark.parametrize("link_kind", ["file", "directory"])
     @pytest.mark.parametrize("scope", [["entry/"], ["target/"], ["entry/", "target/"]])
-    def test_linked_write_requires_both_paths_in_scope(self, tmp_path, link_kind, scope):
+    @pytest.mark.parametrize("absolute", [False, True])
+    def test_linked_write_requires_both_paths_in_scope(self, tmp_path, link_kind, scope, absolute):
         entry, target_dir = tmp_path / "entry", tmp_path / "target"
         entry.mkdir()
         target_dir.mkdir()
@@ -527,7 +530,8 @@ class TestSymlinkTargetContainment:
         path = link / "dummy.txt" if link_kind == "directory" else link
         assert link.is_symlink() and path.resolve() == target.resolve()
         policy = tool_broker.Policy(level="controlled-write", write_scope=scope, child_root=str(tmp_path))
-        event = tool_broker.execute({"op": "write", "path": path.relative_to(tmp_path).as_posix(),
+        action_path = str(path) if absolute else path.relative_to(tmp_path).as_posix()
+        event = tool_broker.execute({"op": "write", "path": action_path,
                                      "content": "updated"}, tmp_path, policy)
         permitted = "entry/" in scope and "target/" in scope
         assert event["allowed"] is permitted and event["ok"] is permitted, event
@@ -548,3 +552,39 @@ class TestSymlinkTargetContainment:
         # Сохраняем существующее явное разрешение Policy для privileged protected-записи.
         assert event["allowed"] is approved and event["ok"] is approved, event
         assert target.read_text(encoding="utf-8") == ("updated" if approved else "SAFE-ORIGINAL")
+
+    @pytest.mark.parametrize("operation", ["read", "write"])
+    @pytest.mark.parametrize("view", ["canonical", "absolute-alias", "root-alias"])
+    def test_absolute_project_views_keep_ordinary_operations(self, tmp_path, operation, view):
+        root = tmp_path / "project"
+        (root / "src").mkdir(parents=True)
+        target = root / "src" / "dummy.txt"
+        target.write_text("original", encoding="utf-8")
+        alias = tmp_path / "project-view"
+        alias.symlink_to(root, target_is_directory=True)
+        broker_root = alias if view == "root-alias" else root
+        action_root = alias if view == "absolute-alias" else root
+        policy = tool_broker.Policy(level="controlled-write", write_scope=["src/"], child_root=str(root))
+        event = tool_broker.execute({"op": operation, "path": str(action_root / "src" / "dummy.txt"),
+                                     "content": "updated"}, broker_root, policy)
+        assert event["allowed"] is True and event["ok"] is True, event
+        assert event["target"] == "src/dummy.txt"
+        assert target.read_text(encoding="utf-8") == ("updated" if operation == "write" else "original")
+        if operation == "read":
+            assert event["output_tail"] == "original"
+
+    def test_absolute_project_alias_preserves_inner_link_name(self, tmp_path):
+        root = tmp_path / "project"
+        (root / "src").mkdir(parents=True)
+        target = root / "src" / "dummy.txt"
+        target.write_text("original", encoding="utf-8")
+        inner = root / "reference"
+        inner.symlink_to(root, target_is_directory=True)
+        alias = tmp_path / "project-view"
+        alias.symlink_to(root, target_is_directory=True)
+        path = alias / "reference" / "src" / "dummy.txt"
+        assert path.resolve() == target.resolve()
+        policy = tool_broker.Policy(level="controlled-write", write_scope=["src/"], child_root=str(root))
+        event = tool_broker.execute({"op": "write", "path": str(path), "content": "updated"}, root, policy)
+        assert event["allowed"] is False and event["ok"] is False, event
+        assert target.read_text(encoding="utf-8") == "original"
