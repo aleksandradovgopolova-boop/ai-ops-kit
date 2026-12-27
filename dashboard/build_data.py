@@ -976,7 +976,7 @@ def current_focus(plan):
     oc = g.get("outcome") if isinstance(g.get("outcome"), dict) else {}
     outcomes = [{"key": k, "done": bool(v)} for k, v in oc.items()]
     reached = sum(1 for o in outcomes if o["done"])
-    return {"id": g.get("id"), "reached": reached, "total": len(outcomes), "outcomes": outcomes}
+    return {"id": g.get("id"), "title": _russian_text(g.get("title")), "reached": reached, "total": len(outcomes), "outcomes": outcomes}
 
 
 def field_evidence(root: Path):
@@ -1136,7 +1136,7 @@ def build_modals(root: Path, *, roadmap_data, goals_data, waiting, capmap, obs, 
     agg = (obs or {}).get("aggregate") if obs else None
     msec = []
     if md and md.get("outcomes"):
-        msec.append({"h": "Пять метрик семейства TTVO", "list": md["outcomes"]})
+        msec.append({"h": "Показатели продукта" if standalone else "Пять метрик семейства TTVO", "list": md["outcomes"]})
     if agg:
         msec.append({"h": f"Ранний тренд (n={agg.get('n','—')})", "list": [
             {"name": "Идея → проверенный результат (медиана)", "desc": agg.get("median_intent_to_verified", "—")},
@@ -1158,7 +1158,7 @@ def build_modals(root: Path, *, roadmap_data, goals_data, waiting, capmap, obs, 
     modals["metrics"] = {
         "title": "Метрики продукта", "path": source_rel(root, "metrics", standalone),
         "lead": (md or {}).get("north_star"),
-        "note": (obs or {}).get("honest_note") if standalone else ("TTVO: отдельная малая выборка полигонов, сентябрь 2026. "
+        "note": ((obs or {}).get("honest_note") or (md or {}).get("unmeasured_note")) if standalone else ("TTVO: отдельная малая выборка полигонов, сентябрь 2026. "
                  "Принятые работы в реальных дочках показаны отдельно. "
                  "Активное время человека, полная стоимость и причинная экономия не измерены."
                  if agg or field else (md or {}).get("unmeasured_note")),
@@ -1237,6 +1237,20 @@ def upcoming_release_notes(root: Path, plan, repo):
     return {"source_sha": sha, "target_version": target, "entries": entries} if entries else None
 
 
+def kit_outcome_coverage(root):
+    """Only the aggregate belongs in the public product console."""
+    from ai_ops_kit.intelligence import knowledge_graph, product_scorecard
+    if not (root / "features").is_dir():
+        return None
+    try:
+        metric = product_scorecard.evidence_backed_outcome_rate(knowledge_graph.build_graph(root), root)
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+    if metric["measured"]:
+        return {key: metric[key] for key in ("numerator", "denominator")}
+    return None
+
+
 def build(root: Path, *, release_plan=None, standalone=False) -> dict:
     road_path = "ROADMAP.md"
     if standalone:
@@ -1271,14 +1285,14 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
     health["tech"] = ((delivery or {}).get("tech") or {}).get("state") or "unknown"
     if not standalone:
         psections = passport_snapshot(root, psections, delivery=delivery, observations=obs, field=field, plan=plan)
-    # Виджеты плана и карты — для пультов проектов; обзор самого кита держится в одном экране.
     caps = product_capabilities(root) if standalone else None
     data = {
         "product_capabilities": caps,
+        "outcome_coverage": None if standalone else kit_outcome_coverage(root),
         # Сводка использования из прода: сборщик её не знает, подставляет сервер проекта при показе.
         "live_metrics": None,
-        "work_now": work_now(plan, g["titles"]) if standalone else None,
-        "decisions": open_decisions(plan) if standalone else None,
+        "work_now": work_now(plan, g["titles"]) if plan else None,
+        "decisions": open_decisions(plan) if plan else None,
         "release_plan": release_plan,
         "upcoming_release_notes": upcoming_release_notes(root, release_plan, repo),
         "generated_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
@@ -1330,16 +1344,15 @@ def build(root: Path, *, release_plan=None, standalone=False) -> dict:
                 {"name": r["name"], "desc": labels[r["state"]] + (f" — {r['proof']}" if r["proof"] else "")}
                 for r in sec["rows"]]} for sec in caps["sections"]]}
 
+    recent = data["recent_changes"] or []
+    if repo and recent and re.fullmatch("[0-9a-f]{40}", recent[0].get("sha", "")):
+        data["repo"] = dict(repo, blob_base=repo["blob_base"].rsplit("/", 1)[0] + "/" + recent[0]["sha"])
     if standalone:
         data["standalone"] = True
         if plan is None:
             data.update(goals=None, waiting_on_owner=None)
         if not (root / "registry/child-registrations").is_dir():
             data["reach_registered"] = None
-        if repo:
-            recent = data["recent_changes"] or []
-            if recent:
-                repo["blob_base"] = repo["blob_base"].rsplit("/", 1)[0] + "/" + recent[0]["sha"]
         for item in data["spine"]:
             key = item["key"]
             if key == "roadmap":

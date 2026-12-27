@@ -144,7 +144,7 @@ def page(request, tmp_path_factory, dashboard_data):
     width, height, with_focus = request.param
     data = dashboard_data if with_focus else dict(dashboard_data, current_focus=None)
     result = render_dashboard(tmp_path_factory.mktemp("dashboard-browser"), data, width, height)
-    assert ("focus-block" in result["panels"]) == with_focus
+    assert "focus-block" in result["panels"]
     return result
 
 
@@ -518,3 +518,17 @@ def test_child_console_background_refresh_keeps_dialog_return_focus(public_conso
 
 def test_child_console_refresh_returns_to_same_horizon_not_first_sibling(public_console_page):
     assert public_console_page["siblingFocus"]
+
+
+@pytest.mark.parametrize("known", [True, False], ids=["long-lists", "missing-plan"])
+def test_team_overview_keeps_decisions_and_work_accessible(tmp_path, dashboard_data, known):
+    rows = [{"title": f"Зависимость {n}", "detail": "Согласовать источник"} for n in range(40)]
+    data = dict(dashboard_data, standalone=True, current_focus=None,
+                work_now=[dict(rows[-1], status="blocked", blocked_by="Ожидаем договор")] if known else None,
+                decisions={"team": rows, "owner": []} if known else None)
+    page = render_dashboard(tmp_path, data, 1280, 720)
+    assert_overview_fits(page)
+    for key, expected in (("panel:work", "Ожидаем договор"), ("panel:decisions", "Зависимость 39")):
+        dialog = page["dialogs"][key]
+        assert (expected if known else "Нет данных плана") in dialog["text"]
+        assert dialog["closed"] and dialog["focusReturned"]
