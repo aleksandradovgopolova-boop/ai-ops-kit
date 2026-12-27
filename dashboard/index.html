@@ -678,6 +678,18 @@
     .main .card-focus .preview-title{font-size:14px}
     .main .team button{padding-inline:1px}
   }
+  @media(max-width:340px) and (max-height:600px){
+    .main .eyebrow{flex-wrap:nowrap;gap:4px}
+    .main .eyebrow>span:first-child,.main .hp .hv:not(:has(button)),.foot .src>span#src-text{
+      overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+    .main .more{white-space:nowrap;flex:none}
+    .main .card-health .hp .hl{line-height:1.2}
+    .main .panel{padding-block:3px}
+    .main .team strong{line-height:1.1}
+    .foot .src{min-width:0}
+    .foot>span:first-child{flex:none}
+    .card-focus .preview-note{line-height:1.2}
+  }
   .main.custom-order > [data-block]{grid-column:auto}
   .main.custom-order > .wide{grid-column:1/-1}
   :root[data-theme="mint"]{--accent:#82dfc4;--accent-2:#a5e8da}
