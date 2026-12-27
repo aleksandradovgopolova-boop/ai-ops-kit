@@ -13,6 +13,7 @@ import pytest
 from ai_ops_kit.cli import result_audit
 from ai_ops_kit.engine import tool_broker
 from ai_ops_kit.gates import evidence_collector
+from ai_ops_kit.planning import candidate_intake, delivery_plan
 from ai_ops_kit.shared import claim_provenance
 from test_external_result_audit import KIT, _git, _inventory, project as base_project
 
@@ -225,6 +226,88 @@ def test_failed_run_does_not_turn_other_successful_scenario_into_failure(mixed_o
     assert report["criteria"][1]["verification"]["status"] == "failed"
     assert report["criteria"][1]["acceptance"]["status"] == "not_accepted"
     assert not report["criteria_verified"]
+    [candidate] = report["candidate_preview"]
+    assert candidate["audit_evidence"]["criterion_id"] == "REQ-ORDER"
+
+
+def test_external_preview_is_scoped_repeatable_and_dry(mixed_observed, tmp_path):
+    packet = _packet(mixed_observed, tmp_path)
+    requirements = json.loads(packet["requirements"].read_text())
+    requirements["sections"]["acceptance_criteria"].append({"id": "REQ-EXPORT", "text": "Export as CSV"})
+    packet["review"]["external_audit"]["requirements_sha256"] = _write(packet["requirements"], requirements)
+    packet["review"]["criteria"].append({"id": "REQ-EXPORT", "status": "undetermined", "reason": "not observed"})
+    evidence, verification, digest = _seal(packet)
+    before = (_inventory(packet["root"].parent), _inventory(tmp_path))
+    cmd = [sys.executable, "-B", str(KIT / "installer/ai_ops.py"), "audit", "result",
+           "--requirements", str(packet["requirements"]), "--base", packet["base"], "--head", packet["head"],
+           "--evidence", str(evidence), "--verification", str(verification), "--operator-review-sha256", digest,
+           "--writer-session", "writer-fixture", "--json"]
+    run = subprocess.run(cmd, cwd=packet["root"], capture_output=True, text=True, timeout=10)
+    assert run.returncode == 1, run.stdout + run.stderr
+    report = json.loads(run.stdout)
+    [candidate] = report["candidate_preview"]
+    assert [r["verification"]["status"] for r in report["criteria"]] == ["confirmed", "failed", "not_checked"]
+    assert report["evidence"]["binding_status"] == "matched"
+    assert not report["ready"] and not report["executed_project_commands"]
+    assert candidate["kind"] == "CandidateWork" and candidate["status"] == "draft"
+    assert candidate["active"] is False and candidate["requires_human_decision"] is True
+    assert candidate["audit_evidence"]["criterion_id"] == "REQ-ORDER"
+    assert candidate["audit_evidence"]["head"] == packet["head"]
+    assert candidate["audit_evidence"]["review_sha256"] == digest
+    assert candidate["audit_evidence"]["log_sha256"] == packet["review"]["criteria"][1]["behavior"]["log"]["sha256"]
+    assert "Отсутствие реализации не установлено" in candidate["rationale"]
+    assert before == (_inventory(packet["root"].parent), _inventory(tmp_path))
+    # Повтор того же привязанного требования не создаёт иной ID при новом удостоверении.
+    packet["review"]["reviewer"] = "independent-review-second-fixture"
+    [again] = _audit(packet)["candidate_preview"]
+    assert again["id"] == candidate["id"] and again["audit_evidence"]["review_sha256"] != digest
+    # Приёмка остаётся отдельной; проверяем форму существующим dry-run, не меняя проверяемый проект.
+    owner = tmp_path / "owner-plan"
+    plan = owner / "planning/plan.yaml"
+    plan.parent.mkdir(parents=True)
+    text = ("schema_version: 1\nkind: delivery-plan\ngoals:\n  - id: product\n    title: Product\n"
+            "    outcome:\n      done: false\nwork:\n  - id: other\n    title: Other\n"
+            "    type: engineering\n    goal: product\n    status: todo\n    owner_role: engineer\n")
+    plan.write_text(text)
+    dry = candidate_intake.accept_candidates(owner, [candidate["id"]], [candidate], apply=False)
+    [draft] = dry["to_add"]
+    assert not dry["applied"] and delivery_plan._engine_id_ok(draft["id"])
+    assert plan.read_text() == text
+    existing = text.replace("id: other", "id: " + draft["id"])
+    plan.write_text(existing)
+    dedup = candidate_intake.accept_candidates(owner, [again["id"]], [again], apply=False)
+    assert dedup["skipped_existing"] == [draft["id"]] and not dedup["to_add"] and not dedup["applied"]
+    assert plan.read_text() == existing
+
+
+@pytest.mark.parametrize("change", ["partial", "unrelated", "undetermined", "missing-behavior", "incomplete-log",
+                                    "stale-binding", "untrusted", "writer"])
+def test_candidate_preview_refuses_uncertain_or_untrusted_failure(mixed_observed, tmp_path, change):
+    packet = _packet(mixed_observed, tmp_path)
+    claim = packet["review"]["criteria"][1]
+    if change in ("partial", "unrelated"):
+        claim["behavior"]["relevance"] = change
+    elif change == "undetermined":
+        claim["status"] = "undetermined"
+    elif change == "missing-behavior":
+        del claim["behavior"]
+    elif change == "incomplete-log":
+        claim["behavior"]["log"]["complete"] = False
+    elif change == "stale-binding":
+        packet["review"]["external_audit"]["input_fingerprint"] = "old-scope"
+    elif change == "writer":
+        packet["review"]["reviewer"] = "writer-fixture"
+        with pytest.raises(result_audit.AuditInputError, match="writer"):
+            _audit(packet)
+        return
+    if change == "untrusted":
+        evidence, _, _ = _seal(packet)
+        report = result_audit.audit(packet["root"], packet["requirements"], packet["base"], packet["head"], evidence)
+    else:
+        report = _audit(packet)
+    assert not report["candidate_preview"]
+    if change == "partial":  # отказ именно по релевантности, несмотря на настоящий FAIL
+        assert report["criteria"][1]["verification"]["status"] == "failed"
 
 
 @pytest.mark.parametrize("change", ["reused", "no-context", "incomplete-log", "missing-behavior", "no-receipt"])
