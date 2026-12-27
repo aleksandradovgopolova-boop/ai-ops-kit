@@ -8,7 +8,7 @@
   const name = el => el.id || el.getAttribute("aria-label") || el.className || el.tagName;
   const within = (r, box) => r.left >= box.left - 1 && r.right <= box.right + 1 &&
     r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
-  const panels = all("main > section, header, footer").filter(visible);
+  const panels = all("main > section, .team, header, footer").filter(visible);
   const bounds = {left:0, right:innerWidth, top:0, bottom:innerHeight};
   const boxes = panels.filter(el => !within(rect(el), bounds)).map(name);
   const overlaps = [];
@@ -89,6 +89,7 @@
   }
   try {
     const trigger = key => q(`[data-modal="${key}"]`);
+    for(const key of ["panel:work","panel:decisions"]) await dialog(key, trigger(key));
     await dialog("panel:release", trigger("panel:release"));
     if (result.publishedReleaseAvailable) await dialog("published-release", trigger("published-release"));
     const listButton = trigger("panel:artifacts");
