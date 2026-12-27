@@ -36,9 +36,10 @@ def test_real_child_omits_external_audit_and_keeps_profile_runtime(real_child):
     child, profile, _, _ = real_child
     managed = child / ".ai/managed"
     assert managed.is_dir() and (managed / ".checksums.json").is_file()
-    assert not (managed / MODULE).exists()
     names = json.loads((managed / ".checksums.json").read_text())["files"]
-    assert MODULE not in names
+    for module in (MODULE, "ai_ops_kit/cli/result_intake.py"):
+        assert not (managed / module).exists()
+        assert module not in names
     assert (managed / "ai_ops_kit/engine/ai_ops_run.py").exists() == (profile == "full")
     assert (managed / "ai_ops_kit/lifecycle/child_doctor.py").is_file()
 

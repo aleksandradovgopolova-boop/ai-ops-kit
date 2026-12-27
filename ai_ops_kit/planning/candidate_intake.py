@@ -114,6 +114,8 @@ def _plan_item_from_candidate(cand: dict, model: dict, goal: str | None = None) 
     }
     if goal:
         item["goal"] = goal
+    if cand.get("source") == "external-result-audit" and isinstance(cand.get("audit_evidence"), dict):
+        item["audit_evidence"] = cand["audit_evidence"]
     return item
 
 
@@ -310,6 +312,8 @@ def _render_items_yaml(items: list) -> str:
         lines.append(f"    source: {_yaml_scalar(it['source'])}")
         if it.get("rationale"):
             lines.append(f"    rationale: {_yaml_scalar(it['rationale'])}")
+        if it.get("audit_evidence"):
+            lines.append("    audit_evidence: " + json.dumps(it["audit_evidence"], ensure_ascii=False))
     return "\n".join(lines) + "\n"
 
 

@@ -576,6 +576,120 @@
     .main .panel{padding:4px 8px}
     .foot{flex-direction:row}
   }
+  .team{display:grid;grid-template-columns:2fr 1fr 1fr 1.2fr;gap:8px}
+  .team button,.custom-order>button{display:grid;align-content:center;gap:4px;text-align:left;min-width:0;
+    color:var(--ink);font:inherit;font-size:14px;background:var(--panel);padding:9px 12px;
+    border:1px solid var(--line);border-radius:12px;cursor:pointer}
+  .team button:hover{border-color:var(--accent)}
+  .team button:first-child{background:var(--accent-soft)}
+  .team strong{font-size:13px;color:var(--accent)}
+  .team strong::after{content:" ↗"}
+  .team span,.main .product-description{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .team span{font-size:13px}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .main .metrics-row:has(#metric-tiles[hidden]){grid-template-columns:1fr}
+  .main .mtile .mk,.main .hp .hl{font-size:12px}
+  .main .mtile .mv.soft{font-size:13px}
+  .main .hp .hv{overflow-wrap:anywhere}
+  .main .node .t{font-size:13px}
+  @media(min-width:1101px){
+    .app{gap:8px;padding:12px 20px}
+    .main:not(.custom-order){gap:8px;grid-template-rows:25px 64px minmax(148px,23dvh) minmax(120px,18dvh) minmax(64px,9dvh) minmax(114px,17dvh)}
+    .main .panel{padding:8px 12px}
+    .main .eyebrow{margin-bottom:5px;font-size:11px}
+    .main .hp{padding:6px}
+    .main .hp .hv{margin-top:4px}
+    .main .mtile,.main .northstar-metric{padding:7px}
+    .main .mtile .ms,.main .northstar-metric .v .u{font-size:11px}
+    .main .card-focus .preview{gap:5px;padding:0}
+    .main .preview-title{font-size:17px}
+    .main .node{padding:6px 8px}
+    .main .rh-list li{font-size:12px}
+  }
+  @media(min-width:1101px) and (max-height:780px){
+    .app{gap:5px;padding:7px 16px}
+    .main:not(.custom-order){gap:6px;grid-template-rows:25px 56px 151px 125px 64px 110px}
+    .main .panel{padding:6px 10px}
+    .main .mtile .ms,.main .northstar-metric .v .u,.main .node .d,.main .node .badge{display:none}
+    .main .northstar-metric .k .dir{display:none}
+    .main .eyebrow{margin-bottom:3px}
+    .main .hp .hv{font-size:13px}
+    .main .rh{padding:6px}
+  }
+  @media(min-width:1101px) and (max-height:680px){
+    .main .north{display:none}
+    .main:not(.custom-order){gap:4px;grid-template-rows:45px 133px 104px 61px 101px}
+    .main .preview-title{-webkit-line-clamp:1}
+    .main .panel{padding:4px 8px}
+    .team button{padding:4px 8px}
+  }
+  @media(max-width:1100px){
+    .team{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+    .team button:first-child{grid-column:1/-1;display:flex;align-items:center;justify-content:flex-start}
+    .team button{padding:6px;min-height:36px}
+    .team strong{white-space:nowrap;font-size:12px}
+    .team button:first-child strong{flex:none}
+    .team button:not(:first-child) span{display:none}
+    .team strong::after{content:""}
+  }
+  @media(max-width:1100px) and (max-height:700px){
+    .team{display:flex;gap:0;justify-content:space-between}
+    .team button,.team button:first-child{padding:2px;min-height:28px;border:0;background:none}
+    .team span{display:none}
+    .team strong{white-space:normal}
+    .main .hp .hl{font-size:11px}
+  }
+  .team button{min-height:0;min-width:0;line-height:1.25}
+  .main .eyebrow,.main .more{font-family:var(--font-text);letter-spacing:.035em}
+  .main .more{font-size:11px;text-transform:none}
+  .main .hp .hv{display:block}
+  .main .hp .hv .d{display:inline-block;margin-right:4px}
+  .main .northstar-metric .k{font-size:13px}
+  .main .northstar-metric .v{font-size:24px}
+  .main .metric-empty{font-size:15px;line-height:1.4}
+  .main .metric-empty p{font-size:13px;color:var(--muted);margin-top:6px}
+  @media(min-width:1101px) and (min-height:710px) and (max-height:780px){
+    .main:not(.custom-order){grid-template-rows:25px 65px 151px 125px 67px 143px}
+    .main .node .d{display:block;font-size:11px}
+    .main .node .badge{display:inline-block;font-size:10px}
+    .main .node{padding:5px 7px}
+  }
+  @media(min-width:1101px) and (max-height:680px){
+    .main .rh-list li{-webkit-line-clamp:1}
+    .main .rh-h{margin:0}
+  }
+  @media(min-width:620px) and (max-width:1100px) and (max-height:500px){
+    .main .team{grid-column:1/-1}
+    .main .card-focus .focus-prog .bar{display:none}
+    .main .panel{padding:3px 7px}
+    .head .brand-label{display:none}
+    .head{padding-bottom:2px}
+    .main .hp .hl{font-size:10px}
+  }
+  @media(min-width:375px) and (max-width:620px) and (min-height:840px){
+    .head{min-height:84px}
+    .main:not(.custom-order){grid-template-rows:80px 154px 96px 115px 72px 80px 42px}
+    .team button{min-height:36px}
+  }
+  @media(max-width:420px) and (max-height:640px){
+    .main .compact-metric{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+    .main .card-health .preview .d{display:none}
+    .main .card-health .preview .hp{padding:2px 0}
+    .main .card-focus .preview-title{font-size:14px}
+    .main .team button{padding-inline:1px}
+  }
+  @media(max-width:340px) and (max-height:600px){
+    .main .eyebrow{flex-wrap:nowrap;gap:4px}
+    .main .eyebrow>span:first-child,.main .hp .hv:not(:has(button)),.foot .src>span#src-text{
+      overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+    .main .more{white-space:nowrap;flex:none}
+    .main .card-health .hp .hl{line-height:1.2}
+    .main .panel{padding-block:3px}
+    .main .team strong{line-height:1.1}
+    .foot .src{min-width:0}
+    .foot>span:first-child{flex:none}
+    .card-focus .preview-note{line-height:1.2}
+  }
   .main.custom-order > [data-block]{grid-column:auto}
   .main.custom-order > .wide{grid-column:1/-1}
   :root[data-theme="mint"]{--accent:#82dfc4;--accent-2:#a5e8da}
@@ -625,8 +739,28 @@
     </div>
 </div>
 
+  <div class="team wide" aria-label="Работа команды" role="group">
+    <button data-modal="panel:next"><strong id="step-label">Дальше</strong><span id="step-now"></span></button>
+    <button data-block="work" data-modal="panel:work"><strong>В работе</strong><span id="work-n"></span></button>
+    <button data-block="decisions" data-modal="panel:decisions"><strong>Решения</strong><span id="dec-n"></span></button>
+    <button data-block="capabilities" data-modal="capability"><strong>Возможности</strong><span id="cap-total"></span></button>
+  </div>
+  <div id="work-full" hidden><div class="worklist" id="work-list"></div></div>
+  <div id="decisions-full" hidden>
+    <div class="tasks">
+      <div class="tasks-col">
+        <div class="tasks-h"><span>Владельцу</span><span class="n" id="dec-owner-n"></span></div>
+        <div class="wait" id="dec-owner"></div>
+      </div>
+      <div class="tasks-col">
+        <div class="tasks-h"><span>Команде</span><span class="n" id="dec-team-n"></span></div>
+        <div class="wait" id="dec-team"></div>
+      </div>
+    </div>
+  </div>
+
   <section data-block="health" class="panel card-health" aria-label="Пульс продукта">
-    <div class="eyebrow"><span>Пульс продукта</span><span class="n">по источникам</span><button class="more" data-modal="panel:health">подробнее →</button></div>
+    <div class="eyebrow"><span>Пульс продукта</span><span class="n">по источникам</span><button class="more" data-modal="panel:health" aria-label="Подробнее об источниках статуса">подробнее →</button></div>
     <div class="preview health" id="health-preview"></div>
     <div id="health-full" hidden>
     <div class="health" id="health"></div>
@@ -638,7 +772,7 @@
 
   <section data-block="metrics" class="panel metrics-panel" id="overview" aria-label="Метрики продукта">
     <div class="eyebrow"><span>Метрики продукта<span class="metric-context"> · North Star</span></span>
-      <button class="more" data-modal="metrics">подробнее →</button></div>
+      <button class="more" data-modal="metrics" aria-label="Подробнее о показателях продукта">подробнее →</button></div>
     <p class="compact-metric" id="metric-summary"></p>
     <div class="metrics-row">
     <div class="northstar-metric" id="ns-metric"></div>
@@ -646,33 +780,8 @@
     </div>
   </section>
 
-  <section data-block="decisions" class="panel wide card-decisions" aria-label="Ждёт решения" hidden>
-    <div class="eyebrow"><span>Ждёт решения</span><span class="n" id="dec-n"></span></div>
-    <div class="tasks">
-      <div class="tasks-col">
-        <div class="tasks-h"><span>Владельцу</span><span class="n" id="dec-owner-n"></span></div>
-        <div class="wait" id="dec-owner"></div>
-      </div>
-      <div class="tasks-col">
-        <div class="tasks-h"><span>Команде</span><span class="n" id="dec-team-n"></span></div>
-        <div class="wait" id="dec-team"></div>
-      </div>
-    </div>
-  </section>
-
-  <section data-block="work" class="panel card-work" aria-label="Сейчас в работе" hidden>
-    <div class="eyebrow"><span>Сейчас в работе</span><span class="n" id="work-n"></span></div>
-    <div class="worklist" id="work-list"></div>
-  </section>
-
-  <section data-block="capabilities" class="panel card-caps" aria-label="Что продукт умеет" hidden>
-    <div class="eyebrow"><span>Что продукт умеет</span><button class="more" data-modal="capability">вся карта →</button></div>
-    <div class="captot" id="cap-total"></div>
-    <div class="caplist" id="cap-list"></div>
-  </section>
-
   <section data-block="focus" class="panel card-focus focus" id="focus-block" aria-label="Текущий фокус" hidden>
-    <div class="eyebrow"><span>Текущий фокус · веха</span><button class="more" data-modal="panel:focus">подробнее →</button></div>
+    <div class="eyebrow"><span>Текущий фокус · веха</span><button class="more" data-modal="panel:focus" aria-label="Подробнее о текущей цели">подробнее →</button></div>
     <div class="preview" id="focus-preview"></div>
     <div id="focus-full" hidden>
     <div class="focus-title" id="focus-title">—</div>
@@ -1768,6 +1877,7 @@
     const HSTATE={green:"green",yellow:"amber",red:"red",early:"amber",unknown:"unknownc"};
     const HRU={green:"в норме",yellow:"под контролем",red:"риск",early:"первые данные",unknown:"нет данных"};
     const OUTCOME_RU={
+      kit_work_is_measured_by_child_value:"Польза для дочерних проектов измерена",
       one_input_hides_the_pipeline:"Единый вход скрывает трубопровод",
       verified_is_shown_as_trust_not_gate_list:"«Verified — вот почему», а не список гейтов",
       risk_selects_the_process_not_the_human:"Риск выбирает процесс, не человек",
@@ -1824,6 +1934,7 @@
 
       $("version").textContent=d.version||"—";
       $("channel").textContent=d.channel||"—";
+      $("channel").parentElement.hidden=!d.channel;
       const MRU={EXISTING_PRODUCT:"существующая кодовая база",NEW_PRODUCT:"новая кодовая база",
         EARLY_PRODUCT:"ранний продукт",LIBRARY:"библиотека",EMPTY:"пустой репозиторий"};
       const CRU={high:"высокая",medium:"средняя",low:"низкая"};
@@ -1868,17 +1979,20 @@
 
       // текущий фокус — прогресс активного направления по его исходам
       const cf=d.current_focus, fb=$("focus-block");
+      $("focus-title").textContent=plainLabel(cf?.title||d.goals?.titles?.[cf?.id]||cf?.id||"Нет данных об активной цели");
       if(cf&&cf.total){
-        $("focus-title").textContent=(d.roadmap&&d.roadmap[0]&&(d.roadmap[0].items||[])[0])||cf.id;
-        $("focus-title").textContent=plainLabel($("focus-title").textContent);
         const pct=cf.total?Math.round(100*cf.reached/cf.total):0;
         $("focus-bar").style.width=pct+"%";
         $("focus-n").textContent=`${cf.reached} из ${cf.total} исходов доказано`;
         setMarkup($("focus-list"),(cf.outcomes||[]).map(o=>
           `<div class="focus-item ${o.done?"done":""}"><span class="mark">${o.done?"✓":"○"}</span>${esc(outcomeRu(o.key))}</div>`
         ).join(""));
-        fb.hidden=false;
-      } else fb.hidden=true;
+      } else {
+        $("focus-n").textContent="Результаты не измерены";
+        $("focus-bar").style.width="0%";
+        $("focus-list").replaceChildren();
+      }
+      fb.hidden=false;
 
       // Одинаковый путь от карточки к содержанию и первоисточнику.
       const BADGE={catalog:"из описи",draft:"черновик",documented:"описано",filled:"заполнено",generated:"генерируется",template:"пустой шаблон",missing:"нет"};
@@ -1915,13 +2029,13 @@
       const tipDelivery=release ? `Опубликован ${release.tag}, ${release.published_at.slice(0,10)}. Отклонение от плана и состояние production этим не измерены.` : "Не удалось прочитать опубликованные выпуски GitHub Releases.";
       // Пульт проекта: ценность — из сводки прода (подставляет сервер), выкатка — из deploy.yml.
       const live=d.live_metrics, deploy=evidence.deploy;
-      const valueState=live?live.state:prodState, valueLabel=live?live.label:prodVal, tipValue=live?live.detail:tipProduct;
+      const valueState=live?live.state:prodState, valueLabel=live?live.label:prodVal==="—"?"Не измерено":prodVal, tipValue=live?live.detail:tipProduct;
       setMarkup($("health"),hcell("Ценность для пользователя",valueState,valueLabel,tipValue)+
         hcell("Технологии и качество",tech.state,tech.label,tipTech)+
         (deploy?hcell("Доставка и выкатка",deploy.state,deploy.label,deploy.detail)
           :hcell("Доставка и релизы",release?"early":"unknown",release?`${release.tag} выпущен`:"выпуск не проверен",tipDelivery,release?"published-release":null)));
       const evidenceLink=(url,label)=>`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
-      setMarkup($("health-evidence"),`<p>${esc(tipProduct)}</p><p>${esc(tipTech)}</p>`+
+      setMarkup($("health-evidence"),`<p>${esc(tipValue)}</p><p>${esc(tipTech)}</p>`+
         (tech.sources||[]).map(s=>`<p>${evidenceLink(s.url,s.name+" · попытка "+s.attempt)}</p>`).join("")+
         (evidence.deploy?.url?`<p>${evidenceLink(evidence.deploy.url,"Публикация · "+(evidence.deploy.sha||"SHA не подтверждён"))}</p>`:"")+
         (release?`<p>${evidenceLink(release.url,release.tag)} · ${esc(release.published_at.slice(0,10))}</p>`:"")+
@@ -1954,7 +2068,7 @@
           `<div class="mv">${esc(fmtN(t.value))}${t.unit?esc(t.unit):""}</div><div class="ms">${esc(delta(t)||t.hint||"")}</div></div>`).join(""));
         $("ns-metric").hidden=false; $("metric-tiles").hidden=false;
       }
-      // north-star metric — одна понятная цифра: идея → проверенный результат
+      // TTVO — диагностические измерения. Главный показатель берём из карты продукта.
       const obs=LM?null:(d.metrics&&d.metrics.observations);
       const agg=obs&&obs.aggregate;
       const definitions=d.product_metric_definitions;
@@ -1981,11 +2095,28 @@
       if(agg){
         const tile=(k,v,s,soft)=>`<div class="mtile"><div class="mk">${k}</div>`+
           `<div class="mv${soft?" soft":""}">${esc(v??"—")}</div>`+(s?`<div class="ms">${esc(s)}</div>`:"")+`</div>`;
-        setMarkup(tiles,tile("Доходит без ручной доводки",agg.verified_pr_rate,"verified-PR · больше — лучше")+
-          tile("Вмешательств человека",agg.human_intervention_rate,"меньше — лучше")+
+        setMarkup(tiles,tile("Без доводки · полигоны",agg.verified_pr_rate,"verified-PR · больше — лучше")+
+          tile("С участием человека · полигоны",agg.human_intervention_rate,"меньше — лучше")+
           tile("Переделки · дефекты после релиза",(obs.guardrails||{}).label||"итог не проверен","guardrail · окно 7 дней",true));
         tiles.hidden=false;
       } else {setMarkup(tiles,"");tiles.hidden=true;}
+      }
+
+      if(!LM&&!definitions?.length){
+        const coverage=d.outcome_coverage;
+        if(coverage){
+          const value=coverage.numerator+" из "+coverage.denominator;
+          const label="Функции с измеренным результатом";
+          $("metric-summary").textContent=label+" · "+value;
+          setMarkup($("ns-metric"),`<div class="k">${label}</div><div class="v">${esc(value)}</div>`);
+        }else if(!agg){
+          const label=d.modals?.metrics?.lead||"Продуктовые показатели";
+          $("metric-summary").textContent=label.replace(/\.$/,"")+" · Не измерено в снимке";
+          setMarkup($("ns-metric"),`<div class="metric-empty">${esc(label)}<p>В снимке нет измерений</p></div>`);
+        }else{
+          document.querySelector("#overview .metric-context").hidden=true;
+          $("ns-metric").querySelector(".tag")?.remove();
+        }
       }
 
       // Ждёт решения: владельцу и команде — из плана (human_decision, waiting_on_owner, open_questions).
@@ -1998,7 +2129,10 @@
         $("dec-team-n").textContent=dec.team.length||"";
         setMarkup($("dec-owner"),dec.owner.map(card).join("")||none);
         setMarkup($("dec-team"),dec.team.map(card).join("")||none);
-        document.querySelector(".card-decisions").hidden=false;
+        } else {
+        $("dec-n").textContent=dec?"Нет открытых вопросов":"Нет данных плана";
+        $("dec-owner").textContent=$("dec-team").textContent=$("dec-n").textContent;
+        $("dec-owner-n").textContent=$("dec-team-n").textContent="";
       }
       // Сейчас в работе: задачи плана in_progress и заблокированные.
       const wn=d.work_now||[];
@@ -2008,23 +2142,27 @@
         setMarkup($("work-list"),wn.map(x=>`<div class="workrow"><span class="pr ${esc(x.priority||"")}">${esc(x.priority||"—")}</span>`+
           `<div><div class="wt">${esc(x.title)}</div>`+(x.goal?`<span class="wg">${esc(x.goal)}</span>`:"")+
           (x.status==="blocked"?`<span class="wb">заблокирована${x.blocked_by?": "+esc(x.blocked_by):""}</span>`:"")+`</div></div>`).join(""));
-        document.querySelector(".card-work").hidden=false;
+      } else {
+        $("work-n").textContent=Array.isArray(d.work_now)?"В плане нет активных задач":"Нет данных плана";
+        $("work-list").textContent=$("work-n").textContent;
       }
-      // Что продукт умеет: итог карты возможностей и полоса по каждому разделу; клик — вся карта.
       const caps=d.product_capabilities;
-      if(caps){
-        const t=caps.totals, L=caps.labels;
-        setMarkup($("cap-total"),["live","limited","not_started","forbidden"].filter(k=>t[k])
-          .map(k=>`<span class="${k}"><b>${t[k]}</b>${esc(L[k])}</span>`).join(""));
-        setMarkup($("cap-list"),caps.sections.map(sec=>{
-          const n=sec.rows.length, c=sec.counts;
-          const pl=Math.round(c.live/n*100), pm=Math.round(c.limited/n*100);
-          return `<button class="caprow" data-modal="capability"><span>${esc(sec.title)}</span>`+
-            `<span class="capbar"><i class="l" style="width:${pl}%"></i><i class="m" style="width:${pm}%"></i></span>`+
-            `<span class="cn">${c.live} из ${n}</span></button>`;
-        }).join(""));
-        document.querySelector(".card-caps").hidden=false;
+      const map=d.spine?.find(x=>x.key==="capability");
+      const counts=[["commands","команд"],["roles","ролей"]]
+        .filter(([key])=>Number.isInteger(d.capability_map?.[key]))
+        .map(([key,label])=>d.capability_map[key]+" "+label);
+      const summary=caps?Object.entries(caps.totals)
+        .filter(([,n])=>n).map(([k,n])=>n+" "+caps.labels[k]).join(" · "):counts.join(" · ");
+      $("cap-total").textContent=summary||(map?.state==="catalog"?map.desc:"")||
+        (map?.path&&map.state!=="missing"?"Открыть карту":"Нет данных карты");
+      const waiting=dec?.team?.[0]||dec?.owner?.[0];
+      if(!best&&waiting&&action?.state==="known"){
+        const note=document.createElement("p");
+        note.textContent=waiting.title+" · "+waiting.detail;
+        $("next-action").prepend(note);
       }
+      $("step-label").textContent=rep?.staleness?.plan_behind||rep?.staleness?.unknown?"Сверить план":!best&&waiting?"Согласовать":"Дальше";
+      $("step-now").textContent=action?.state==="known"?(best?.title||waiting?.title||"Шаг не определён"):"План недоступен";
 
       // Обзор показывает первый пункт каждого горизонта; остальные доступны в полном роадмапе.
       setMarkup($("road"),(d.roadmap||[]).map(h=>{
@@ -2035,7 +2173,7 @@
         return `<button class="rh ${esc(h.key)}" data-modal="roadmap">`+
           `<div class="rh-h"><span class="lb">${esc(h.label)}</span>`+
           `<span class="ct">${h.total||items.length}</span></div>${body}</button>`;
-      }).join("")||`<div class="rh-empty">—</div>`);
+      }).join("")||`<div class="rh-empty">Нет данных плана</div>`);
 
       // waiting on owner — если решений не ждут, показываем следующий шаг по текущему фокусу
       const w=d.waiting_on_owner||[];
@@ -2073,7 +2211,7 @@
         `<div class="ti">${esc(it.title)}</div></a>`).join("")
         :`<div class="nowi">${d.issues===null?"Список задач недоступен":"Нет открытых задач"}</div>`)+workNote);
 
-      $("tasks-count").textContent=(d.issues===null?"· нет данных":`· ${shownIss.length}`)+(w.length?` · ждут вас: ${w.length}`:"")+(d.github_issues_error?" · список из снимка":"");
+      $("tasks-count").textContent=(d.issues===null?"· GitHub —":`· ${shownIss.length}`)+(w.length?` · ждут вас: ${w.length}`:"")+(d.github_issues_error?" · список из снимка":"");
       setMarkup($("next-preview"),(action&&action.state==="known"&&best?`<div class="preview-title">${title(best)}</div>`:
         `<div class="preview-title">Следующая работа не определена</div>`)+
         ((!action||action.state!=="known")?`<div class="preview-note warning">Источник плана недоступен</div>`:"")+
@@ -2083,7 +2221,7 @@
       setMarkup($("focus-preview"),cf&&cf.total?
         `<div class="preview-title">${esc($("focus-title").textContent)}</div>`+
         `<div class="focus-prog"><div class="preview-note">${esc($("focus-n").textContent)}</div>`+
-        `<div class="bar"><i style="width:${Math.round(100*cf.reached/cf.total)}%"></i></div></div>`: "");
+        `<div class="bar"><i style="width:${Math.round(100*cf.reached/cf.total)}%"></i></div></div>`: esc($("focus-title").textContent));
       setMarkup($("health-preview"),$("health").innerHTML);
       setMarkup($("changes-preview"),changes.length?changes.slice(0,2).map(x=>
         `<div class="change-line">${esc(x.title)}<span>${esc(ruDate(String(x.date||" ").slice(0,10)))}</span></div>`
@@ -2255,7 +2393,7 @@
     function openModal(key,trigger){
       const d=DATA; if(!d) return;
       const panelKey=key.startsWith("panel:")?key.slice(6):null;
-      const panelTitles={about:"О продукте",next:"Следующая работа",focus:"Текущий фокус",health:"Пульс продукта",changes:"Последние изменения",tasks:"Задачи",release:"Следующий выпуск",artifacts:"Артефакты продукта"};
+      const panelTitles={work:"В работе и заблокировано",decisions:"Ждёт решения",about:"О продукте",next:"Следующая работа",focus:"Текущий фокус",health:"Пульс продукта",changes:"Последние изменения",tasks:"Задачи",release:"Следующий выпуск",artifacts:"Артефакты продукта"};
       const full=panelKey&&$(panelKey+"-full");
       const published=key==="published-release"&&d.metrics?.delivery_evidence?.release;
       const m=full?{title:panelKey==="release"&&d.release_plan?.target_version?"План выпуска "+d.release_plan.target_version:panelTitles[panelKey]}:published?{title:productName(d)+" "+published.tag}:artifactModal(d,key);
@@ -2311,9 +2449,11 @@
       const bd=$("backdrop"); if(bd.hidden) return;
       if(modalFrame!==null)cancelAnimationFrame(modalFrame);
       modalFrame=null;
-      bd.classList.remove("on"); setTimeout(()=>{bd.hidden=true;if(pendingPublicData){const next=pendingPublicData;pendingPublicData=null;commitPublicData(next);}},170);
+      bd.classList.remove("on");
+      bd.hidden=true;
       if(lastTrigger&&lastTrigger.focus) lastTrigger.focus();
       lastTrigger=null;
+      if(pendingPublicData){const next=pendingPublicData;pendingPublicData=null;commitPublicData(next);}
     }
     document.addEventListener("click",e=>{
       const t=e.target.closest("[data-modal]");

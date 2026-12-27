@@ -50,8 +50,11 @@ def _write(path, value):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _produce(directory, *, reverse=False):
+def _produce(directory, *, reverse=False, plan_text=None):
     root, requirements, _, base, _ = base_project.__wrapped__(directory)
+    if plan_text is not None:
+        (root / "planning").mkdir()
+        (root / "planning/plan.yaml").write_text(plan_text, encoding="utf-8")
     (root / "check_behavior.py").write_text(SCRIPT, encoding="utf-8")
     (root / ".gitignore").write_text("local-config.txt\n", encoding="utf-8")
     (root / "local-config.txt").write_text("strict\n", encoding="utf-8")
