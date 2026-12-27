@@ -371,8 +371,8 @@ def _relativize_inside_root(root, rel):
     try:
         base = Path(root).resolve()
         path.resolve().relative_to(base)
-        for anchor in (Path(os.path.abspath(root)), base):
-            if path.is_relative_to(anchor):
+        for anchor in (Path(root).absolute(), base):
+            if anchor.resolve() == base and path.is_relative_to(anchor):
                 return path.relative_to(anchor).as_posix()
         # Берём внешний корень проекта, сохраняя все внутренние имена ссылок.
         for anchor in reversed(path.parents):

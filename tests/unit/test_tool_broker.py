@@ -588,3 +588,31 @@ class TestSymlinkTargetContainment:
         event = tool_broker.execute({"op": "write", "path": str(path), "content": "updated"}, root, policy)
         assert event["allowed"] is False and event["ok"] is False, event
         assert target.read_text(encoding="utf-8") == "original"
+
+    @pytest.mark.parametrize("view", ["canonical", "syntactic", "unmapped-alias"])
+    def test_absolute_normalization_keeps_root_namespace(self, tmp_path, view):
+        left, right = tmp_path / "left", tmp_path / "right"
+        left.mkdir()
+        (right / "sub").mkdir(parents=True)
+        (left / "link").symlink_to(right / "sub", target_is_directory=True)
+        broker_root = left / "link" / ".."
+        (right / "src").mkdir()
+        target = right / "src" / "dummy.txt"
+        target.write_text("original", encoding="utf-8")
+        (right / "view").mkdir()
+        other = right / "view" / "dummy.txt"
+        other.write_text("canary", encoding="utf-8")
+        (left / "view").symlink_to(right / "src", target_is_directory=True)
+        action_root = {"canonical": right / "src", "syntactic": broker_root / "src",
+                       "unmapped-alias": left / "view"}[view]
+        policy = tool_broker.Policy(level="controlled-write", write_scope=["src/", "view/"],
+                                    child_root=str(right))
+        event = tool_broker.execute({"op": "write", "path": str(action_root / "dummy.txt"),
+                                     "content": "updated"}, broker_root, policy)
+        permitted = view != "unmapped-alias"
+        assert event["allowed"] is permitted and event["ok"] is permitted, event
+        assert target.read_text(encoding="utf-8") == ("updated" if permitted else "original")
+        assert other.read_text(encoding="utf-8") == "canary"
+        assert not (right / "link").exists()
+        if permitted:
+            assert event["target"] == "src/dummy.txt"
