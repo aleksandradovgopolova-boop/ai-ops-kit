@@ -481,7 +481,8 @@ class _AttestedReview:
         if grounded["implementation"]["status"] != "located_quote" or log is None:
             return {"status": "not_checked", "reason": "нет заземлённого сценария и полного лога"}
         status = "failed" if run["exit_code"] else "partial" if relevance == "partial" else "confirmed"
-        return {"status": status, "reason": reason, "scenario": _review_text(behavior.get("scenario"), "scenario"),
+        return {"status": status, "reason": reason, "relevance": relevance,
+                "scenario": _review_text(behavior.get("scenario"), "scenario"),
                 "source": source, "quote": quote, "command": run["command"], "exit_code": run["exit_code"],
                 "observed_at": record["completed_at"], "context": behavior["context"],
                 "context_scope": "recorded_environment_only", "log": log,
@@ -493,6 +494,38 @@ class _AttestedReview:
                 raise AuditInputError("предоставленный артефакт изменился во время анализа")
         if self._collector_tree() != self.current_tree:
             raise AuditInputError("полный срез входов collector изменился во время анализа")
+
+
+def _candidate_preview(rows, root, requirements_hash, head, fingerprint, review_sha):
+    """Черновики по текущим удостоверенным наблюдениям, не импорт отчёта и не приёмка.
+
+    Вызывается только после финальной сверки audit и свежей привязки. ID устойчив
+    внутри локального корня и ТОЧНОГО документа требований; это не глобальный ID продукта.
+    """
+    scope = claim_provenance.digest([str(root), requirements_hash])
+    candidates = []
+    for row in rows:
+        observed = row["verification"]
+        if (row["supplied_claim"] != "unmet" or row["acceptance"]["status"] != "not_accepted"
+                or observed["status"] != "failed" or observed.get("relevance") != "covers"):
+            continue
+        cid = row["id"]
+        candidates.append({"schema_version": 1, "kind": "CandidateWork",
+                           "id": "cand-audit-" + claim_provenance.digest([scope, cid])[:48],
+                           "title": f"Исправить наблюдаемое нарушение критерия {cid}",
+                           "type": "engineering", "owner_role": "engineer", "status": "draft",
+                           "active": False, "requires_human_decision": True,
+                           "source": "external-result-audit",
+                           "rationale": (f"{cid}: сценарий {observed['scenario']} не пройден "
+                                         f"(exit {observed['exit_code']}) в зафиксированной среде "
+                                         f"на {head}; повторить проверку после исправления. "
+                                         "Отсутствие реализации не установлено."),
+                           "audit_evidence": {"local_scope_sha256": scope, "criterion_id": cid,
+                                              "requirements_sha256": requirements_hash, "head": head,
+                                              "input_fingerprint": fingerprint, "review_sha256": review_sha,
+                                              "scenario": observed["scenario"], "source": observed["source"],
+                                              "log_sha256": observed["log"]["sha256"]}})
+    return candidates
 
 
 def _summary(rows):
@@ -553,20 +586,26 @@ def audit(root, requirements, base, head, evidence=None, *, verification=None,
         raise AuditInputError("предоставленные документы изменились во время анализа")
     if review:
         review.verify_unchanged()
+    binding = ("stale" if review and (review.stale or any(
+        row["verification"]["status"] == "stale" for row in rows)) else "matched" if review else "untrusted")
+    requirements_hash = _digest(requirement_bytes)
+    candidates = (_candidate_preview(rows, root, requirements_hash, head, fingerprint, operator_review_sha256)
+                  if binding == "matched" else [])
     counts, summary = _summary(rows)
     return {"schema_version": 1, "kind": "external-result-audit", "stability": "experimental",
             "base": base, "head": head, "input_fingerprint": fingerprint,
-            "requirements_sha256": _digest(requirement_bytes),
+            "requirements_sha256": requirements_hash,
             "changes": [{"status": s, "path": p} for s, p in zip(changes[::2], changes[1::2])],
             "dirty": before["raw_index_differs"], "dirty_comparison": "raw-bytes-and-index",
             "criteria": rows,
             "evidence": {"provenance": "operator-attested" if review else "supplied-untrusted" if evidence else "absent",
                          "freshness_hint": freshness,
-                         "binding_status": ("stale" if review and (review.stale or any(
-                             row["verification"]["status"] == "stale" for row in rows)) else "matched" if review else "untrusted"),
+                         "binding_status": binding,
                          "identity_authority": "external_operator" if review else None,
                          "identity_automatically_verified": False,
                          "sha256": _digest(evidence_bytes) if evidence_bytes is not None else None},
+            "candidate_preview": candidates,
+            "candidate_preview_note": "Только предложения; план и очередь задач не изменяются, импорт отчёта не предусмотрен.",
             "coverage": "criteria_listed" if criteria else "requirements_absent",
             "counts": counts,
             "criteria_verified": bool(rows) and all(row["verification"]["status"] == "confirmed" for row in rows),
@@ -607,6 +646,9 @@ def main(argv=None):
                             row["verification"]["status"], "поведение не проверено")
             acceptance = "принято независимым принимающим" if row["acceptance"]["status"] == "accepted" else "приёмка не подтверждена"
             print(f"{row['id']}: {row['text']}\n  {basis}; {behavior}; {acceptance}\n  Далее: {row['next_action']}")
+        print(report["candidate_preview_note"])
+        for candidate in report["candidate_preview"]:
+            print(f"  {candidate['title']}: {candidate['rationale']}")
     return 1  # анализ выполнен, но независимая приёмка и поведение не подтверждены
 
 
