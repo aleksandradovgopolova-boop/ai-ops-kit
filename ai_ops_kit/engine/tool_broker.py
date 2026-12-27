@@ -214,8 +214,9 @@ def _canon_rel(rel: str) -> str:
     `_under(ignore_case=...)`, потому что для запрета и для разрешения ответ РАЗНЫЙ (см. ниже).
     Файловые ссылки проверяются отдельно в execute(): указанный и конечный пути
     записи должны оба получить разрешение той же политики scope/protected/containment.
-    Проверка конечного пути не заменяет проверку исходного."""
-    p = (rel or "").strip().strip("/")
+    Проверка конечного пути не заменяет проверку исходного. Пробелы в имени
+    сохраняются: политика и файловая операция должны обозначать один путь."""
+    p = (rel or "").strip("/")
     if not p:
         return ""
     return os.path.normpath(p).strip("/")
@@ -525,12 +526,11 @@ def _execute(action: dict, root, policy: Policy) -> dict:
                 ev.update({"ok": False, "error": "цель симлинка вне корня (containment)",
                            "allowed": False, "reason": "symlink-target-guard: цель вне корня"})
                 return ev
-            if _tgt_rel != action["path"]:
-                _why = policy.path_violation(_tgt_rel)
-                if _why:
-                    ev.update({"ok": False, "error": f"симлинк ведёт в '{_tgt_rel}': {_why}",
-                               "allowed": False, "reason": f"symlink-target-guard: {_why}"})
-                    return ev
+            _why = policy.path_violation(_tgt_rel)
+            if _why:
+                ev.update({"ok": False, "error": f"конечный путь '{_tgt_rel}': {_why}",
+                           "allowed": False, "reason": f"symlink-target-guard: {_why}"})
+                return ev
         if op == "read":
             p = root / action["path"]
             text = p.read_text(encoding="utf-8", errors="ignore") if p.exists() else ""

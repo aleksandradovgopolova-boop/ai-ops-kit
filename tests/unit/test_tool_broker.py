@@ -616,3 +616,24 @@ class TestSymlinkTargetContainment:
         assert not (right / "link").exists()
         if permitted:
             assert event["target"] == "src/dummy.txt"
+
+    @pytest.mark.parametrize("allowed_prefix", ["src", " src"])
+    @pytest.mark.parametrize("requested_prefix", ["src", " src"])
+    @pytest.mark.parametrize("absolute", [False, True])
+    def test_path_policy_preserves_literal_names(self, tmp_path, allowed_prefix, requested_prefix, absolute):
+        originals = {"src": "plain", " src": "spaced"}
+        for directory, original in originals.items():
+            folder = tmp_path / directory
+            folder.mkdir()
+            (folder / "dummy.txt").write_text(original, encoding="utf-8")
+        path = tmp_path / requested_prefix / "dummy.txt"
+        action_path = str(path) if absolute else path.relative_to(tmp_path).as_posix()
+        policy = tool_broker.Policy(level="controlled-write", write_scope=[allowed_prefix + "/"],
+                                    child_root=str(tmp_path))
+        event = tool_broker.execute({"op": "write", "path": action_path, "content": "updated"},
+                                    tmp_path, policy)
+        permitted = allowed_prefix == requested_prefix
+        assert event["allowed"] is permitted and event["ok"] is permitted, event
+        for directory, original in originals.items():
+            expected = "updated" if permitted and directory == requested_prefix else original
+            assert (tmp_path / directory / "dummy.txt").read_text(encoding="utf-8") == expected
