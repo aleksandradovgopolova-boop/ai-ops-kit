@@ -512,3 +512,39 @@ class TestSymlinkTargetContainment:
                                  tmp_path, pol)
         assert ev["allowed"] is True and ev["ok"] is True, ev
         assert (tmp_path / "src" / "legit.py").read_text(encoding="utf-8") == "x = 1"
+
+    @pytest.mark.parametrize("link_kind", ["file", "directory"])
+    @pytest.mark.parametrize("scope", [["entry/"], ["target/"], ["entry/", "target/"]])
+    def test_linked_write_requires_both_paths_in_scope(self, tmp_path, link_kind, scope):
+        entry, target_dir = tmp_path / "entry", tmp_path / "target"
+        entry.mkdir()
+        target_dir.mkdir()
+        target = target_dir / "dummy.txt"
+        target.write_text("original", encoding="utf-8")
+        link = entry / "reference"
+        link.symlink_to(target_dir if link_kind == "directory" else target,
+                        target_is_directory=link_kind == "directory")
+        path = link / "dummy.txt" if link_kind == "directory" else link
+        assert link.is_symlink() and path.resolve() == target.resolve()
+        policy = tool_broker.Policy(level="controlled-write", write_scope=scope, child_root=str(tmp_path))
+        event = tool_broker.execute({"op": "write", "path": path.relative_to(tmp_path).as_posix(),
+                                     "content": "updated"}, tmp_path, policy)
+        permitted = "entry/" in scope and "target/" in scope
+        assert event["allowed"] is permitted and event["ok"] is permitted, event
+        assert target.read_text(encoding="utf-8") == ("updated" if permitted else "original")
+        assert link.is_symlink()
+
+    @pytest.mark.parametrize("approved,target_scoped", [(False, True), (True, True), (True, False)])
+    def test_linked_protected_write_keeps_existing_approval_boundary(self, tmp_path, approved, target_scoped):
+        target, _ = self._repo(tmp_path)
+        link = tmp_path / "src" / "reference.txt"
+        link.symlink_to(target)
+        assert link.is_symlink() and link.resolve() == target.resolve()
+        policy = tool_broker.Policy(level="privileged" if approved else "controlled-write",
+            write_scope=["src/"] + (["migrations/destructive/"] if target_scoped else []), child_root=str(tmp_path),
+            approvals=["protected_path_write"] if approved else [])
+        event = tool_broker.execute({"op": "write", "path": "src/reference.txt", "content": "updated"},
+                                    tmp_path, policy)
+        # Сохраняем существующее явное разрешение Policy для privileged protected-записи.
+        assert event["allowed"] is approved and event["ok"] is approved, event
+        assert target.read_text(encoding="utf-8") == ("updated" if approved else "SAFE-ORIGINAL")
