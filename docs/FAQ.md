@@ -10,7 +10,7 @@
 Иначе — [bootstrap или setup](guides/installation.md).
 
 ### Что нужно на машине?
-[Требования и подготовка](guides/installation.md): Git, Python 3.12+, PyYAML 6.0.3+;
+[Требования и подготовка](guides/installation.md): Git, Python 3.12+, PyYAML 6.0.5+;
 Node.js — только для OpenSpec. Ключи провайдера при установке не нужны.
 
 ### Что появится в репозитории после установки?

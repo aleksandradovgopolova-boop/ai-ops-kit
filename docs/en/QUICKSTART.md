@@ -10,7 +10,7 @@ or subscription is needed. It checks the connection; it does not demonstrate a c
 
 ## Connect once
 
-You need a Git repository with an initial commit, Python 3.12+ and PyYAML 6.0.3+.
+You need a Git repository with an initial commit, Python 3.12+ and PyYAML 6.0.5+.
 [Installation](installation.md) shows the new three-command path: clone, bootstrap
 and activate an isolated environment. Git, Python with venv and access to the existing
 dependency are required. The original five-command path and a single `setup` call
