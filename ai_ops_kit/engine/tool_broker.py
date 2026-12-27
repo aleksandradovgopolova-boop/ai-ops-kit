@@ -238,6 +238,9 @@ def _under(path: str, prefix: str, *, ignore_case: bool = False) -> bool:
     Второй довод за константу вместо определения регистрозависимости ФС: вердикт политики
     обязан быть одинаковым на машине владельца и в CI. Судья, который щупает ФС, даёт разные
     вердикты на разных машинах — а на них ссылается evidence, привязанный к SHA."""
+    if ignore_case:
+        # Сохраняем прежнее широкое сравнение protected-правил.
+        path, prefix = (path or "").strip(), (prefix or "").strip()
     p = _canon_rel(path)
     pre = _canon_rel(prefix)
     if not p or not pre:

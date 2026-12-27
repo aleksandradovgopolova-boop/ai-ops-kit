@@ -361,3 +361,5 @@
 
 - [Один разбор AST теста для файловой и функциональной таксономии](4.20-test-taxonomy-single-pass.md).
 - [Удаление оставшегося примера WatchContract](4.20-obsolete-watch-example.md).
+
+- [Контролируемая запись соблюдает одну файловую политику](filesystem-write-policy.md).

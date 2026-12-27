@@ -637,3 +637,24 @@ class TestSymlinkTargetContainment:
         for directory, original in originals.items():
             expected = "updated" if permitted and directory == requested_prefix else original
             assert (tmp_path / directory / "dummy.txt").read_text(encoding="utf-8") == expected
+
+    @pytest.mark.parametrize("protected_prefix", ["src/", " src/"])
+    @pytest.mark.parametrize("requested_prefix", ["src", " src"])
+    @pytest.mark.parametrize("approved", [False, True])
+    def test_literal_names_keep_existing_protected_rules(self, tmp_path, protected_prefix, requested_prefix, approved):
+        originals = {"src": "plain", " src": "spaced"}
+        for directory, original in originals.items():
+            folder = tmp_path / directory
+            folder.mkdir()
+            (folder / "dummy.txt").write_text(original, encoding="utf-8")
+        (tmp_path / ".ai-ops.yaml").write_text(
+            f'protected_paths:\n  - "{protected_prefix}"\n', encoding="utf-8")
+        policy = tool_broker.Policy(level="privileged" if approved else "controlled-write",
+            write_scope=["src/", " src/"], child_root=str(tmp_path),
+            approvals=["protected_path_write"] if approved else [])
+        event = tool_broker.execute({"op": "write", "path": requested_prefix + "/dummy.txt",
+                                     "content": "updated"}, tmp_path, policy)
+        assert event["allowed"] is approved and event["ok"] is approved, event
+        for directory, original in originals.items():
+            expected = "updated" if approved and directory == requested_prefix else original
+            assert (tmp_path / directory / "dummy.txt").read_text(encoding="utf-8") == expected
