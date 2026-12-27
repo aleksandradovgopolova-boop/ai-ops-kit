@@ -1,7 +1,8 @@
 """Read-only внешний отчёт: цитата/свежесть не превращаются в приёмку (#1404).
 
 Экспериментальный подинтент installer `audit result`. Не запускает код проекта,
-не вызывает reviewer и не пишет отчёт в проверяемое дерево.
+не вызывает reviewer и не пишет отчёт в проверяемое дерево. Явные выбранные ID
+и --apply отдельно разрешают перенос работы через существующий candidate_intake.
 """
 from __future__ import annotations
 
@@ -496,13 +497,12 @@ class _AttestedReview:
             raise AuditInputError("полный срез входов collector изменился во время анализа")
 
 
-def _candidate_preview(rows, root, requirements_hash, head, fingerprint, review_sha):
+def _candidate_preview(rows, scope, requirements_hash, head, fingerprint, review_sha):
     """Черновики по текущим удостоверенным наблюдениям, не импорт отчёта и не приёмка.
 
     Вызывается только после финальной сверки audit и свежей привязки. ID устойчив
     внутри локального корня и ТОЧНОГО документа требований; это не глобальный ID продукта.
     """
-    scope = claim_provenance.digest([str(root), requirements_hash])
     candidates = []
     for row in rows:
         observed = row["verification"]
@@ -589,12 +589,13 @@ def audit(root, requirements, base, head, evidence=None, *, verification=None,
     binding = ("stale" if review and (review.stale or any(
         row["verification"]["status"] == "stale" for row in rows)) else "matched" if review else "untrusted")
     requirements_hash = _digest(requirement_bytes)
-    candidates = (_candidate_preview(rows, root, requirements_hash, head, fingerprint, operator_review_sha256)
+    scope = claim_provenance.digest([str(root), requirements_hash])
+    candidates = (_candidate_preview(rows, scope, requirements_hash, head, fingerprint, operator_review_sha256)
                   if binding == "matched" else [])
     counts, summary = _summary(rows)
     return {"schema_version": 1, "kind": "external-result-audit", "stability": "experimental",
             "base": base, "head": head, "input_fingerprint": fingerprint,
-            "requirements_sha256": requirements_hash,
+            "requirements_sha256": requirements_hash, "local_scope_sha256": scope,
             "changes": [{"status": s, "path": p} for s, p in zip(changes[::2], changes[1::2])],
             "dirty": before["raw_index_differs"], "dirty_comparison": "raw-bytes-and-index",
             "criteria": rows,
@@ -603,6 +604,7 @@ def audit(root, requirements, base, head, evidence=None, *, verification=None,
                          "binding_status": binding,
                          "identity_authority": "external_operator" if review else None,
                          "identity_automatically_verified": False,
+                         "verification_sha256": review.review["external_audit"]["verification_sha256"] if review else None,
                          "sha256": _digest(evidence_bytes) if evidence_bytes is not None else None},
             "candidate_preview": candidates,
             "candidate_preview_note": "Только предложения; план и очередь задач не изменяются, импорт отчёта не предусмотрен.",
@@ -625,12 +627,26 @@ def main(argv=None):
     parser.add_argument("--verification", type=Path)
     parser.add_argument("--operator-review-sha256", help="оператор удостоверил происхождение review и получил SHA из доверенного канала")
     parser.add_argument("--writer-session", help="identity автора из внешнего операторского контекста")
+    parser.add_argument("--accept-candidate", action="append", help="явно выбрать ID предложения для существующего плана; повторяем")
+    parser.add_argument("--goal", help="направление выбранной работы в плане")
+    parser.add_argument("--apply", action="store_true", help="записать только явно выбранные предложения; иначе dry-run")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    if (args.apply or args.goal) and not args.accept_candidate:
+        parser.error("--apply/--goal требуют явного --accept-candidate ID")
     try:
-        report = audit(args.root, args.requirements, args.base, args.head, args.evidence,
-                       verification=args.verification, operator_review_sha256=args.operator_review_sha256,
-                       writer_session=args.writer_session)
+        def current_audit():
+            return audit(args.root, args.requirements, args.base, args.head, args.evidence,
+                         verification=args.verification, operator_review_sha256=args.operator_review_sha256,
+                         writer_session=args.writer_session)
+        report = current_audit()
+        if args.accept_candidate:
+            from ai_ops_kit.cli import result_intake
+            report["candidate_intake"] = result_intake.accept(
+                args.root, args.accept_candidate, report, refresh=current_audit, read_bytes=_read,
+                goal=args.goal, apply=args.apply)
+            if report["candidate_intake"]["applied"]:
+                report["candidate_preview_note"] = "Аудит описывает срез до записи плана; работа добавлена по явному решению, результат не принят."
     except (OSError, UnicodeError, ValueError, RecursionError, yaml.YAMLError) as exc:
         print(json.dumps({"kind": "external-result-audit", "ready": False, "error": str(exc)},
                          ensure_ascii=False))
@@ -648,7 +664,10 @@ def main(argv=None):
             print(f"{row['id']}: {row['text']}\n  {basis}; {behavior}; {acceptance}\n  Далее: {row['next_action']}")
         print(report["candidate_preview_note"])
         for candidate in report["candidate_preview"]:
-            print(f"  {candidate['title']}: {candidate['rationale']}")
+            print(f"  {candidate['id']}: {candidate['title']}: {candidate['rationale']}")
+        if "candidate_intake" in report:
+            print("План обновлён." if report["candidate_intake"]["applied"] else "План не изменён.")
+            print(json.dumps(report["candidate_intake"], ensure_ascii=False))
     return 1  # анализ выполнен, но независимая приёмка и поведение не подтверждены
 
 

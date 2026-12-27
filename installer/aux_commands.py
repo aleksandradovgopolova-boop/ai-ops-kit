@@ -295,7 +295,8 @@ def cmd_engops(argv):
 def cmd_audit(argv):
     """v3.15.0 Architecture Baseline: read-only аудит. `ai-ops audit architecture` — дешёвый
     ДЕТЕРМИНИРОВАННЫЙ снимок архитектуры на текущем SHA (12 осей); полный AI-review — отдельно
-    (гейт architecture_review при архитектурных сигналах). НИЧЕГО не меняет."""
+    (гейт architecture_review при архитектурных сигналах). Анализ ничего не меняет;
+    result с явными выбранными ID и --apply отдельно разрешает запись в план."""
     sub = argv[2] if len(argv) > 2 else ""
     if sub == "result":
         source = Path(_ao().PKG).resolve()
