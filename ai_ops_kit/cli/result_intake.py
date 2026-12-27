@@ -38,10 +38,13 @@ def _selected_candidates(report, selected):
         candidate = by_id[cid]
         trace = candidate["audit_evidence"]
         row = rows[trace["criterion_id"]]
+        implementation = row["implementation"]
+        located = implementation["status"] == "located_quote"
         candidates.append({**candidate, "audit_evidence": {
             **trace, "base": report["base"], "criterion_text": row["text"],
-            "implementation": {"source": row["implementation"]["source"],
-                               "quote_sha256": hashlib.sha256(row["implementation"]["quote"].encode()).hexdigest()},
+            "implementation": {"status": implementation["status"],
+                               "source": implementation["source"] if located else None,
+                               "quote_sha256": hashlib.sha256(implementation["quote"].encode()).hexdigest() if located else None},
             "command_sha256": hashlib.sha256(row["verification"]["command"].encode()).hexdigest(),
             "scenario_quote_sha256": hashlib.sha256(row["verification"]["quote"].encode()).hexdigest(),
             "verification_sha256": report["evidence"]["verification_sha256"],
@@ -55,7 +58,7 @@ def _selected_candidates(report, selected):
 def accept(root, selected, report, *, refresh, read_bytes, goal=None, apply=False):
     """Без --apply только dry-run; перед записью повторно читаются исходные основания.
 
-    Прошлая запись меняет fingerprint плана: replay может только назвать уже имеющуюся
+    Если прошлая запись изменила входы среза, replay может только назвать уже имеющуюся
     работу с той же сохранённой привязкой, не создать новую по устаревшему наблюдению.
     """
     root = Path(root).resolve()

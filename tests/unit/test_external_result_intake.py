@@ -160,6 +160,27 @@ def test_explicit_goal_is_preserved_with_existing_intake(packet):
     assert delivery_plan.load(packet["root"])["work"][-1]["goal"] == "product"
 
 
+@pytest.mark.parametrize("basis", ["missing", "unlocated"])
+def test_failed_behavior_can_queue_unknown_implementation_without_fabricated_quote(packet, basis):
+    claim = packet["review"]["criteria"][1]
+    if basis == "missing":
+        claim.pop("source")
+        claim.pop("quote")
+    else:
+        claim["quote"] = "__no_such_implementation_quote__"
+    cid = _candidate(packet)
+    before = _inventory(packet["root"])
+    run, report = _cli(packet, "--accept-candidate", cid, "--apply")
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert report["candidate_intake"]["applied"]
+    assert report["criteria"][1]["implementation"]["status"] == "unknown"
+    trace = delivery_plan.load(packet["root"])["work"][-1]["audit_evidence"]
+    assert trace["implementation"] == {"status": "unknown", "source": None, "quote_sha256": None}
+    after = _inventory(packet["root"])
+    assert {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)} == {"planning/plan.yaml"}
+    assert (packet["directory"] / "calls").read_text() == "2"
+
+
 def test_input_change_before_write_is_detected_by_fresh_audit(packet, monkeypatch, capsys):
     cid = _candidate(packet)
     original = result_audit.audit
