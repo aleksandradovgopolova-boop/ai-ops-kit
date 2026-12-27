@@ -100,7 +100,7 @@ CRITICAL описывает отдельные стадии `security-review` и
 one-way-door оставляет человеку. Отдельный вызов `gate_executor` печатает отчёт и
 возвращает `0` при успешном формировании JSON, в том числе при `blocked: true`.
 Смотрите `blocked` и `unmet_gates` в отчёте. Для обязательных PR-проверок используйте
-[настроенный CI](guides/ci.md).
+настройки CI продукта из раздела 4 [справочника CLI](guides/cli-workflow.md).
 
 ## Что вы только что увидели
 
@@ -138,4 +138,5 @@ PYTHONPATH="$KIT" python3 -m ai_ops_kit.lifecycle.run_report features/demo      
 закрывается в том же PR, что и релиз кода (race «код уехал, бумаги остались» ловит
 run_report через knowledge graph).
 
-Продолжение: [QUICKSTART.md](QUICKSTART.md) §4 — CI-джоб; [adoption-guide.md](adoption-guide.md) — роли.
+Пример CI для проекта приведён в разделе 4 [справочника CLI](guides/cli-workflow.md).
+Распределение ответственности описано в [гайде по ролям](adoption-guide.md).
