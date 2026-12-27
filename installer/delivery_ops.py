@@ -394,7 +394,7 @@ DEV_ONLY_FILES = frozenset({
     "schemas/model-bench-result.schema.json",
     "schemas/promotion-qualification-plan.schema.json",
     # #1404: внешний отчёт требует полный checkout; dispatcher дочки отказывает до импорта.
-    "ai_ops_kit/cli/result_audit.py",
+    "ai_ops_kit/cli/result_audit.py", "ai_ops_kit/cli/result_intake.py",
     # 20.08.2026, работа `release-claims-stays-in-the-kit`. Замер: `registry/release-claims.yaml`
     # весил 82 214 Б и ехал в КАЖДУЮ дочку, из них 61 336 Б (75%) — ключ `patch_note`, одна строка
     # релизной прозы на 37 080 символов. В дочке его не читает НИКТО: единственный потребитель —

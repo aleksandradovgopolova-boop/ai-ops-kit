@@ -92,6 +92,7 @@
 - `docs/change-briefs/comparative-pilot-offline-corpus.md` — бриф офлайн-корпуса до кода; план этим изменением не закрывается.
 - `docs/change-briefs/product-plan-refresh-20261216.md` — инварианты актуализации плана без изменения runtime и полевой приёмки.
 - `ai_ops_kit/cli/result_audit.py` — экспериментальный внешний отчёт по критериям, без исполнения проекта и независимой приёмки.
+- `ai_ops_kit/cli/result_intake.py` — parent-only перенос явно выбранных свежих предложений аудита через существующий intake, без импорта отчёта.
 - `docs/change-briefs/1404-external-result-audit.md` — первый срез внешнего отчёта и сохранность проекта.
 - `docs/change-briefs/` — заполненные Change Brief'ы, по одному файлу на изменение
 - `docs/change-briefs/1759-plan-closeout.md` — отдельное закрытие записи плана после проверенного runtime merge #1762.
