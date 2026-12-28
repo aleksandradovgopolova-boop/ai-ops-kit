@@ -91,16 +91,3 @@ def assess(root, revision, run, start, end):
         checks.append(dict(name=name, met=met, reason=reason if met is not None
                            else "missing or unusable matching observations"))
     return {**binding, "checks": checks}
-
-
-def main(args):
-    if len(args) != 5:
-        print("usage: --local-qa DIR REVISION RUN START END")
-        return 2
-    try:
-        report = assess(*args)
-    except ValueError:
-        print("invalid revision, run or UTC window")
-        return 2
-    print(json.dumps(report, indent=2))
-    return 0 if all(c["met"] is True for c in report["checks"]) else 1

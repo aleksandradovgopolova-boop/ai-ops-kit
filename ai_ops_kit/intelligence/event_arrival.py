@@ -281,10 +281,23 @@ def render(rep: dict) -> str:
     return "\n".join(L)
 
 
+def _emit_json(report):
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+
+
 def main(argv):
     if "--local-qa" in argv[1:]:
         from ai_ops_kit.intelligence import local_event_qa
-        return local_event_qa.main(argv[2:]) if argv[1] == "--local-qa" else 2
+        if len(argv) != 7 or argv[1] != "--local-qa":
+            print("usage: --local-qa DIR REVISION RUN START END", file=sys.stderr)
+            return 2
+        try:
+            report = local_event_qa.assess(*argv[2:])
+        except ValueError:
+            _emit_json({"error": "invalid revision, run or UTC window"})
+            return 2
+        _emit_json(report)
+        return 0 if all(c["met"] is True for c in report["checks"]) else 1
     root = "."
     js = "--json" in argv
     want_evidence = "--evidence" in argv
@@ -296,7 +309,7 @@ def main(argv):
     if want_gate:
         res = verify_analytics_runtime(root)
         if js:
-            print(json.dumps(res, ensure_ascii=False, indent=2))
+            _emit_json(res)
         else:
             print(f"{GATE_ID}: {res['status']}"
                   f"{' (blocking)' if res['blocking'] else ''}")
@@ -308,7 +321,7 @@ def main(argv):
     if want_evidence:
         ev = events_verified_live(root)
         if js:
-            print(json.dumps(ev, ensure_ascii=False, indent=2))
+            _emit_json(ev)
         else:
             state = {True: "met", False: "НЕ met", None: "unknown"}[ev["met"]]
             print(f"{ev['name']}: {state} — {ev['reason']}")
