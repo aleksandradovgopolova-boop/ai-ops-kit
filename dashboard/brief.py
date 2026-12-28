@@ -93,6 +93,8 @@ def _engineering(data, delivery, basis, stamp):
         state = {"green": "known", "red": "issue"}.get(_text(item.get("state")), "caution")
         detail = _text(item.get("detail")) or "Подробности недоступны."
         summary = _text(item.get("label")) or _text(item.get("detail")) or "Нет данных"
+        if summary == title:
+            summary = {"green": "Правила соблюдены", "red": "Есть нарушения"}.get(_text(item.get("state")), detail)
         rows.append([title, state, summary, detail, stamp, "Результат проверки", detail,
                      "Ограничение", limit, "Сверить с источником проверки.", refs])
     return {"eng": rows, "overall": rows[1][2]}
@@ -141,12 +143,20 @@ def _decision(data):
     choices = owner or team
     empty = ("Открытых вопросов нет" if all(isinstance(decisions.get(k), list) for k in ("owner", "team"))
              else "Вопросы недоступны")
-    first = choices[0] if choices else {}
+    # A note about a withdrawn dependency is context, not a new request.
+    first = next((row for row in choices if not re.search(
+        r"снято ожидание|снял[аи]? ожидание|больше не жд[её]м", _text(row.get("detail")), re.I)), {})
     title, detail = _text(first.get("title")), _text(first.get("detail"))
     question = title if title.endswith("?") else detail or title or empty
     if question == detail:
         detail = title
-    return {"ask": question, "question": question, "context": detail, "why": detail,
+    summary, _, constraint = question.partition(";")
+    if len(summary) > 84:
+        summary = summary[:83].rsplit(" ", 1)[0] + "…"
+    note = constraint.strip() or detail
+    if len(note) > 78:
+        note = note[:77].rsplit(" ", 1)[0] + "…"
+    return {"ask": summary, "question": question, "context": detail, "why": note,
             "audience": "Решение владельца" if owner else ("Решение команды продукта" if team else "Решения"),
             "owner": _first(owner, "detail") or _first(owner, "title"),
             "team": _first(team, "detail") or _first(team, "title")}
@@ -167,6 +177,8 @@ def build_brief(root, data):
     criteria = [(_criterion(x, i), x.get("done")) for i, x in enumerate(outcomes, 1)]
     gap = next((s for s, done in criteria if s and done is False), "")
     win = next((s for s, done in criteria if s and done is True), "")
+    if win.startswith("Критерий "):
+        win = f"Подтверждено критериев цели · {sum(done is True for _, done in criteria)} из {len(criteria)}"
     titles = _obj(_obj(data.get("goals")).get("titles"))
     road = []
     for key in ("now", "next", "later"):

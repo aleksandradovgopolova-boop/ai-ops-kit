@@ -99,3 +99,17 @@ def test_coverage_history_never_projects_success_into_the_past(tmp_path, monkeyp
     assert coverage_history(tmp_path, data, brief)["trend"]["points"][0] == ["2026-02-01", "b"*40, 0]
     data["outcome_coverage"]["numerator"] = 1
     assert coverage_history(tmp_path, data, brief) == {}
+
+
+def test_summary_prioritizes_pending_decision_and_preserves_full_constraint(tmp_path):
+    question = "Выбрать способ проверки; оплату отдельно согласовать с владельцем"
+    brief = build_brief(tmp_path, {
+        "decisions": {"owner": [{"detail": "Снято ожидание ответа"}, {"detail": question}]},
+        "metrics": {"tech_dimensions": [{"key": "architecture", "label": "Архитектура",
+                                         "state": "green", "detail": "Проверены связи"}]},
+        "current_focus": {"outcomes": [{"key": "source_check", "done": True}]}})
+    assert brief["ask"] == "Выбрать способ проверки"
+    assert brief["why"] == "оплату отдельно согласовать с владельцем"
+    assert brief["question"] == question
+    assert brief["eng"][0][2] == "Правила соблюдены"
+    assert brief["win"] == "Подтверждено критериев цели · 1 из 1"
