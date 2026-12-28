@@ -10,6 +10,10 @@
       checks: ["npm test"]        # необязательно; иначе команды build/test из профиля стека кита
       allow_unchecked: false      # проверить нечем -> выпуск НЕ выходит (по умолчанию)
 
+Для статического проекта можно явно указать JSON-манифест `release.version_file`.
+Манифест должен содержать `schemaVersion: 1` и строку `version` в формате X.Y.Z
+с необязательным prerelease. Путь относительно корня проекта, без символических ссылок.
+
 ЧЕСТНОСТЬ. Нет команды проверки для стека — это «не проверено», а не «прошло»: выпуск не выходит,
 пока владелец явно не разрешил `allow_unchecked`. Раздела версии в CHANGELOG нет — выпуск не выходит.
 Слой для владельца (маркеры `<!-- owner-layer:start/end -->`) проверяется правилами кита; без
@@ -36,6 +40,9 @@ import yaml  # noqa: E402
 from ai_ops_kit.devtools import release_bump  # noqa: E402
 
 _SEMVER = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
+_NUMBER = r"(?:0|[1-9][0-9]*)"
+_IDENTIFIER = rf"(?:{_NUMBER}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+_MANIFEST_VERSION = re.compile(rf"{_NUMBER}(?:\.{_NUMBER}){{2}}(?:-{_IDENTIFIER}(?:\.{_IDENTIFIER})*)?")
 STAGES = {"off": "автовыпуск выключен", "idle": "новой версии нет", "checks": "идут проверки",
           "ready": "выпуск готов", "published": "выпущено", "refused": "выпуск не выходит"}
 
@@ -55,21 +62,67 @@ def _toml_version(text: str, table: str) -> str | None:
     return v.group(1) if v else None
 
 
+def _manifest_version(text: str) -> str | None:
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("повторяющееся поле JSON")
+        return fields
+
+    def reject_constant(value):
+        raise ValueError(f"недопустимая константа JSON: {value}")
+
+    try:
+        doc = json.loads(text, object_pairs_hook=unique_fields, parse_constant=reject_constant)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(doc, dict) or type(doc.get("schemaVersion")) is not int or doc["schemaVersion"] != 1:
+        return None
+    version = doc.get("version")
+    return version if isinstance(version, str) and _MANIFEST_VERSION.fullmatch(version) else None
+
+
 def version_of(root: Path, cfg: dict | None = None) -> tuple:
     """-> (версия, источник) | (None, причина). Объявленный файл сильнее угаданного."""
     root = Path(root)
-    declared = (cfg or {}).get("version_file")
+    cfg = cfg or {}
+    declared = cfg.get("version_file")
+    if "version_file" in cfg:
+        unsafe = "release.version_file должен указывать на обычный файл внутри проекта"
+        if (not isinstance(declared, str) or not declared or declared.startswith("/")
+                or ":" in declared or "\\" in declared or any(ord(c) < 32 for c in declared)
+                or any(part.casefold() in ("..", ".git") for part in declared.split("/"))):
+            return None, unsafe
+        try:
+            root = root.resolve()
+            path = root / declared
+            if path.resolve() != path:
+                return None, unsafe
+        except (OSError, RuntimeError, ValueError):
+            return None, unsafe
     candidates = [declared] if declared else ["VERSION", "package.json", "pyproject.toml", "Cargo.toml"]
     for name in candidates:
-        path = root / str(name)
-        if not path.is_file():
-            continue
-        text = path.read_text(encoding="utf-8")
+        path = root / name
+        try:
+            if not path.is_file():
+                if declared:
+                    return None, f"файл версии {name} отсутствует или не является обычным файлом"
+                continue
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            if declared:
+                return None, f"не удалось прочитать файл версии {name}"
+            raise
         if path.name == "package.json":
             try:
                 ver = json.loads(text).get("version")
             except ValueError:
                 ver = None
+        elif declared and path.suffix.lower() == ".json":
+            ver = _manifest_version(text)
+            if ver is None:
+                return None, f"в {name} ожидается JSON-манифест schemaVersion 1 со строкой version вида X.Y.Z"
+            return ver, name
         elif path.name == "pyproject.toml":
             ver = _toml_version(text, "project") or _toml_version(text, "tool.poetry")
         elif path.name == "Cargo.toml":
@@ -78,7 +131,7 @@ def version_of(root: Path, cfg: dict | None = None) -> tuple:
             ver = text.strip()
         ver = str(ver or "").strip().removeprefix("v")
         if _SEMVER.match(ver):
-            return ver, str(name)
+            return ver, name
         if declared:
             return None, f"в {name} нет версии вида X.Y.Z"
     return None, "версия не найдена (VERSION / package.json / pyproject.toml / Cargo.toml)"
