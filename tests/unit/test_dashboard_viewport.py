@@ -532,3 +532,40 @@ def test_team_overview_keeps_decisions_and_work_accessible(tmp_path, dashboard_d
         dialog = page["dialogs"][key]
         assert (expected if known else "Нет данных плана") in dialog["text"]
         assert dialog["closed"] and dialog["focusReturned"]
+
+
+@pytest.mark.parametrize("width,height", [(1280, 720), (1440, 900), (390, 844)])
+def test_product_overview_widgets(tmp_path, dashboard_data, width, height):
+    chrome = next((p for name in ("google-chrome", "chromium", "chromium-browser",
+                                 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+                   if (p := shutil.which(name))), None)
+    if not chrome:
+        pytest.skip("Требуется Chrome")
+    data = dict(dashboard_data, standalone=True, live_metrics={
+        "north_star": {"label": "Используют", "value": 3, "previous": 1}, "period": "Неделя"})
+    data["repo"] = {"owner": "org", "name": "test", "blob_base": "https://github.com/org/test/blob/" + "a"*40}
+    data["github_sources"] = {"public_api": True}
+    data["metrics"] = dict(data["metrics"], delivery_evidence={
+        "tech": {"head": "b"*40, "state": "green", "label": "Успешно"}})
+    build_data.attach_overview(ROOT, data)
+    page = tmp_path / "console.html"
+    shutil.copyfile(ROOT / "dashboard/index.html", page)
+    assert build_data.sync_snapshot(page, data) == 1
+    page.write_text(page.read_text(encoding="utf-8").replace(
+        "<script>", "<script>window.fetch=async()=>{throw Error('offline')}</script><script>", 1), encoding="utf-8")
+    probe = """(async()=>{
+      while(document.readyState!=="complete")await new Promise(r=>setTimeout(r,20));
+      const q=s=>document.querySelector(s), widgets=[...document.querySelectorAll("[data-block]")];
+      const results=[];
+      for(const w of widgets){
+        w.click();
+        results.push(!q("#backdrop").hidden&&q("#modal-body").textContent.trim().length>0);
+        document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+      }
+      return {count:results.filter(Boolean).length,artifacts:q("#spine").children.length,
+        live:q(".measure").textContent.includes("Используют3"),
+        mismatch:q(".quality .engineRow.caution:nth-of-type(2)")?.textContent.includes("Другая версия"),
+        fits:document.documentElement.scrollWidth<=innerWidth&&(innerWidth<1000||document.documentElement.scrollHeight<=innerHeight)};
+    })()"""
+    assert measure_in_chrome(chrome, page, width, height, probe) == {
+        "count": 10, "artifacts": 8, "live": True, "fits": True, "mismatch": True}

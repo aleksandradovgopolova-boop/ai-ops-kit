@@ -136,7 +136,7 @@ ceilings:
   #   checks/code_duplication.py + валидатор validate_code_duplication.py + шаг child-CI
   #   + миграция сессий узнаёт CI-файл, освежённый китом.
   #   Реальная установка (локально) 6359660 -> 6381144; доля резерва 0.10 сохранена.
-  volume_bytes: 7100000
+  volume_bytes: 7929000
   # Содержательные файлы поставки. v4.0: плоский слой `tools/*.py` СНЯТ, отдельного `alias_bytes`
   # больше нет — все поставляемые файлы содержательные. Число не тронуто: алиасы и так не входили в
   # этот счётчик (substantive = все файлы минус алиасы), поэтому со сносом алиасов оно не изменилось.
@@ -393,7 +393,7 @@ ceilings:
   #   См. `raises`.
   # 2026-09-29: 681 -> 682 под единый формат issue `planning/issue_format.py` (issues-one-format).
   #   См. `raises`.
-  substantive_files: 716
+  substantive_files: 718
   # 2026-12-01: 704 -> 705 под остановку процессов на Windows (#1616): один доставляемый модуль
   #   ai_ops_kit/shared/process_group.py. Реальная установка 703 -> 704. См. запись в `raises`.
   # 2026-10-26: 685 -> 686 под verify-scope-delivered-command (#1321): один доставляемый модуль
@@ -4439,3 +4439,31 @@ raises:
       Валидатор зовётся в проекте процессом, ядро проверки — рядом в checks. Потолок
       поднят на два поставляемых файла относительно базы main (714→716); managed_set на
       этой ветке — 713 с обоими модулями (на 2 больше базы без них).
+  - at: "2026-12-28"
+    what: substantive_files
+    from_count: 716
+    to_count: 718
+    measured_before: 714
+    measured_after: 716
+    work: "child-product-console (#1613) — общий интерактивный обзор продукта"
+    files: [dashboard/brief.py, dashboard/catalog.py, dashboard/build_data.py, dashboard/index.html]
+    why_it_works_in_the_child: >-
+      Два модуля используются из dashboard/build_data.py при автономной сборке. Первый собирает проверяемую сводку, второй читает каталог и этапы плана самого проекта.
+  - at: "2026-12-28"
+    what: step
+    measured_before: 7022277
+    measured_after: 7135585
+    work: "child-product-console (#1613) — общий интерактивный обзор продукта"
+    files: [dashboard/brief.py, dashboard/catalog.py, dashboard/build_data.py, dashboard/index.html]
+    why_it_works_in_the_child: >-
+      Разовое изменение измерено двумя чистыми init от базы 6465e032 и ветки. Автономный HTML содержит отрисовку, поиск, фильтры, возврат по истории и прежний режим для настроенного порядка блоков. Внешний сервис или библиотека не нужны.
+  - at: "2026-12-28"
+    what: volume
+    from_bytes: 7100000
+    to_bytes: 7929000
+    measured_before: 7022277
+    measured_after: 7135585
+    work: "child-product-console (#1613) — общий интерактивный обзор продукта"
+    files: [dashboard/brief.py, dashboard/catalog.py, dashboard/build_data.py, dashboard/index.html]
+    why_it_works_in_the_child: >-
+      Локальный пульт открывается одним файлом без сети. Проекту нужны шаблон, код построения сводки и каталога, но не данные родителя. Чистая установка превысила границу 7060000 Б. Новый потолок округлён до тысячи вверх от измерения / 0.90 по правилу #1527.

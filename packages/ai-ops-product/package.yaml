@@ -9,6 +9,8 @@ depends_on: [ai-ops-core]
 includes:
   - dashboard/index.html
   - dashboard/build_data.py
+  - dashboard/brief.py
+  - dashboard/catalog.py
   - agents/**
   - evaluations/**
   - templates/**

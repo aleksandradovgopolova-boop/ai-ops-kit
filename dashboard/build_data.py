@@ -1636,6 +1636,17 @@ def source_evidence(repo, profile, api=public_github):
     return result
 
 
+def attach_overview(root: Path, data: dict) -> None:
+    """Custom block orders keep their original layout."""
+    if (data.get("view") or {}).get("blocks"):
+        return
+    from dashboard.brief import build_brief, coverage_history
+    from dashboard.catalog import build_catalog
+
+    brief = build_brief(root, data)
+    data["brief"] = {"schema": 1, **brief, **build_catalog(root, data), **coverage_history(root, data, brief)}
+
+
 def render_child_page(root: Path, page: Path):
     view = child_view(root)
     data = build(root, standalone=True)
@@ -1669,6 +1680,7 @@ def render_child_page(root: Path, page: Path):
             data["github_observed_at"] = evidence["observed_at"]
             data["github_refresh_error"] = next((evidence[k]["detail"] for k in ("tech", "deploy") if evidence[k]["state"] == "unknown"), evidence.get("issues_error"))
             data["github_issues_error"] = evidence.get("issues_error")
+    attach_overview(root, data)
     template = Path(__file__).with_name("index.html").read_bytes()
     # Single-file child consoles use the system fallbacks from the shared CSS.
     page.write_bytes(re.sub(rb"^<link data-hosted-font [^>]*>\r?\n", b"", template, flags=re.MULTILINE))
@@ -1847,6 +1859,7 @@ def main() -> int:
         from ai_ops_kit.devtools.release_plan_sources import refresh
         release = refresh(root)
     data = build(root, release_plan=release)
+    attach_overview(root, data)
     from ai_ops_kit.shared.lifecycle_store import durable_write_json
     saved = durable_write_json(out, data, require_keys=("generated_at", "repo", "release_plan"))
     if not saved["ok"]:
