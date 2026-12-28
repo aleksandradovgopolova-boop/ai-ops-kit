@@ -1733,6 +1733,34 @@ def pages_artifact(root: Path, destination: Path) -> int:
     return 0
 
 
+def enable_refresh(root: Path, mode: str) -> int:
+    """Prepare a reviewed, opt-in workflow. Never change deployment settings."""
+    if mode not in ("shared", "server"):
+        raise ValueError("Неизвестный способ публикации")
+    workflows = local_source(root, ".github/workflows")
+    target = workflows / "product-console.yml"
+    template = Path(__file__).resolve().parents[1] / f"templates/ci/product-console-{mode}.yml"
+    if any((workflows / name).exists() for name in ("ai-ops-product-console-pages.yml", "product-console.yaml")):
+        raise ValueError("В проекте уже есть издатель пульта")
+    if mode == "shared":
+        site = local_source(root, ".github/workflows/pages.yml")
+        page = local_source(root, "product-console.html")
+        if not site.is_file() or "deploy-pages@" not in site.read_text(encoding="utf-8"):
+            raise ValueError("Нужен существующий издатель pages.yml")
+        if not page.is_file() or not generated_console(page.read_bytes()):
+            raise ValueError("Сначала создайте штатный product-console.html")
+    content = template.read_bytes()
+    if target.is_symlink() or (target.exists() and target.read_bytes() != content):
+        raise ValueError("Существующий workflow изменён владельцем")
+    workflows.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        with target.open("xb") as stream:
+            stream.write(content)
+    variable = "AI_OPS_CONSOLE_PAGES=shared" if mode == "shared" else "AI_OPS_CONSOLE_SERVER=owner/repo"
+    print(f"Файл для PR подготовлен. После проверки условий в ai-run задайте {variable}.")
+    return 0
+
+
 def enable_pages(root: Path) -> int:
     workflows = local_source(root, ".github/workflows")
     target = workflows / "ai-ops-product-console-pages.yml"
@@ -1816,6 +1844,7 @@ def main() -> int:
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--answer", choices=("yes", "no"), help="ответ на предложение создать пульт")
     mode.add_argument("--pages-output", type=Path, help="создать новый каталог только с готовой страницей")
+    mode.add_argument("--enable-refresh", choices=("shared", "server"), help="подготовить обновление пульта на работающем сайте")
     mode.add_argument("--enable-pages", action="store_true", help="подготовить отдельный workflow публикации")
     mode.add_argument("--child", action="store_true", help="построить автономный пульт текущего проекта")
     ap.add_argument("--migrate", metavar="SHA256", help="сохранить исходный пульт перед заменой")
@@ -1825,12 +1854,14 @@ def main() -> int:
         from ai_ops_kit.planning import delivery_plan, next_work
         print(json.dumps({"source": delivery_plan.plan_rel(root), "report": next_work.compute(root)}))
         return 0
-    if args.answer or args.enable_pages or args.pages_output:
+    if args.answer or args.enable_pages or args.enable_refresh or args.pages_output:
         if args.migrate or args.out or args.release_summary or args.release_plan:
             ap.error("Параметры разных режимов несовместимы")
         try:
             if args.answer:
                 return answer_offer(root, args.answer)
+            if args.enable_refresh:
+                return enable_refresh(root, args.enable_refresh)
             if args.enable_pages:
                 return enable_pages(root)
             return pages_artifact(root, args.pages_output)
