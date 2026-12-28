@@ -52,6 +52,13 @@ def test_no_version_refuses_with_reason(tmp_path):
     assert p["stage"] == "refused" and "версия не найдена" in p["reason"]
 
 
+@pytest.mark.parametrize("declared", ["./versions/VERSION", "versions//VERSION"])
+def test_explicit_text_version_keeps_relative_path_spellings(tmp_path, declared):
+    (tmp_path / "versions").mkdir()
+    (tmp_path / "versions" / "VERSION").write_text("v2.3.4\n", encoding="utf-8")
+    assert cr.version_of(tmp_path, {"version_file": declared}) == ("2.3.4", declared)
+
+
 def test_explicit_json_manifest_supplies_release_version(tmp_path):
     root = _child(tmp_path, {"enabled": True, "version_file": "dist/kit-release.json"},
                   VERSION="9.9.9\n")

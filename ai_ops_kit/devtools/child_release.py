@@ -89,9 +89,9 @@ def version_of(root: Path, cfg: dict | None = None) -> tuple:
     declared = cfg.get("version_file")
     if "version_file" in cfg:
         unsafe = "release.version_file должен указывать на обычный файл внутри проекта"
-        if (not isinstance(declared, str) or ":" in declared or "\\" in declared
-                or any(ord(c) < 32 for c in declared)
-                or any(part.casefold() in ("", ".", "..", ".git") for part in declared.split("/"))):
+        if (not isinstance(declared, str) or not declared or declared.startswith("/")
+                or ":" in declared or "\\" in declared or any(ord(c) < 32 for c in declared)
+                or any(part.casefold() in ("..", ".git") for part in declared.split("/"))):
             return None, unsafe
         try:
             root = root.resolve()
