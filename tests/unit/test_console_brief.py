@@ -125,3 +125,33 @@ def test_remaining_questions_exclude_withdrawn_and_selected(tmp_path):
     brief = build_brief(tmp_path, {"decisions": decisions})
     assert brief["ask"] == "Есть бюджет?"
     assert brief["remaining"] == {"owner": [2], "team": [0, 1]}
+
+
+def test_overview_counts_measured_outcomes_even_when_target_is_missed(tmp_path):
+    from ai_ops_kit.intelligence import knowledge_graph, product_scorecard
+    from dashboard.build_data import kit_outcome_coverage
+
+    feature = tmp_path / "features" / "search"
+    feature.mkdir(parents=True)
+    (feature / "blueprint.yaml").write_text(json.dumps({
+        "schema_version": 1, "kind": "feature-blueprint",
+        "feature": {"id": "search", "name": "Search", "current_stage": "delivery"},
+        "links": {"decision": "ep-1", "built_by": 100}, "artifacts": {}}), encoding="utf-8")
+    for path, payload in [
+        ("decisions/registry.yaml", {"kind": "decision-registry", "episodes": [{"id": "ep-1", "decision": "Search"}]}),
+        ("history/plan-history.yaml", {"kind": "plan-history", "work": [{"id": "w", "pr": 100, "title": "Search"}]}),
+    ]:
+        file = tmp_path / path
+        file.parent.mkdir()
+        file.write_text(json.dumps(dict(payload, schema_version=1)), encoding="utf-8")
+    graph = knowledge_graph.build_graph(tmp_path)
+    for target, count in (("unknown", 0), ("no", 1)):
+        (feature / "outcome-readout.yaml").write_text(json.dumps({
+            "schema_version": 1, "kind": "OutcomeReadout", "feature": "search",
+            "measured": {"value": 3}, "target_met": target}), encoding="utf-8")
+        score = product_scorecard.evidence_backed_outcome_rate(graph, tmp_path)
+        coverage = kit_outcome_coverage(tmp_path)
+        assert score["numerator"] == count
+        assert coverage == {"numerator": count, "denominator": 1}
+        brief = build_brief(tmp_path, {"outcome_coverage": coverage})
+        assert brief["metrics"][0][1] == f"{count} из 1"

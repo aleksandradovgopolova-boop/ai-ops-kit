@@ -67,7 +67,11 @@ def test_roadmap_uses_project_path_and_preserves_details(tmp_path):
     (tmp_path / "plan.md").write_text(
         "## Сейчас\n- `a` — **Проверить.** Вручную\n## Следующий результат\nИтог\n"
         "## Дальше\n- [Отчёт](docs/report.md)\n## На паузе\n- Поиск", encoding="utf-8")
-    data = {"spine": [{"key": "roadmap", "path": "plan.md"}]}
+    from ai_ops_kit.planning import roadmap
+    (tmp_path / ".ai-ops.yaml").write_text(
+        "product_operating_model:\n  paths:\n    roadmap: plan.md\n", encoding="utf-8")
+    (tmp_path / "ROADMAP.md").write_text("## Сейчас\n- Лишнее", encoding="utf-8")
+    data = {"spine": [{"key": "roadmap", "path": roadmap.roadmap_rel(tmp_path)}]}
     result = build_catalog(tmp_path, data)
     assert result["stages"] == ["Проверить", "Итог", "Отчёт"]
     assert result["route"][0] == ["Сейчас", "Проверить", "", "Проверить. Вручную"]
