@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -230,6 +231,18 @@ def record_delivery(
     return {"status": "recorded", "event": event}
 
 
+def _owner_evidence(decision_ref: Any, result_ref: Any, owner_minutes: Any) -> dict[str, Any]:
+    refs = {"decision_ref": decision_ref, "result_ref": result_ref}
+    for name, value in refs.items():
+        if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}", value):
+            raise ChildValueEventsError(f"{name}: нужен локальный идентификатор источника")
+    if owner_minutes is not None:
+        if type(owner_minutes) is not int or owner_minutes < 0:
+            raise ChildValueEventsError("owner_minutes: нужны целые неотрицательные минуты")
+        refs["owner_minutes"] = owner_minutes
+    return refs
+
+
 def record_acceptance(
     path: Path | str,
     *,
@@ -237,6 +250,9 @@ def record_acceptance(
     decision: str,
     at: str,
     mode: str = "owner_delegated",
+    decision_ref: str | None = None,
+    result_ref: str | None = None,
+    owner_minutes: int | None = None,
 ) -> dict[str, Any]:
     path = Path(path)
     work_id = _require_str(work_id, "work_id")
@@ -245,20 +261,32 @@ def record_acceptance(
     if mode not in ("owner_delegated", "technical", "owner_explicit"):
         raise ChildValueEventsError("mode: owner_delegated | technical | owner_explicit")
     events = load_events(path)
-    if _find_start(events, work_id) is None:
+    start = _find_start(events, work_id)
+    if start is None:
         raise ChildValueEventsError(f"нет work_start для {work_id}")
+    at = _require_iso(at, "at")
+    event = {"kind": KIND_ACCEPTANCE, "work_id": work_id, "decision": decision,
+             "mode": mode, "at": at}
+    if any(value is not None for value in (decision_ref, result_ref, owner_minutes)):
+        if mode != "owner_explicit" or decision not in ("accepted", "rejected"):
+            raise ChildValueEventsError("требуется явное решение владельца")
+        elapsed = _duration(start.get("at"), at)
+        if elapsed is None:
+            raise ChildValueEventsError("проверьте T0, время решения и часовые пояса")
+        event.update(_owner_evidence(decision_ref, result_ref, owner_minutes))
+        if owner_minutes is not None and owner_minutes * 60 > elapsed:
+            raise ChildValueEventsError("минуты приёмки превышают время от начала работы")
     for row in events:
-        if (row.get("kind") == KIND_ACCEPTANCE and row.get("work_id") == work_id
-                and row.get("decision") == decision and row.get("mode") == mode
-                and row.get("at") == at):
-            return {"status": "unchanged", "event": row}
-    event = {
-        "kind": KIND_ACCEPTANCE,
-        "work_id": work_id,
-        "decision": decision,
-        "mode": mode,
-        "at": _require_iso(at, "at"),
-    }
+        if row.get("kind") != KIND_ACCEPTANCE or row.get("work_id") != work_id:
+            continue
+        same_ref = decision_ref is not None and row.get("decision_ref") == decision_ref
+        same_time = row.get("at") == at or _duration(row.get("at"), at) == 0
+        if same_ref or (row.get("mode") == mode and same_time):
+            comparable = {**row, "at": at} if same_time else row
+            if ("decision_ref" in event or "decision_ref" in row) and comparable != event:
+                raise ChildValueEventsError("решение или сведения о приёмке расходятся с журналом")
+            if row.get("decision") == decision:
+                return {"status": "unchanged", "event": row}
     _append(path, event)
     return {"status": "recorded", "event": event}
 
@@ -331,6 +359,16 @@ def project_works(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
                 "mode": row.get("mode"),
                 "at": row.get("at"),
             }
+            if not {"owner_minutes", "decision_ref", "result_ref"}.intersection(row):
+                continue  # Прежняя запись без сведений о замере.
+            if row.get("mode") == "owner_explicit" and row.get("decision") in ("accepted", "rejected"):
+                try:
+                    evidence = _owner_evidence(row.get("decision_ref"), row.get("result_ref"),
+                                               row.get("owner_minutes"))
+                except ChildValueEventsError:
+                    slot["acceptance"]["invalid_evidence"] = True
+                else:
+                    slot["acceptance"].update(evidence)
         elif kind == KIND_DISPUTE:
             slot["disputes"].append({
                 "field": row.get("field"),
@@ -341,19 +379,19 @@ def project_works(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return works
 
 
-def _elapsed(slot: dict[str, Any], start: Any, end: Any) -> str:
+def _elapsed(slot: dict[str, Any], start: Any, end: Any) -> float | str:
     """Календарные секунды, включая ожидание. Не измеряет активное время."""
     if slot.get("disputes") or not slot.get("metrics_ok_for_speedup", True):
         return "unknown"
     seconds = _duration(start, end)
-    return str(seconds) if seconds is not None else "unknown"
+    return seconds if seconds is not None else "unknown"
 
 
 def render_summary_rows(works: dict[str, dict[str, Any]]) -> str:
     """Строки таблицы сводки журнала (без заголовка документа)."""
     lines = [
-        "| work_id | request / T0 | project / Kit-SHA | PR open→merge (с) | acceptance | T0→явная приёмка (с) | speedup |",
-        "|---|---|---|---|---|---|---|",
+        "| work_id | request / T0 | project / Kit-SHA | PR open→merge (с) | acceptance | Минуты владельца на решение | T0→явная приёмка (с) | speedup |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for wid in sorted(works):
         slot = works[wid]
@@ -371,10 +409,19 @@ def render_summary_rows(works: dict[str, dict[str, Any]]) -> str:
         prs = "; ".join(pr_bits) if pr_bits else "—"
         acc = slot.get("acceptance")
         until_accepted = "unknown"
-        if acc and acc.get("mode") == "owner_explicit" and acc.get("decision") == "accepted":
-            until_accepted = _elapsed(slot, slot.get("t0"), acc.get("at"))
+        minutes = "unknown"
         if acc:
             acceptance = f"{acc.get('decision')} ({acc.get('mode')}) @ {acc.get('at')}"
+            elapsed = _elapsed(slot, slot.get("t0"), acc.get("at"))
+            if acc.get("mode") == "owner_explicit" and acc.get("decision") == "accepted":
+                until_accepted = elapsed
+            if acc.get("invalid_evidence"):
+                acceptance += " [проверьте источник и минуты]"
+            elif acc.get("decision_ref") and acc.get("result_ref"):
+                acceptance += f" [решение {acc['decision_ref']}, результат {acc['result_ref']}]"
+                measured = acc.get("owner_minutes")
+                if isinstance(elapsed, float) and type(measured) is int and 0 <= measured * 60 <= elapsed:
+                    minutes = measured
         else:
             acceptance = "open"
         if slot.get("metrics_ok_for_speedup", True):
@@ -385,7 +432,7 @@ def render_summary_rows(works: dict[str, dict[str, Any]]) -> str:
             ) or DISPUTE_MARK
             speedup = f"**{DISPUTE_MARK}** ({reasons})"
         lines.append(
-            f"| {wid} | {request} / {t0} | {project} / `{kit}` | {prs} | {acceptance} | {until_accepted} | {speedup} |"
+            f"| {wid} | {request} / {t0} | {project} / `{kit}` | {prs} | {acceptance} | {minutes} | {until_accepted} | {speedup} |"
         )
     return "\n".join(lines) + "\n"
 
@@ -416,6 +463,15 @@ def _cmd_record_delivery(args: argparse.Namespace) -> int:
     )
     print(json.dumps(result, ensure_ascii=False))
     return 0 if result["status"] != "disputed" else 1
+
+
+def _cmd_owner_decision(args: argparse.Namespace) -> int:
+    result = record_acceptance(
+        args.path, work_id=args.work_id, decision=args.decision, at=args.at, mode="owner_explicit",
+        decision_ref=args.decision_ref, result_ref=args.result_ref, owner_minutes=args.owner_minutes,
+    )
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
 
 
 def _cmd_render(args: argparse.Namespace) -> int:
@@ -457,6 +513,15 @@ def build_parser() -> argparse.ArgumentParser:
     delivery.add_argument("--at", required=True)
     delivery.add_argument("--sha")
     delivery.set_defaults(func=_cmd_record_delivery)
+
+    owner = sub.add_parser("record-owner-decision", help="Явное решение владельца по результату")
+    owner.add_argument("--work-id", required=True)
+    owner.add_argument("--decision", choices=("accepted", "rejected"), required=True)
+    owner.add_argument("--at", required=True)
+    owner.add_argument("--decision-ref", required=True, help="Идентификатор записи решения и замера")
+    owner.add_argument("--result-ref", required=True, help="Идентификатор результата")
+    owner.add_argument("--owner-minutes", type=int, help="Только измеренные минуты этой приёмки")
+    owner.set_defaults(func=_cmd_owner_decision)
 
     render = sub.add_parser("render", help="Сводка markdown из событий (пакет волны)")
     render.add_argument("--out")
