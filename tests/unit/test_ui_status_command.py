@@ -88,3 +88,28 @@ def test_ui_status_distinguishes_report_from_success(tmp_path, monkeypatch, caps
     assert "a11y=not_run" in out
     assert "Готово." not in out
     assert "наличие отчёта" in out
+
+
+@pytest.mark.parametrize(("passed", "failed", "expected"), [
+    (0, 0, "not_run"), (1, 0, "not_run"), (0, 1, "fail"), (3, 0, "pass"),
+])
+def test_ui_status_requires_completed_vitest_results(tmp_path, monkeypatch, capsys,
+                                                      passed, failed, expected):
+    import json
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".storybook").mkdir()
+    build = tmp_path / "storybook-static"
+    build.mkdir()
+    (build / "index.json").write_text('{"entries":{"card":{"title":"Card"}}}', encoding="utf-8")
+    reports = tmp_path / "test-results"
+    reports.mkdir()
+    (reports / "vitest.json").write_text(json.dumps({
+        "numTotalTests": 3, "numPassedTests": passed, "numFailedTests": failed,
+        "numPendingTests": 3 - passed - failed,
+    }), encoding="utf-8")
+
+    assert _load_aux().cmd_ui_status(["ai-ops", "ui-status"]) == 0
+    out = capsys.readouterr().out
+    assert f"interaction={expected}" in out
+    assert ("VERIFIED" in out) == (expected != "not_run")

@@ -179,8 +179,14 @@ def _norm_interaction(data) -> dict:
     if "numTotalTests" in data:               # vitest/jest json
         total = int(data.get("numTotalTests", 0))
         failed = int(data.get("numFailedTests", 0))
-        passed = int(data.get("numPassedTests", total - failed))
-        status = "not_run" if total == 0 else ("pass" if failed == 0 else "fail")
+        passed = int(data.get("numPassedTests", 0))
+        # Vitest/Jest включают пропущенные тесты в total. Отсутствие ошибок
+        # само по себе не доказывает исполнение всего набора.
+        status = "not_run"
+        if failed > 0 or data.get("success") is False:
+            status = "fail"
+        elif total > 0 and passed == total and failed == 0:
+            status = "pass"
         return {"status": status, "total": total, "passed": passed}
     return {"status": "not_run"}
 
