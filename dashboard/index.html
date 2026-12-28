@@ -1436,6 +1436,8 @@ body.report{--muted:#aebbd1;--accent:#a6afff;--faint:#8999b6}
 .report #backdrop.reader #modal-body:has(.listTools){padding-top:0}
 .report #backdrop.reader #modal-body .listTools{background:var(--surface);padding:18px 0 12px;gap:10px 12px}
 .report #backdrop.reader #modal-body .phaseName{margin-top:16px}
+.report #backdrop.reader #modal-body .widenSearch{background:var(--sky);color:var(--surface);font:600 15px/1.35 var(--font-text);padding:12px 16px;min-height:44px;border:0;border-radius:9px;cursor:pointer}
+.report #backdrop.reader #modal-body .widenSearch:hover{background:white}
 .report #backdrop.reader #modal-body .matchRow{padding:14px 0;border:0}
 .report #backdrop.reader #modal-body .matchRow summary{padding:3px 0}
 .report #backdrop.reader #modal-body .matchRow small:empty{display:none}
@@ -3518,16 +3520,30 @@ body.report{--muted:#aebbd1;--accent:#a6afff;--faint:#8999b6}
         }
         select.value=trigger?.dataset.filter||"";
         const status=add(tools,"div","listStatus");status.setAttribute("role","status");
-        const reset=add(tools,"button","clearList","Показать всё");
+        const reset=add(tools,"button","clearList","Сбросить всё");
         const list=add(box,"div","matches");
         const norm=t=>t.toLocaleLowerCase("ru").replaceAll("ё","е");
         function show(){
           list.replaceChildren();box.scrollTop=0;
           const keys=norm(input.value).trim().split(/\s+/);
-          const visible=rows.filter(x=>(!select.value||select.value===x[0])&&keys.every(t=>norm(x.join(" ")).includes(t)));
+          const hits=rows.filter(x=>keys.every(t=>norm(x.join(" ")).includes(t)));
+          const visible=select.value?hits.filter(x=>x[0]===select.value):hits;
           reset.disabled=!input.value&&!select.value;
-          status.textContent=visible.length?"Показано "+visible.length+" из "+rows.length:"Совпадений нет";
-          if(!visible.length)add(list,"p","",rows.length?"Попробуйте другое слово или сбросьте фильтр.":"Источник не содержит доступных записей.");
+          if(!visible.length){
+            if(hits.length){
+              status.textContent=plan?"В разделе нет совпадений":"В группе нет совпадений";
+              const count=add(list,"p","",(plan?"В других разделах найдено: ":"В других группах найдено: ")+hits.length);
+              count.id="other-matches";
+              const widen=add(list,"button","widenSearch",plan?"Искать во всех разделах":"Искать во всех группах");
+              widen.setAttribute("aria-describedby",count.id);
+              widen.onclick=()=>{select.value="";show();input.focus()};
+            }else{
+              status.textContent=rows.length?"Совпадений нет":"Нет данных";
+              add(list,"p","",rows.length?"Попробуйте другое слово или сбросьте фильтр.":"Источник не содержит доступных записей.");
+            }
+            return;
+          }
+          status.textContent="Показано "+visible.length+" из "+rows.length;
           let last="";
           for(const [g,name,sub,description] of visible){
             if(plan&&last!==g){add(list,"h3","phaseName",g);last=g}
