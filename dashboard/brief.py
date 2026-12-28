@@ -139,13 +139,19 @@ def _delivery(data):
 
 def _decision(data):
     decisions = _obj(data.get("decisions"))
-    owner, team = (_rows(decisions.get(k)) for k in ("owner", "team"))
+    # Keep source indices so details never repeat the question already shown.
+    withdrawn = re.compile(r"снято ожидание|снял[аи]? ожидание|больше не жд[её]м", re.I)
+    groups = {}
+    for key in ("owner", "team"):
+        entries = decisions.get(key)
+        groups[key] = [(i, r) for i, r in enumerate(entries if isinstance(entries, list) else [])
+                       if isinstance(r, dict) and not withdrawn.search(_text(r.get("detail")))]
+    owner, team = (groups[k] for k in ("owner", "team"))
     choices = owner or team
+    first = choices[0][1] if choices else {}
+    remaining = {key: [i for i, _ in items[1 if items is choices else 0:]] for key, items in groups.items()}
     empty = ("Открытых вопросов нет" if all(isinstance(decisions.get(k), list) for k in ("owner", "team"))
              else "Вопросы недоступны")
-    # A note about a withdrawn dependency is context, not a new request.
-    first = next((row for row in choices if not re.search(
-        r"снято ожидание|снял[аи]? ожидание|больше не жд[её]м", _text(row.get("detail")), re.I)), {})
     title, detail = _text(first.get("title")), _text(first.get("detail"))
     question = title if title.endswith("?") else detail or title or empty
     if question == detail:
@@ -158,8 +164,9 @@ def _decision(data):
         note = note[:77].rsplit(" ", 1)[0] + "…"
     return {"ask": summary, "question": question, "context": detail, "why": note,
             "audience": "Решение владельца" if owner else ("Решение команды продукта" if team else "Решения"),
-            "owner": _first(owner, "detail") or _first(owner, "title"),
-            "team": _first(team, "detail") or _first(team, "title")}
+            "remaining": remaining,
+            "owner": (_text(owner[0][1].get("detail")) or _text(owner[0][1].get("title"))) if owner else "",
+            "team": (_text(team[0][1].get("detail")) or _text(team[0][1].get("title"))) if team else ""}
 
 
 def _criterion(row, index):

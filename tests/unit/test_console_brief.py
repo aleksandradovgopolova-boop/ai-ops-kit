@@ -113,3 +113,15 @@ def test_summary_prioritizes_pending_decision_and_preserves_full_constraint(tmp_
     assert brief["question"] == question
     assert brief["eng"][0][2] == "Правила соблюдены"
     assert brief["win"] == "Подтверждено критериев цели · 1 из 1"
+
+
+def test_remaining_questions_exclude_withdrawn_and_selected(tmp_path):
+    decisions = {"owner": [{"detail": "Снято ожидание ответа"}],
+                 "team": [{"title": "Кого пригласить?"}, {"title": "Когда начать?"}]}
+    brief = build_brief(tmp_path, {"decisions": decisions})
+    assert brief["ask"] == "Кого пригласить?" and brief["audience"] == "Решение команды продукта"
+    assert brief["remaining"] == {"owner": [], "team": [1]}
+    decisions["owner"].extend([{"title": "Есть бюджет?"}, {"title": "Кто отвечает?"}])
+    brief = build_brief(tmp_path, {"decisions": decisions})
+    assert brief["ask"] == "Есть бюджет?"
+    assert brief["remaining"] == {"owner": [2], "team": [0, 1]}

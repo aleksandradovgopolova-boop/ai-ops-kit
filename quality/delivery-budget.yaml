@@ -136,7 +136,7 @@ ceilings:
   #   checks/code_duplication.py + валидатор validate_code_duplication.py + шаг child-CI
   #   + миграция сессий узнаёт CI-файл, освежённый китом.
   #   Реальная установка (локально) 6359660 -> 6381144; доля резерва 0.10 сохранена.
-  volume_bytes: 7928000
+  volume_bytes: 7929000
   # Содержательные файлы поставки. v4.0: плоский слой `tools/*.py` СНЯТ, отдельного `alias_bytes`
   # больше нет — все поставляемые файлы содержательные. Число не тронуто: алиасы и так не входили в
   # этот счётчик (substantive = все файлы минус алиасы), поэтому со сносом алиасов оно не изменилось.
@@ -4452,7 +4452,7 @@ raises:
   - at: "2026-12-28"
     what: step
     measured_before: 7022277
-    measured_after: 7134933
+    measured_after: 7135585
     work: "child-product-console (#1613) — общий интерактивный обзор продукта"
     files: [dashboard/brief.py, dashboard/catalog.py, dashboard/build_data.py, dashboard/index.html]
     why_it_works_in_the_child: >-
@@ -4460,9 +4460,9 @@ raises:
   - at: "2026-12-28"
     what: volume
     from_bytes: 7100000
-    to_bytes: 7928000
+    to_bytes: 7929000
     measured_before: 7022277
-    measured_after: 7134933
+    measured_after: 7135585
     work: "child-product-console (#1613) — общий интерактивный обзор продукта"
     files: [dashboard/brief.py, dashboard/catalog.py, dashboard/build_data.py, dashboard/index.html]
     why_it_works_in_the_child: >-

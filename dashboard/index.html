@@ -3457,11 +3457,15 @@ body.report{--muted:#aebbd1;--accent:#a6afff;--faint:#8999b6}
           const a=anchor(links,label,url);a.style.display="block";a.style.marginTop="10px";
         }
       }else if(key==="decisions"){
-        const owner=d.decisions?.owner||[],team=d.decisions?.team||[];
+        const remaining=key=>{
+          const rows=d.decisions?.[key]||[];
+          return b.remaining?.[key]?.map(i=>rows[i]).filter(Boolean)??rows.slice(key==="owner"?1:0);
+        };
+        const owner=remaining("owner"),team=remaining("team");
         const g=section("Что нужно уточнить");item(g,b.question,b.context);
-        if(owner.length>1)grouped(fold(box,"Другие вопросы владельцу · "+(owner.length-1)),owner.slice(1));
+        if(owner.length)grouped(fold(box,"Другие вопросы владельцу · "+owner.length),owner);
         if(team.length)grouped(fold(box,"Вопросы команде · "+team.length),team);
-        else item(section("Задача команды"),b.team);
+        else if(!b.remaining&&b.team)item(section("Задача команды"),b.team);
       }else if(key==="risk"){
         item(section("Что делает команда"),b.work,b.step);
         item(section("Как проверить результат"),b.check);more("panel:tasks","Работа команды");
