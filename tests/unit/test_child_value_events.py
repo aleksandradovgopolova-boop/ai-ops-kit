@@ -226,3 +226,11 @@ def test_owner_minutes_require_valid_source_and_duration(owner_decision):
         cve.record_acceptance(path, work_id="demo", mode="owner_explicit", decision="accepted",
                               at="2026-12-14T10:10:00Z", owner_minutes=4)
     assert path.read_bytes() == before
+
+
+def test_incomplete_owner_evidence_is_flagged_without_claiming_minutes(owner_decision):
+    path, args = owner_decision
+    assert cve.main(args + ["--owner-minutes", "4"]) == 0
+    rows = cve.load_events(path)
+    del rows[-1]["result_ref"]
+    assert "[проверьте источник и минуты] | unknown |" in cve.render_summary_rows(cve.project_works(rows))

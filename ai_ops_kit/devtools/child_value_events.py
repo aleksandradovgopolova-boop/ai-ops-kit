@@ -359,12 +359,14 @@ def project_works(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
                 "mode": row.get("mode"),
                 "at": row.get("at"),
             }
+            if not {"owner_minutes", "decision_ref", "result_ref"}.intersection(row):
+                continue  # Прежняя запись без сведений о замере.
             if row.get("mode") == "owner_explicit" and row.get("decision") in ("accepted", "rejected"):
                 try:
                     evidence = _owner_evidence(row.get("decision_ref"), row.get("result_ref"),
                                                row.get("owner_minutes"))
                 except ChildValueEventsError:
-                    pass  # Старые и неполные записи не подтверждают минуты.
+                    slot["acceptance"]["invalid_evidence"] = True
                 else:
                     slot["acceptance"].update(evidence)
         elif kind == KIND_DISPUTE:
@@ -413,7 +415,9 @@ def render_summary_rows(works: dict[str, dict[str, Any]]) -> str:
             elapsed = _elapsed(slot, slot.get("t0"), acc.get("at"))
             if acc.get("mode") == "owner_explicit" and acc.get("decision") == "accepted":
                 until_accepted = elapsed
-            if acc.get("decision_ref") and acc.get("result_ref"):
+            if acc.get("invalid_evidence"):
+                acceptance += " [проверьте источник и минуты]"
+            elif acc.get("decision_ref") and acc.get("result_ref"):
                 acceptance += f" [решение {acc['decision_ref']}, результат {acc['result_ref']}]"
                 measured = acc.get("owner_minutes")
                 if isinstance(elapsed, float) and type(measured) is int and 0 <= measured * 60 <= elapsed:
