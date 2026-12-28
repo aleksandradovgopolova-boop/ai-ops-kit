@@ -418,7 +418,8 @@ def hook(runtime, payload):
             context += (f"Сохранённая задача {task['request_id']} ({task['status']}). "
                         "Прочитай её из .ai/runtime/sessions/; перед продолжением проверь текущую привязку. ")
             if task["status"] == "pending":
-                context += _pending_context(root, runtime, session, task)
+                from ai_ops_kit.cli.project_session_resume import pending_context
+                context += pending_context(root, runtime, session, task)
             elif task["status"] != "accepted" and task.get("next_step"):
                 context += task["next_step"] + " "
         elif runtime == "codex":
@@ -429,34 +430,6 @@ def hook(runtime, payload):
         context += f"Общий канон: .ai/managed/{sessions.POLICY}."
         return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": handoff + context}}
     raise ValueError(f"неподдерживаемое событие: {event}")
-
-
-@sessions.read_phase
-def _pending_context(root, runtime, session, task):
-    # Сбой между созданием claim и записью running оставляет прежний pending.
-    claim = sessions.session_dir(root, runtime, session) / (task["request_id"] + ".execution-claim")
-    try:
-        claim.lstat()
-    except FileNotFoundError:
-        pass
-    else:
-        return "Попытка исполнения уже закреплена. Проверь её исход, не повторяй запуск. "
-    if task.get("intake"):
-        return (task.get("next_step") or "") + " "
-    preparation = task.get("preparation") or {}
-    provider = task.get("provider_preparation") or {}
-    context = ""
-    if preparation:
-        context += f"Спецификация: {preparation['spec']}. "
-    if provider.get("ready") is False and not (preparation and preparation.get("ready") is False):
-        context += "Готовность native provider ещё не подтверждена; signals сохранены. "
-        context += (task.get("blocker") or "") + " "
-    elif preparation:
-        mode = " --autonomous" if preparation.get("mode") == "autonomous" else ""
-        context += f"Сигналы сохранены: project_session run{mode} можно продолжить без --signals. "
-    if task.get("next_step"):
-        context += task["next_step"] + " "
-    return context
 
 
 def revalidated_pending(root, runtime, session, task):
