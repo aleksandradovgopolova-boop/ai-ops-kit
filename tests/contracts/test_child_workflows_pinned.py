@@ -75,11 +75,12 @@ PORTABLE_CHECK_WORKFLOWS = {
     "ai-ops-codeql.yml", "ai-ops-feature-catalog.yml", "ai-ops-feature-coverage.yml",
     "ai-ops-lint.yml", "ai-ops-secret-scan.yml", "ai-ops-validate.yml",
 }
+PORTABLE_PREVIEW_WORKFLOW = "ai-ops-storybook-preview.yml"
 PORTABLE_PREFIX = "vars.CI_RUNNER_PORTABLE || "
 OLD_RUNNER = "${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}"
 
 
-def test_portable_runner_has_exact_six_consumers_and_preserves_default_route():
+def test_portable_runner_has_exact_consumers_and_preserves_default_route():
     consumers, jobs = set(), []
     for path in TEMPLATES:
         text = path.read_text(encoding="utf-8")
@@ -92,8 +93,8 @@ def test_portable_runner_has_exact_six_consumers_and_preserves_default_route():
         for name, job in doc["jobs"].items():
             assert job["runs-on"] == "${{ " + PORTABLE_PREFIX + OLD_RUNNER[4:]
             jobs.append((path.name, name))
-    assert consumers == PORTABLE_CHECK_WORKFLOWS
-    assert len(jobs) == 7
+    assert consumers == PORTABLE_CHECK_WORKFLOWS | {PORTABLE_PREVIEW_WORKFLOW}
+    assert len(jobs) == 8
     assert {name for path, name in jobs if path == "ai-ops-codeql.yml"} == {"languages", "analyze"}
 
 
@@ -140,3 +141,24 @@ def test_portable_python_guards_preserve_old_branches_and_skip_hosted_setup(port
                 assert _guard_value(condition, portable, linux, registry) == expected
                 guards.append(condition)
     assert len(guards) == 12
+
+
+@pytest.mark.parametrize(("portable", "linux", "script", "lockfile", "runner", "cache_enabled"), [
+    ("portable", "linux", True, True, "portable", False),
+    ("portable", "", True, True, "portable", False),
+    ("", "linux", True, True, "linux", False),
+    ("", "", True, True, "ubuntu-latest", True),
+    ("", "", False, True, "ubuntu-latest", False),
+    ("", "", True, False, "ubuntu-latest", False),
+])
+def test_storybook_preview_runner_and_npm_cache_route(portable, linux, script, lockfile, runner, cache_enabled):
+    path = next(p for p in TEMPLATES if p.name == PORTABLE_PREVIEW_WORKFLOW)
+    job = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]["storybook-preview"]
+    selector = job["runs-on"].removeprefix("${{").removesuffix("}}")
+    choices = {"vars.CI_RUNNER_PORTABLE": portable, "vars.CI_RUNNER_LINUX": linux,
+               "'ubuntu-latest'": "ubuntu-latest"}
+    assert next(choices[choice.strip()] for choice in selector.split("||") if choices[choice.strip()]) == runner
+    condition = next(step["if"] for step in job["steps"] if step.get("uses", "").startswith("actions/cache@"))
+    condition = condition.replace("steps.detect.outputs.script != ''", str(script)).replace(
+        "hashFiles('**/package-lock.json', '**/npm-shrinkwrap.json') != ''", str(lockfile))
+    assert _guard_value(condition, portable, linux, registry=False) is cache_enabled
