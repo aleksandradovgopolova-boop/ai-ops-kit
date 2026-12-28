@@ -59,3 +59,32 @@ def test_onboarding_summary_lives_in_the_setup_ops_satellite():
     aux_src = AUX.read_text(encoding="utf-8")
     assert "_setup_ops()._onboarding_summary(" in aux_src, \
         "ui-status берёт сводку не через сателлит _setup_ops() — вызов разъедется с определением"
+
+
+def test_ui_status_without_renderer_explains_unchecked_ui(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert _load_aux().cmd_ui_status(["ai-ops", "ui-status"]) == 0
+    out = capsys.readouterr().out
+    assert "ABSENT" in out and "a11y=not_run" in out
+    assert "доступность и адаптивность" in out and "не проверены" in out
+    assert "качество проверяется само" not in out
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("status", ["pass", "fail"])
+def test_ui_status_distinguishes_report_from_success(tmp_path, monkeypatch, capsys, status):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".storybook").mkdir()
+    build = tmp_path / "storybook-static"
+    build.mkdir()
+    (build / "index.json").write_text('{"entries":{"card":{"title":"Card"}}}', encoding="utf-8")
+    reports = tmp_path / "test-results"
+    reports.mkdir()
+    (reports / "visual.json").write_text('{"status":"' + status + '"}', encoding="utf-8")
+
+    assert _load_aux().cmd_ui_status(["ai-ops", "ui-status"]) == 0
+    out = capsys.readouterr().out
+    assert "VERIFIED" in out and f"visual={status}" in out
+    assert "a11y=not_run" in out
+    assert "Готово." not in out
+    assert "наличие отчёта" in out

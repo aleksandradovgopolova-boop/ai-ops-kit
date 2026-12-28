@@ -280,7 +280,8 @@ def cmd_doctor(argv=()):
         _m = ui_readiness.assess(".")["storybook_maturity"]
         _dprint(f"ui-evidence (Storybook): {_m}"
               + ("  — не UI-продукт? тогда норма (не маскируем)" if _m == "absent" else "")
-              + ("   → `./ai-ops ui-status` для деталей" if _m != "verified" else ""))
+              + (" — есть отчёт, сверьте результаты" if _m == "verified" else "")
+              + "   → `./ai-ops ui-status` для деталей")
     except Exception as _e:  # noqa: BLE001 — недоступность readiness не роняет doctor
         _dprint(f"ui-evidence (Storybook): недоступно ({_e})")
     # v3.12.0 Startup Context Budget: полнота обязательных документов контекста репозитория.
