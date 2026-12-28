@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Перенос записи • Спица</title>
+<style>
+:root{--ink:#1B1D1D;--muted:#545959;--line:#D2D6D6;--paper:#F5F6F6;--blue:#2F63AC;--green:#2F7049;--gap:16px}
+body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
+main{max-width:880px;margin:auto;padding:24px var(--gap)}
+header,section, label{display:flex;align-items:center;gap:12px}
+header{padding-bottom:20px;border-bottom:1px solid var(--line);font-weight:750}
+svg{color:var(--blue)}
+h1{font-size:clamp(1.75rem,4vw,2.5rem);letter-spacing:-.04em;margin:32px 0 24px}
+article{display:grid;gap:24px}
+section{background:var(--ink);color:white;padding:24px;border-radius:16px;justify-content:space-between;flex-wrap:wrap}
+time{font-size:2rem;font-weight:750;letter-spacing:-.04em}
+small{display:block;font-size:.875rem}
+section small{color:var(--line)}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+legend{font-weight:700;font-size:1.125rem;padding:0}
+p{margin:4px 0 16px;color:var(--muted)}
+label{padding:12px var(--gap);background:white;border:1px solid var(--muted);border-radius:12px;margin-bottom:8px;font-weight:650;cursor:pointer}
+label:has(:checked){border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue);color:var(--blue)}
+input{accent-color:var(--blue);margin:0;width:20px;height:20px}
+label:has(:focus-visible),button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button{margin-top:8px;border:0;padding:14px;width:100%;background:var(--blue);color:white;font:inherit;font-weight:700;border-radius:12px;cursor:pointer}
+button:disabled{background:var(--line);color:var(--muted);cursor:default}
+[role=alert]{color:#BB3A3A}
+[role=status]{color:var(--green);font-size:1.125rem;font-weight:650}
+@media(min-width:768px){
+ main{padding:48px 32px} article{grid-template-columns:2fr 3fr;gap:48px;align-items:start}
+ section{display:block;padding:32px}time{display:block;border-top:1px dashed var(--muted);margin-top:32px;padding-top:20px;font-size:3rem}
+ h1{margin:56px 0 32px}
+}
+</style>
+<main>
+<header><svg aria-hidden="true" width="40" height="40" viewBox="0 0 40 40" stroke="currentColor" stroke-width="3" fill="none">
+<circle cx="20" cy="20" r="17"/><path d="M20 3v34M3 20h34M8 8l24 24M8 32L32 8"/>
+</svg>Спица · Веломастерская</header>
+<h1>Перенос записи</h1>
+<article>
+<section aria-label="Текущая запись"><div><small>Ваша запись · 18 мая</small><b>Настройка тормозов</b></div><time>10:00</time></section>
+<div>
+<form>
+<fieldset><legend>Новое время на 18 мая</legend>
+<p>Выберите начало визита. Ремонт займёт 30 минут.</p>
+<label><input type="radio" name="slot" value="12:00" required>12:00</label>
+<label><input type="radio" name="slot" value="14:30">14:30</label>
+<label><input type="radio" name="slot" value="17:00">17:00</label>
+</fieldset>
+<div role="alert"></div>
+<button disabled>Перенести запись</button>
+<p>До подтверждения за вами остаётся 10:00.</p>
+</form>
+<div role="status" tabindex="-1"></div>
+</div>
+</article>
+</main>
+<script>
+const form = document.querySelector('form');
+const result = document.querySelector('[role=status]');
+const submit = form.querySelector('button');
+const state = location.hash;
+if (state === '#loading' || state === '#empty') {
+  form.hidden = true;
+  result.textContent = state === '#empty' ? 'Свободных мест нет. Ваша запись на 10:00 сохранена.' : 'Проверяем свободное время…';
+}
+form.onchange = () => {
+  submit.disabled = false;
+  submit.textContent = 'Перенести на ' + form.elements.slot.value;
+};
+let failOnce = state === '#error';
+form.onsubmit = event => {
+  event.preventDefault();
+  if (failOnce) {
+    failOnce = false;
+    form.querySelector('[role=alert]').textContent = 'Не удалось перенести запись. Попробуйте ещё раз.';
+    return;
+  }
+  const slot = form.elements.slot.value;
+  document.querySelector('time').textContent = slot;
+  form.hidden = true;
+  result.textContent = 'Запись перенесена. Ждём вас 18 мая в ' + slot + '.';
+  result.focus();
+};
+</script></html>
