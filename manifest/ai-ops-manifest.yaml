@@ -449,6 +449,8 @@ update_policy:
     - "registry/*.yaml"
     - "dashboard/index.html"
     - "dashboard/build_data.py"
+    - "dashboard/brief.py"
+    - "dashboard/catalog.py"
     - "quality/gates.yaml"
     - "schemas/*.json"
     - "security/permission-levels.yaml"
