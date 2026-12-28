@@ -1,0 +1,76 @@
+name: product-console
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+concurrency:
+  group: product-console-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: ai-ops-console-publish
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && vars.AI_OPS_CONSOLE_SERVER == github.repository
+    runs-on: ${{ vars.AI_OPS_CONSOLE_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: Проверить выделенный сервер пульта
+        if: runner.environment != 'self-hosted' || runner.os != 'Linux'
+        run: |
+          echo 'Нужна метка выделенного Linux-сервера в AI_OPS_CONSOLE_RUNNER'
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Обновить только защищённый пульт
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          current() { gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha; }
+          head=$(current)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then echo 'Ветка уже обновилась'; exit 0; fi
+          python3 -I -c 'import yaml'
+          nice -n 15 python3 -I .ai/managed/dashboard/build_data.py --child
+          python3 -I - <<'PY'
+          import hashlib, json, os, pathlib, subprocess, tempfile
+          repo = os.environ['GH_REPO']
+          target = pathlib.Path.home()/'services'/repo.split('/')[1]/'product-console'/'product-console.html'
+          if not target.is_file() or target.resolve() != target:
+              raise SystemExit('Нужен существующий пульт в каталоге сервиса')
+          old = target.read_bytes()
+          marker = b'<!-- ai-ops product-console sha256='
+          def inspect(raw):
+              body, sep, checksum = raw.rpartition(marker)
+              if not sep or checksum != hashlib.sha256(body).hexdigest().encode() + b' -->\n':
+                  raise SystemExit('Неизвестный формат или нарушена контрольная сумма пульта')
+              data = json.JSONDecoder().raw_decode(body.decode().split('const SNAPSHOT = ',1)[1])[0]
+              if data['repo']['owner']+'/'+data['repo']['name'] != repo:
+                  raise SystemExit('Другой проект')
+              return data
+          inspect(old)
+          raw = pathlib.Path('product-console.html').read_bytes()
+          data = inspect(raw)
+          if data['brief']['schema'] != 1 or data['brief']['basis'] != os.environ['GITHUB_SHA'] or len(data['spine']) != 8:
+              raise SystemExit('Неполный снимок')
+          with tempfile.TemporaryDirectory(dir=target.parent) as folder:
+              tmp = pathlib.Path(folder)/'page'
+              tmp.write_bytes(raw)
+              current = subprocess.check_output(['gh','api','repos/'+repo+'/commits/'+os.environ['GITHUB_REF_NAME'],'--jq','.sha'],text=True).strip()
+              if current != os.environ['GITHUB_SHA'] or target.is_symlink() or target.read_bytes() != old:
+                  raise SystemExit('Исходники или пульт уже изменились')
+              os.replace(tmp,target)
+          print('Опубликовано',current,hashlib.sha256(raw).hexdigest())
+          PY

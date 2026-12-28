@@ -1,0 +1,162 @@
+# Existing public Pages site. Preserve every file except the native product console.
+name: product-console
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch: {}
+permissions: {}
+concurrency:
+  group: product-console-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: ai-ops-console-build
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event.repository.private == false && vars.AI_OPS_CONSOLE_PAGES == 'shared'
+    runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    outputs:
+      previous: ${{ steps.base.outputs.previous }}
+      digest: ${{ steps.page.outputs.digest }}
+    steps:
+      - id: base
+        name: Найти фактически опубликованный сайт
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          deployment=$(gh api "$repo/deployments?environment=github-pages&per_page=1" --jq '.[0].id')
+          status=$(gh api "$repo/deployments/$deployment/statuses" --jq '.[0]')
+          [[ $(jq -r .state <<<"$status") == success ]]
+          log=$(jq -r .log_url <<<"$status")
+          prefix="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/"
+          [[ "$log" == "$prefix"* ]]
+          run=${log#"$prefix"}
+          run=${run%%/*}
+          [[ "$run" =~ ^[0-9]+$ ]]
+          info=$(gh api "$repo/actions/runs/$run")
+          jq -e --arg branch "$GITHUB_REF_NAME" '
+            .head_branch==$branch and .conclusion=="success" and
+            ((.path==".github/workflows/pages.yml" and .event=="workflow_dispatch") or
+             (.path==".github/workflows/product-console.yml" and (.event=="schedule" or .event=="push" or .event=="workflow_dispatch")))' <<<"$info"
+          artifact=$(gh api "$repo/actions/runs/$run/artifacts" --jq '[.artifacts[]|select(.name=="github-pages" and .expired==false)]|if length==1 then .[0] else error("No unique baseline") end')
+          expires=$(date -d "$(jq -r .expires_at <<<"$artifact")" +%s)
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch && $(jq -r .head_sha <<<"$info") == "$GITHUB_SHA" && $expires -gt $(($(date +%s)+259200)) ]]; then
+            echo 'Версия не менялась. Новый архив не требуется.'
+            exit 0
+          fi
+          echo "previous=$deployment" >> "$GITHUB_OUTPUT"
+          echo "archive=$(jq -r .id <<<"$artifact")" >> "$GITHUB_OUTPUT"
+          echo "checksum=$(jq -r .digest <<<"$artifact")" >> "$GITHUB_OUTPUT"
+      - if: steps.base.outputs.previous
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - if: ${{ !vars.CI_RUNNER_LINUX && steps.base.outputs.previous }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - if: ${{ !vars.CI_RUNNER_LINUX && steps.base.outputs.previous }}
+        run: python3 -m pip install PyYAML==6.0.3
+      - if: ${{ vars.CI_RUNNER_LINUX }}
+        run: python3 -I -c "import sys, yaml; assert sys.version_info >= (3, 12)"
+      - id: page
+        if: steps.base.outputs.previous
+        name: Обновить только product-console.html
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ steps.base.outputs.archive }}
+          CHECKSUM: ${{ steps.base.outputs.checksum }}
+        run: |
+          set -euo pipefail
+          [[ "$CHECKSUM" =~ ^sha256:[a-f0-9]{64}$ && "$ARCHIVE" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARCHIVE/zip" > "$RUNNER_TEMP/site.zip"
+          echo "${CHECKSUM#sha256:}  $RUNNER_TEMP/site.zip" | sha256sum -c -
+          python3 -I .ai/managed/dashboard/build_data.py --pages-output "$RUNNER_TEMP/console"
+          python3 -I - <<'PY'
+          import hashlib, json, os, pathlib, tarfile, zipfile
+          root = pathlib.Path(os.environ['RUNNER_TEMP'])
+          site = root/'previous-site'
+          site.mkdir()
+          with zipfile.ZipFile(root/'site.zip') as outer:
+              if outer.namelist() != ['artifact.tar']:
+                  raise SystemExit('Неизвестный формат Pages')
+              with outer.open('artifact.tar') as raw, tarfile.open(fileobj=raw, mode='r|*') as archive:
+                  for entry in archive:
+                      path = pathlib.PurePosixPath(entry.name)
+                      if path.is_absolute() or any(k.startswith('.') for k in path.parts) or not (entry.isfile() or entry.isdir()):
+                          raise SystemExit('Недопустимый элемент в архиве')
+                      archive.extract(entry, site, filter='data')
+          page = site/'product-console.html'
+          def snapshot(body):
+              data = json.JSONDecoder().raw_decode(body.decode().split('const SNAPSHOT = ',1)[1])[0]
+              if data['repo']['owner']+'/'+data['repo']['name'] != os.environ['GITHUB_REPOSITORY']:
+                  raise SystemExit('Другой проект')
+              return data
+          snapshot(page.read_bytes())
+          raw = (root/'console/index.html').read_bytes()
+          data = snapshot(raw)
+          if data['brief']['basis'] != os.environ['GITHUB_SHA'] or data['brief']['schema'] != 1 or len(data['spine']) != 8:
+              raise SystemExit('Неполный снимок')
+          page.write_bytes(raw)
+          with open(os.environ['GITHUB_OUTPUT'],'a') as output:
+              print('digest='+hashlib.sha256(raw).hexdigest(),file=output)
+          PY
+      - if: steps.page.outputs.digest
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/previous-site
+          retention-days: 14
+  deploy:
+    name: ai-ops-console-publish
+    needs: build
+    if: needs.build.outputs.digest
+    runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
+    timeout-minutes: 8
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+      deployments: read
+    steps:
+      - name: Исключить перезапись более свежей публикации
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ needs.build.outputs.previous }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          [[ $(gh api "$repo/commits/$GITHUB_REF_NAME" --jq .sha) == "$GITHUB_SHA" ]]
+          for id in $(gh api "$repo/deployments?environment=github-pages&per_page=10" --jq '.[].id'); do
+            if [[ "$id" == "$PREVIOUS" ]]; then exit 0; fi
+            log=$(gh api "$repo/deployments/$id/statuses" --jq '.[0].log_url')
+            [[ "$log" == "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/"* ]]
+          done
+          exit 1
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Сверить опубликованную страницу
+        env:
+          PAGE: ${{ steps.deployment.outputs.page_url }}
+          EXPECTED: ${{ needs.build.outputs.digest }}
+        run: |
+          for attempt in {1..12}; do
+            if curl -fsSL --max-time 12 "${PAGE%/}/product-console.html?run=$GITHUB_RUN_ID-$attempt" -o "$RUNNER_TEMP/live.html" &&
+               echo "$EXPECTED  $RUNNER_TEMP/live.html" | sha256sum -c -; then exit 0; fi
+            sleep 5
+          done
+          exit 1
