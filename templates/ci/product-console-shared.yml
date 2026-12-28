@@ -15,7 +15,7 @@ jobs:
   build:
     name: ai-ops-console-build
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event.repository.private == false && vars.AI_OPS_CONSOLE_PAGES == 'shared'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -60,12 +60,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - if: steps.base.outputs.previous
+      - if: ${{ !vars.CI_RUNNER_LINUX && steps.base.outputs.previous }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
-      - if: steps.base.outputs.previous
+      - if: ${{ !vars.CI_RUNNER_LINUX && steps.base.outputs.previous }}
         run: python3 -m pip install PyYAML==6.0.3
+      - if: ${{ vars.CI_RUNNER_LINUX }}
+        run: python3 -I -c "import sys, yaml; assert sys.version_info >= (3, 12)"
       - id: page
         if: steps.base.outputs.previous
         name: Обновить только product-console.html
@@ -117,7 +119,7 @@ jobs:
     name: ai-ops-console-publish
     needs: build
     if: needs.build.outputs.digest
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_LINUX || 'ubuntu-latest' }}
     timeout-minutes: 8
     concurrency:
       group: github-pages

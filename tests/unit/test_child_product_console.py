@@ -777,6 +777,9 @@ def test_independent_console_is_explicit_and_no_release_gate(tmp_path, mode):
     if mode == "server":
         assert "AI_OPS_CONSOLE_SERVER == github.repository" in job["if"]
         assert set(doc["permissions"].values()) == {"read"}
+        assert "vars.AI_OPS_CONSOLE_RUNNER" in job["runs-on"]
+        assert "runner.environment != 'self-hosted'" in job["steps"][0]["if"]
+        assert "exit 1" in job["steps"][0]["run"]
         assert b"os.replace(tmp,target)" in raw
     else:
         assert "private == false" in job["if"] and "AI_OPS_CONSOLE_PAGES == 'shared'" in job["if"]
