@@ -232,7 +232,7 @@ def _evidence(root, path, criterion_ids, state):
     return {c["id"]: c for c in data["criteria"]}, freshness, raw
 
 
-def _row(root, criterion, claim, freshness, files):
+def _row(root, criterion, claim, freshness, files, change_contexts=None):
     located, problem = None, None
     source = str(claim.get("source") or "")
     quote = str(claim.get("quote") or "")
@@ -246,15 +246,16 @@ def _row(root, criterion, claim, freshness, files):
         body, q = acceptance_verify._norm(raw.decode("utf-8")), acceptance_verify._norm(quote)
         if len(q) < 4:
             problem = "цитата короче 4 символов"
-        elif claim.get("evidence", "present") == "absent":
-            problem = "отсутствие не подтверждается поиском цитаты"
+        elif str(claim.get("evidence") or "present").strip().lower() == "absent":
+            located, problem = acceptance_verify._ground_quote(quote, (change_contexts or {}).get(source, ""), root, source,
+                "absent", source_body=raw.decode("utf-8"))
         elif q in body:
             located = "file"
         else:
             problem = "цитата не найдена в указанном файле"
-    found = located == "file" and freshness != "stale"
+    found = located in ("file", "absence-proof") and freshness != "stale"
     return {"id": criterion["id"], "text": criterion["text"],
-            "implementation": {"status": "located_quote" if found else "unknown",
+            "implementation": {"status": ("located_absence" if located == "absence-proof" else "located_quote") if found else "unknown",
                                "source": source or None, "quote": quote or None,
                                "grounding": located, "reason": problem},
             "verification": {"status": "stale" if freshness == "stale" else "not_checked",
@@ -448,7 +449,7 @@ class _AttestedReview:
             row["next_action"] = "обновить прогон и независимое заключение для текущих входов"
             return
         status = ("accepted" if claim["status"] == "met" and row["verification"]["status"] == "confirmed"
-                  and row["implementation"]["status"] == "located_quote"
+                  and row["implementation"]["status"] in ("located_quote", "located_absence")
                   else "not_accepted" if claim["status"] == "unmet" or row["verification"]["status"] == "failed"
                   else "needs_decision")
         row["acceptance"] = {"status": status, "reviewer": self.reviewer,
@@ -565,7 +566,11 @@ def audit(root, requirements, base, head, evidence=None, *, verification=None,
     claims, freshness, evidence_bytes = _evidence(root, evidence, [c["id"] for c in criteria], before)
     changes = _git(root, "diff", "--no-ext-diff", "--no-textconv", "--no-renames",
                    "--name-status", "-z", base, head, "--").decode("utf-8").split("\0")
-    rows = [_row(root, c, claims.get(c["id"], {}), freshness, before["files"]) for c in criteria]
+    absence_sources = sorted({str(c["source"]) for c in claims.values()
+                              if str(c.get("evidence") or "present").strip().lower() == "absent"})
+    change_contexts = {source: _git(root, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", base, head,
+                                    "--", ":(literal)" + source).decode("utf-8") for source in absence_sources}
+    rows = [_row(root, c, claims.get(c["id"], {}), freshness, before["files"], change_contexts) for c in criteria]
     review = None
     trust_args = (verification, operator_review_sha256, writer_session)
     if any(value is not None for value in trust_args):
@@ -657,7 +662,8 @@ def main(argv=None):
     else:
         print(report["summary"] + "\n" + report["readiness_reason"])
         for row in report["criteria"]:
-            basis = "цитата найдена" if row["implementation"]["status"] == "located_quote" else "основание не установлено"
+            basis = {"located_quote": "цитата найдена", "located_absence": "удаление фрагмента из полного файла подтверждено"}.get(
+                row["implementation"]["status"], "основание не установлено")
             behavior = {"confirmed": "поведение проверено в указанной среде", "partial": "поведение проверено частично",
                         "failed": "проверка поведения не пройдена", "stale": "подтверждение устарело"}.get(
                             row["verification"]["status"], "поведение не проверено")
