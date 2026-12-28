@@ -52,6 +52,67 @@ def test_no_version_refuses_with_reason(tmp_path):
     assert p["stage"] == "refused" and "версия не найдена" in p["reason"]
 
 
+def test_explicit_json_manifest_supplies_release_version(tmp_path):
+    root = _child(tmp_path, {"enabled": True, "version_file": "dist/kit-release.json"},
+                  VERSION="9.9.9\n")
+    manifest = root / "dist" / "kit-release.json"
+    manifest.parent.mkdir()
+    manifest.write_text('{"schemaVersion": 1, "version": "0.1.0-rc.16", "files": {}}', encoding="utf-8")
+    result = cr.plan(root, tag_exists=False)
+    assert (result["stage"], result["version"], result["tag"], result["version_source"]) == (
+        "checks", "0.1.0-rc.16", "v0.1.0-rc.16", "dist/kit-release.json")
+    assert cr.plan(root, tag_exists=True)["stage"] == "idle"
+    (root / "VERSION").unlink()
+    assert cr.version_of(root)[0] is None
+
+
+@pytest.mark.parametrize("manifest", [
+    None,
+    b'\xff',
+    b'{"schemaVersion":1,"version":',
+    b'{"schemaVersion":1,"version":"1.2.3","other":NaN}',
+    b'{"schemaVersion":1,"version":"1.2.3","version":"2.3.4"}',
+    b'{"schemaVersion":2,"version":"1.2.3"}',
+    b'{"schemaVersion":true,"version":"1.2.3"}',
+    b'{"schemaVersion":1,"version":{"value":"1.2.3"}}',
+    b'{"schemaVersion":1,"version":"01.2.3-rc.1"}',
+    b'{"schemaVersion":1,"version":"1.2.3-rc.01"}',
+    b'{"schemaVersion":1,"version":"1.2.3-rc..1"}',
+    b'{"schemaVersion":1,"version":"v1.2.3"}',
+])
+def test_invalid_json_manifest_refuses_without_falling_back(tmp_path, manifest):
+    root = _child(tmp_path, {"enabled": True, "version_file": "kit-release.json"}, VERSION="9.9.9")
+    if manifest is not None:
+        (root / "kit-release.json").write_bytes(manifest)
+    result = cr.plan(root, tag_exists=False)
+    assert result["stage"] == "refused" and result["needed"] is False and "tag" not in result
+    assert "kit-release.json" in result["reason"]
+
+
+@pytest.mark.parametrize("declared", [None, "/outside.json", "../outside.json", "C:\\outside.json", ".git/info.json"])
+def test_explicit_version_path_refuses_unsafe_input(tmp_path, declared):
+    root = _child(tmp_path, {"enabled": True, "version_file": declared}, VERSION="9.9.9")
+    result = cr.plan(root, tag_exists=False)
+    assert result["stage"] == "refused" and "release.version_file" in result["reason"]
+
+
+def test_explicit_json_manifest_refuses_symlinked_directory(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    external = tmp_path / "external"
+    external.mkdir()
+    (external / "kit-release.json").write_text('{"schemaVersion":1,"version":"1.2.3"}', encoding="utf-8")
+    try:
+        (root / "linked").symlink_to(external, target_is_directory=True)
+    except OSError:
+        if os.name != "nt":
+            raise
+        pytest.skip("directory symlinks unavailable on this Windows host")
+    _child(root, {"enabled": True, "version_file": "linked/kit-release.json"})
+    result = cr.plan(root, tag_exists=False)
+    assert result["stage"] == "refused" and "release.version_file" in result["reason"]
+
+
 def _profile(test="pytest", **extra):
     return {"stacks": [{"language": "python", "commands": {"test": test, "build": None}, **extra}]}
 
