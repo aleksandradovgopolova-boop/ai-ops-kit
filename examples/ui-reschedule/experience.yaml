@@ -1,0 +1,26 @@
+id: visit
+title: Перенос записи
+user_goal: Перенести ремонт без потери текущего времени до подтверждения
+context: Опаздываю в веломастерскую
+roles: [{name: Клиент, views: [visit]}]
+flow:
+  - {step: 1, action: Сверить запись, screen: visit, state: default}
+  - {step: 2, action: Выбрать время и подтвердить, screen: visit, state: success}
+screens: [{id: visit, name: Запись, components: [fieldset, radio, button]}]
+states:
+  - {name: default, condition: Время доступно, visual: Три варианта}
+  - {name: loading, condition: Загрузка, visual: Статус без формы}
+  - {name: empty, condition: Нет окон, visual: Старая запись сохранена}
+  - {name: error, condition: Сбой переноса, visual: Повтор без потери выбора}
+  - {name: success, condition: Перенос подтверждён, visual: Талон с новым временем}
+microcopy: {submit: Перенести запись}
+responsive:
+  - {name: mobile, min_width: 360, layout: Столбец}
+  - {name: tablet, min_width: 768, layout: Два столбца}
+  - {name: desktop, min_width: 1280, layout: Два столбца}
+accessibility: [Клавиатура, Видимый фокус, Объявление результата]
+components: [fieldset, radio, button]
+tokens: {color: info.600, spacing: spacing.4}
+analytics: []
+open_questions: ["Сколько окон обычно свободно?"]
+tradeoffs: [Явный выбор занимает больше места чем список]
