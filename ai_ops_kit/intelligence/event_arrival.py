@@ -47,6 +47,7 @@ runtime, NOT declared». Теперь оно строится из факта �
 `intelligence` — инвариант трёх колец не нарушен, доказательство «поставляется вниз».
 
 Использование:
+    event_arrival.py --local-qa DIR REVISION RUN START END  # synthetic, см. local_event_qa
     event_arrival.py [child_root] [--json]
     event_arrival.py [child_root] --evidence [--json]
     event_arrival.py [child_root] --gate [--json]     # оценить гейт машинным доказательством
@@ -281,6 +282,9 @@ def render(rep: dict) -> str:
 
 
 def main(argv):
+    if "--local-qa" in argv[1:]:
+        from ai_ops_kit.intelligence import local_event_qa
+        return local_event_qa.main(argv[2:]) if argv[1] == "--local-qa" else 2
     root = "."
     js = "--json" in argv
     want_evidence = "--evidence" in argv
