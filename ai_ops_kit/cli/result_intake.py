@@ -39,7 +39,7 @@ def _selected_candidates(report, selected):
         trace = candidate["audit_evidence"]
         row = rows[trace["criterion_id"]]
         implementation = row["implementation"]
-        located = implementation["status"] == "located_quote"
+        located = implementation["status"] in ("located_quote", "located_absence")
         candidates.append({**candidate, "audit_evidence": {
             **trace, "base": report["base"], "criterion_text": row["text"],
             "implementation": {"status": implementation["status"],
