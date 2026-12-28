@@ -140,3 +140,43 @@ def test_cli_render_exits_zero(tmp_path: Path):
         at="2026-12-14T07:00:00Z",
     )
     assert cve.main(["--path", str(path), "render"]) == 0
+
+
+def test_render_separates_delivery_from_explicit_acceptance(tmp_path):
+    journal, report = _path(tmp_path), tmp_path / "report.md"
+    cve.record_work_start(journal, work_id="w", request_id="r", project="demo",
+                          kit_sha="abc", at="2026-12-14T10:00:00+01:00")
+    cve.record_attempt(journal, work_id="w", attempt_id="retry", at="2026-12-14T09:01:00Z")
+    for kind in (cve.KIND_PR_OPENED, cve.KIND_PR_MERGED):
+        cve.record_delivery(journal, work_id="w", repo="org/demo", pr_number=1,
+                            kind=kind, at="2026-12-14T09:02:00Z")
+    cve.record_acceptance(journal, work_id="w", decision="accepted", mode="owner_explicit",
+                          at="2026-12-14T09:03:00Z")
+    before = journal.read_bytes()
+    assert cve.main(["--path", str(journal), "render", "--out", str(report)]) == 0
+    text = report.read_text(encoding="utf-8")
+    assert "org/demo#1: 2026-12-14T09:02:00Z→2026-12-14T09:02:00Z (0.0)" in text
+    assert "| 180.0 | ok |" in text
+    assert journal.read_bytes() == before
+
+
+@pytest.mark.parametrize("mode, decision, end", [
+    ("owner_delegated", "accepted", "2026-12-14T10:00:00Z"),
+    ("owner_explicit", "rejected", "2026-12-14T10:00:00Z"),
+    ("owner_explicit", "accepted", "2026-12-14T10:00:00"),
+    ("owner_explicit", "accepted", "2026-12-14T08:00:00Z"),
+])
+def test_render_requires_explicit_acceptance_and_ordered_instants(mode, decision, end):
+    slot = {"t0": "2026-12-14T09:00:00Z",
+            "acceptance": {"mode": mode, "decision": decision, "at": end}}
+    assert "| unknown | ok |" in cve.render_summary_rows({"w": slot})
+
+
+def test_dispute_withholds_both_intervals():
+    start, end = "2026-12-14T09:00:00Z", "2026-12-14T10:00:00Z"
+    slot = {"t0": start, "disputes": [{"field": "at"}], "metrics_ok_for_speedup": False,
+            "prs": {"demo#1": {"opened_at": start, "merged_at": end}},
+            "acceptance": {"mode": "owner_explicit", "decision": "accepted", "at": end}}
+    text = cve.render_summary_rows({"w": slot})
+    assert f"→{end} (unknown)" in text
+    assert f"@ {end} | unknown |" in text

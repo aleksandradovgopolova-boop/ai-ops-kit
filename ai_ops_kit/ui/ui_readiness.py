@@ -95,10 +95,10 @@ def assess(child_root):
         from ai_ops_kit.ui import storybook_adapter as _sb
         bundle = _sb.build_bundle(root)
         per_status = {
-            "story_index": "present" if (bundle.get("story_index") or bundle.get("components")) else "absent",
-            "interaction": (bundle.get("interaction") or {}).get("status", "not_run"),
-            "a11y": (bundle.get("a11y") or {}).get("status", "not_run"),
-            "visual": (bundle.get("visual") or {}).get("status", "not_run"),
+            "story_index": "present" if bundle["storybook"]["build_status"] == "pass" else "absent",
+            "interaction": (bundle.get("interaction_tests") or {}).get("status", "not_run"),
+            "a11y": (bundle.get("accessibility") or {}).get("status", "not_run"),
+            "visual": (bundle.get("visual_regression") or {}).get("status", "not_run"),
         }
         evidence_present = any(per_status[k] in ("pass", "fail") for k in ("interaction", "a11y", "visual"))
     # Причина подавления (срез ратчета, 2026-08-12): это ПРАВИЛЬНЫЙ образец. Отказ не прячется —
@@ -110,7 +110,7 @@ def assess(child_root):
 
     if not config_dir and not dep:
         maturity = "absent"
-    elif static_build and evidence_present:
+    elif static_build and per_status["story_index"] == "present" and evidence_present:
         maturity = "verified"
     elif build_script or dep:
         maturity = "runnable"
@@ -121,7 +121,7 @@ def assess(child_root):
         "absent": "Storybook не настроен. Кит предлагает шаблон (script_template) — установку зависимостей делает ВЛАДЕЛЕЦ.",
         "configured": "Есть конфиг/зависимость, но нет build-скрипта. Добавьте build-storybook + evidence-скрипты (script_template).",
         "runnable": "Можно собрать evidence. Прогоните build + interaction/axe/visual, чтобы получить verified.",
-        "verified": "UI-evidence собирается — адаптер строит реальный UIEvidenceBundle. Готово.",
+        "verified": "VERIFIED подтверждает только наличие отчёта. Сверьте результаты и версию проверенного кода.",
     }[maturity]
     return {"kind": "UIReadiness", "storybook_maturity": maturity,
             "signals": {"config_dir": config_dir, "storybook_dep": dep, "build_script": build_script,
@@ -187,7 +187,7 @@ def _fmt(a):
     L.append("  сигналы: config=%s dep=%s build_script=%s static_build=%s" %
              (s["config_dir"], s["storybook_dep"], s["build_script"], s["static_build"]))
     es = a["evidence_status"]
-    L.append("  evidence (честно): story_index=%s interaction=%s a11y=%s visual=%s" %
+    L.append("  Локальные отчёты (актуальность не проверена): story_index=%s interaction=%s a11y=%s visual=%s" %
              (es["story_index"], es["interaction"], es["a11y"], es["visual"]))
     L.append("  → " + a["recommendation"])
     # Превью Storybook в PR (CI-артефакт статической сборки, без внешнего хостинга/секретов): честно
