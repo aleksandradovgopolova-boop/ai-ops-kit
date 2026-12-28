@@ -64,6 +64,50 @@ class TestPlanReadBoundary:
         assert len(reads) == 1
         assert work_view.project_work("w", tmp_path)["title"] == "Новый план"
 
+    @pytest.mark.parametrize("source,trace", [
+        ("writer-claim", {"criterion_id": "AC-1"}),
+        ("external-result-audit", "malformed"),
+        ("external-result-audit", None),
+    ])
+    def test_unrecognized_trace_is_not_projected_as_audit(self, tmp_path, source, trace):
+        _write(tmp_path / "planning/plan.yaml", {"work": [{"id": "w", "status": "todo",
+            "source": source, "audit_evidence": trace}]})
+        view = work_view.project_work("w", tmp_path)
+        assert view["audit_trace"] is None
+        assert view["status"] == "todo" and not view["evidence"]
+
+    def test_legacy_trace_does_not_invent_observation_or_acceptance(self, tmp_path):
+        _write(tmp_path / "planning/plan.yaml", {"work": [{"id": "w", "source": "external-result-audit",
+            "audit_evidence": {"criterion_id": "AC-1", "head": "historical"}}]})
+        view = work_view.project_work("w", tmp_path)
+        trace = view["audit_trace"]
+        assert trace["recorded"] == {"criterion_id": "AC-1", "head": "historical"}
+        assert trace["verified"] is False and trace["freshness"] == "not_revalidated"
+
+    def test_manual_plan_claim_never_authenticates_or_opens_recorded_sources(self, tmp_path, monkeypatch):
+        outside = tmp_path.parent / (tmp_path.name + "-witness")
+        outside.write_text("unchanged", encoding="utf-8")
+        plan = tmp_path / "planning/plan.yaml"
+        _write(plan, {"work": [{"id": "w", "status": "todo", "source": "external-result-audit",
+            "audit_evidence": {"criterion_id": "AC-1", "head": "another-project-revision",
+                "implementation": {"source": str(outside)},
+                "verification": {"status": "confirmed", "exit_code": 0},
+                "acceptance": {"status": "accepted"}, "unexpected": "not a supported field"}}]})
+        before = plan.read_bytes()
+        original = Path.read_text
+        def read(path, *args, **kwargs):
+            assert path != outside, "recorded sources must not be read by projection"
+            return original(path, *args, **kwargs)
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "read_text", read)
+            view = work_view.project_work("w", tmp_path)
+        trace = view["audit_trace"]
+        assert trace["provenance"] == "unverified_plan_record" and trace["verified"] is False
+        assert trace["freshness"] == "not_revalidated"
+        assert "unexpected" not in trace["recorded"]
+        assert view["status"] == "todo" and not view["evidence"]
+        assert plan.read_bytes() == before and outside.read_text() == "unchanged"
+
     def test_next_projection_reads_actual_rewritten_plan(self, tmp_path):
         plan = tmp_path / "planning" / "plan.yaml"
         _write(plan, {"work": [{"id": "w", "title": "До", "status": "todo"}]})
