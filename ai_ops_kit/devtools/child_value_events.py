@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ai_ops_kit.devtools.workitem_trace import _duration
+
 KIND_START = "work_start"
 KIND_ATTEMPT = "attempt"
 KIND_PR_OPENED = "pr_opened"
@@ -339,11 +341,19 @@ def project_works(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return works
 
 
+def _elapsed(slot: dict[str, Any], start: Any, end: Any) -> str:
+    """Календарные секунды, включая ожидание. Не измеряет активное время."""
+    if slot.get("disputes") or not slot.get("metrics_ok_for_speedup", True):
+        return "unknown"
+    seconds = _duration(start, end)
+    return str(seconds) if seconds is not None else "unknown"
+
+
 def render_summary_rows(works: dict[str, dict[str, Any]]) -> str:
     """Строки таблицы сводки журнала (без заголовка документа)."""
     lines = [
-        "| work_id | request / T0 | project / Kit-SHA | PR open→merge | acceptance | speedup |",
-        "|---|---|---|---|---|---|",
+        "| work_id | request / T0 | project / Kit-SHA | PR open→merge (с) | acceptance | T0→явная приёмка (с) | speedup |",
+        "|---|---|---|---|---|---|---|",
     ]
     for wid in sorted(works):
         slot = works[wid]
@@ -356,9 +366,13 @@ def render_summary_rows(works: dict[str, dict[str, Any]]) -> str:
             pr = slot["prs"][key]
             opened = pr.get("opened_at") or "?"
             merged = pr.get("merged_at") or "open"
-            pr_bits.append(f"{key}: {opened}→{merged}")
+            elapsed = _elapsed(slot, pr.get("opened_at"), pr.get("merged_at"))
+            pr_bits.append(f"{key}: {opened}→{merged} ({elapsed})")
         prs = "; ".join(pr_bits) if pr_bits else "—"
         acc = slot.get("acceptance")
+        until_accepted = "unknown"
+        if acc and acc.get("mode") == "owner_explicit" and acc.get("decision") == "accepted":
+            until_accepted = _elapsed(slot, slot.get("t0"), acc.get("at"))
         if acc:
             acceptance = f"{acc.get('decision')} ({acc.get('mode')}) @ {acc.get('at')}"
         else:
@@ -371,7 +385,7 @@ def render_summary_rows(works: dict[str, dict[str, Any]]) -> str:
             ) or DISPUTE_MARK
             speedup = f"**{DISPUTE_MARK}** ({reasons})"
         lines.append(
-            f"| {wid} | {request} / {t0} | {project} / `{kit}` | {prs} | {acceptance} | {speedup} |"
+            f"| {wid} | {request} / {t0} | {project} / `{kit}` | {prs} | {acceptance} | {until_accepted} | {speedup} |"
         )
     return "\n".join(lines) + "\n"
 
