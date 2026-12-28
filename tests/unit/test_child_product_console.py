@@ -745,3 +745,58 @@ def test_child_metrics_modal_preserves_semantic_underscores_in_generated_page(tm
 ])
 def test_console_plain_text_removes_pairs_without_rewriting_code_or_formulas(text, expected):
     assert build_data._demd(text) == expected
+
+
+@pytest.mark.parametrize("mode", ["server", "shared"])
+def test_independent_console_is_explicit_and_no_release_gate(tmp_path, mode):
+    import yaml
+
+    workflows = tmp_path / ".github/workflows"
+    if mode == "shared":
+        with pytest.raises(ValueError, match="pages.yml"):
+            build_data.enable_refresh(tmp_path, mode)
+        workflows.mkdir(parents=True)
+        (workflows / "pages.yml").write_text("uses: actions/deploy-pages@v5")
+        with pytest.raises(ValueError, match="product-console.html"):
+            build_data.enable_refresh(tmp_path, mode)
+        assert build_data.child_console(tmp_path, None) == 0
+    assert build_data.enable_refresh(tmp_path, mode) == 0
+    publisher = workflows / "product-console.yml"
+    raw = publisher.read_bytes()
+    assert build_data.enable_refresh(tmp_path, mode) == 0 and publisher.read_bytes() == raw
+    doc = yaml.safe_load(raw)
+    triggers = doc.get("on", doc.get(True))
+    assert set(triggers) == {"push", "schedule", "workflow_dispatch"}
+    assert triggers["push"]["branches"] == ["main"]
+    job = doc["jobs"]["build"]
+    assert "needs" not in job and "default_branch" in job["if"]
+    assert b"DEPLOY_ENABLED" not in raw and b"secrets." not in raw
+    for step in job["steps"]:
+        if "run" in step:
+            subprocess.run(["bash", "-n"], input=step["run"], text=True, check=True)
+    if mode == "server":
+        assert "AI_OPS_CONSOLE_SERVER == github.repository" in job["if"]
+        assert set(doc["permissions"].values()) == {"read"}
+        assert "vars.AI_OPS_CONSOLE_RUNNER" in job["runs-on"]
+        assert "runner.environment != 'self-hosted'" in job["steps"][0]["if"]
+        assert "exit 1" in job["steps"][0]["run"]
+        assert b"os.replace(tmp,target)" in raw
+    else:
+        assert "private == false" in job["if"] and "AI_OPS_CONSOLE_PAGES == 'shared'" in job["if"]
+        assert set(job["permissions"].values()) == {"read"}
+        assert doc["jobs"]["deploy"]["needs"] == "build"
+    publisher.write_bytes(b"custom")
+    with pytest.raises(ValueError, match="владельцем"):
+        build_data.enable_refresh(tmp_path, mode)
+    assert publisher.read_bytes() == b"custom"
+
+
+
+@pytest.mark.parametrize("mode", ["server", "shared"])
+def test_refresh_rejects_layout_without_overview(tmp_path, mode):
+    view = tmp_path / ".ai/project/product-console/view.json"
+    view.parent.mkdir(parents=True)
+    view.write_text('{"blocks":["metrics"]}')
+    with pytest.raises(ValueError, match="view.json.blocks"):
+        build_data.enable_refresh(tmp_path, mode)
+    assert not (tmp_path / ".github/workflows/product-console.yml").exists()
