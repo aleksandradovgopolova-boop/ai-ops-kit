@@ -410,7 +410,7 @@ STRONG_BASIS = {"absence-proof", "post-state", "file", "absence-refuted"}
 FILE_CONFIRMED_BASES = {"file", "absence-proof", "absence-refuted"}
 
 
-def _ground_quote(quote, change_context, work_root, source, evidence="present") -> tuple:
+def _ground_quote(quote, change_context, work_root, source, evidence="present", *, source_body=None) -> tuple:
     """Заземлить цитату, не объявляя этим критерий выполненным.
 
     present ищет текст результата, absent проверяет весь файл и связь удаления
@@ -420,7 +420,8 @@ def _ground_quote(quote, change_context, work_root, source, evidence="present") 
     q = _norm(quote)
     if len(q) < 4:
         return None, "цитата короче 4 символов — подтвердить нечем"
-    body, read_problem = _read_source(work_root, source)
+    # Внешний consumer уже проверил опись, тип/размер и bytes: повторно путь не открываем.
+    body, read_problem = (_read_source(work_root, source) if source_body is None else (source_body, None))
     src = str(source or "").strip()
     if body is None and ":" in src:
         if evidence == "absent":
