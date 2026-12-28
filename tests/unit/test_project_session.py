@@ -51,6 +51,8 @@ def test_current_session_missing_intake_is_recoverable_on_same_event(project, mo
     monkeypatch.chdir(project)
     args = ["run", "--runtime", "claude-code", "--session", "intake"]
     assert cli.main(args) == 2
+    message = hook("claude-code", {"cwd": str(project), "session_id": "intake", "hook_event_name": "SessionStart"})
+    assert "Уточни недостающие данные" in message["hookSpecificOutput"]["additionalContext"]
     assert sessions.begin(project, "claude-code", "intake", task["prompt"], "event")["request_id"] == task["request_id"]
     assert cli.main(args + ["--signals", '{"task_type":"quick","size":"small","risk":"low"}']) == 1
     assert sessions.load(project, "claude-code", "intake")["execution"]["prepared"]
@@ -196,6 +198,7 @@ def test_research_preparation_resumes_same_request_without_repeating_signals(pro
     assert not (project / "features" / feature / "run-report.json").exists()
     context = hook(runtime, {"cwd": str(project), "session_id": "resume-preparation", "hook_event_name": "SessionStart"})
     assert f"features/{feature}/spec.yaml" in context["hookSpecificOutput"]["additionalContext"]
+    assert "project_session run --autonomous" in context["hookSpecificOutput"]["additionalContext"]
     complete_prepared_spec(project, task)
     from ai_ops_kit.gates import preflight, spec_levels
     from ai_ops_kit.cli.ai_ops_cli import resolve_flags
@@ -208,6 +211,11 @@ def test_research_preparation_resumes_same_request_without_repeating_signals(pro
     assert (project / ".ai/runtime/process-observed").read_text(encoding="utf-8") == prompt
     assert sessions.load(project, runtime, "resume-preparation")["request_id"] == task["request_id"]
     assert sessions.verify(project, runtime, "resume-preparation")["accepted"]
+    context = hook(runtime, {"cwd": str(project), "session_id": "resume-preparation", "hook_event_name": "SessionStart"})
+    message = context["hookSpecificOutput"]["additionalContext"]
+    assert task["request_id"] in message and "(accepted)" in message
+    assert "project_session run" not in message
+    assert len((project / ".ai/runtime/process-calls.jsonl").read_text(encoding="utf-8").splitlines()) == 1
 
 
 @pytest.mark.parametrize("bad", ["missing", "broken", "empty", "declined-without-note"])
@@ -292,6 +300,10 @@ def test_prepared_session_cannot_bypass_guards(project, monkeypatch, case):
         claim = sessions.session_dir(project, "codex", "guards") / (task["request_id"] + ".execution-claim")
         claim.write_text("already started", encoding="utf-8")
         assert claim.is_file()
+        context = hook("codex", {"cwd": str(project), "session_id": "guards", "hook_event_name": "SessionStart"})
+        message = context["hookSpecificOutput"]["additionalContext"]
+        assert "исход" in message and "project_session run" not in message
+        assert claim.read_text(encoding="utf-8") == "already started"
         expected = 2
     elif case == "source-drift":
         (project / "unexpected-result.md").write_text("real source change", encoding="utf-8")
@@ -571,6 +583,11 @@ def test_native_not_ready_preserves_light_request_and_signals_before_claim(proje
     result=sessions.load(project,'codex','native-ready')
     assert result['status']=='accepted' and result['request_id']==task['request_id']
     assert result['blocker'] is None and result['next_step'] is None
+    context = hook("codex", {"cwd": str(project), "session_id": "native-ready", "hook_event_name": "SessionStart"})
+    message = context["hookSpecificOutput"]["additionalContext"]
+    assert "(accepted)" in message and "не подтверждена" not in message
+    assert sessions.load(project, "codex", "native-ready") == result
+    assert len((project / ".ai/runtime/process-calls.jsonl").read_text(encoding="utf-8").splitlines()) == 1
     # #1434: Codex снова готов — повод снят, в очереди inbox его больше нет.
     assert not [r for r in attention_bus.collect(project) if r['work_id']==task['request_id']]
     observed=json.loads((project/'.ai/runtime/process-calls.jsonl').read_text(encoding="utf-8").splitlines()[0])
