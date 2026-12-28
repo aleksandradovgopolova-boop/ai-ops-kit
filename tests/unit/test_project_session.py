@@ -552,7 +552,8 @@ def test_process_and_artifacts_are_created_before_acceptance(project):
     assert hook("codex", {"cwd": str(project), "session_id": "a", "hook_event_name": "Stop"}) == {}
 
 
-def test_native_not_ready_preserves_light_request_and_signals_before_claim(project, monkeypatch):
+@pytest.mark.parametrize("partial", [False, True])
+def test_native_not_ready_preserves_light_request_and_signals_before_claim(project, monkeypatch, partial):
     from ai_ops_kit.cli import project_session as cli
     from ai_ops_kit.providers import codex_native
     fixture_producer(project)
@@ -562,9 +563,15 @@ def test_native_not_ready_preserves_light_request_and_signals_before_claim(proje
         'ready':False,'provider':codex_native.NAME,'reason':'native hooks untrusted',
         'next_step':'Подтверди только подготовленный workspace штатным способом'})
     args=['run','--autonomous','--runtime','codex','--session','native-ready']
-    assert cli.main(args+['--signals','{"task_type":"quick","size":"small","risk":"low"}']) == 1
+    if partial:
+        assert cli.main(args + ["--signals", '{"task_type":"quick"}']) == 2
+        assert sessions.load(project, "codex", "native-ready")["intake"]["missing"]
+        assert cli.main(args + ["--signals", '{"size":"small","risk":"low"}']) == 1
+    else:
+        assert cli.main(args+['--signals','{"task_type":"quick","size":"small","risk":"low"}']) == 1
     saved=sessions.load(project,'codex','native-ready')
     assert saved['request_id']==task['request_id'] and saved['status']=='pending'
+    assert "intake" not in saved
     assert saved['blocker']=='native hooks untrusted'
     assert saved['provider_preparation']['signals']['size']=='small'
     # #1434: повод «Codex не готов» доходит до inbox через шину внимания, с причиной и одним шагом.
