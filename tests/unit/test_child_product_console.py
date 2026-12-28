@@ -786,3 +786,14 @@ def test_independent_console_is_explicit_and_no_release_gate(tmp_path, mode):
     with pytest.raises(ValueError, match="владельцем"):
         build_data.enable_refresh(tmp_path, mode)
     assert publisher.read_bytes() == b"custom"
+
+
+
+@pytest.mark.parametrize("mode", ["server", "shared"])
+def test_refresh_rejects_layout_without_overview(tmp_path, mode):
+    view = tmp_path / ".ai/project/product-console/view.json"
+    view.parent.mkdir(parents=True)
+    view.write_text('{"blocks":["metrics"]}')
+    with pytest.raises(ValueError, match="view.json.blocks"):
+        build_data.enable_refresh(tmp_path, mode)
+    assert not (tmp_path / ".github/workflows/product-console.yml").exists()

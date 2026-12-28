@@ -1737,6 +1737,8 @@ def enable_refresh(root: Path, mode: str) -> int:
     """Prepare a reviewed, opt-in workflow. Never change deployment settings."""
     if mode not in ("shared", "server"):
         raise ValueError("Неизвестный способ публикации")
+    if (child_view(root) or {}).get("blocks"):
+        raise ValueError("Автообновление требует стандартного порядка блоков без view.json.blocks")
     workflows = local_source(root, ".github/workflows")
     target = workflows / "product-console.yml"
     template = Path(__file__).resolve().parents[1] / f"templates/ci/product-console-{mode}.yml"
