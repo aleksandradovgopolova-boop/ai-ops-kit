@@ -552,6 +552,8 @@ def execute(root, runtime, session, signals, *, provider=None, request=None, tim
         akey = f"codex-not-ready:{task['request_id']}"
         from ai_ops_kit.lifecycle import attention_bus as _ab  # #1434: Codex-застревание → inbox
         if not readiness["ready"]:
+            # При resume intake читался бы раньше уже дополненных signals.
+            task.pop("intake", None)
             readiness["signals"] = dict(signals)
             task.update(provider_preparation=readiness, blocker=readiness["reason"],
                         next_step=readiness["next_step"])

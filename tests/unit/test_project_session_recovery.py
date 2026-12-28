@@ -1,12 +1,14 @@
 """Узкое pre-spawn восстановление: реальные локальные процессы, без моделей."""
 import errno
+import json
 import subprocess
 import sys
 
 import pytest
 
 from ai_ops_kit.lifecycle import project_session as sessions
-from test_project_session import project as _project_fixture
+from ai_ops_kit.cli.project_session import hook
+from test_project_session import fixture_producer, project as _project_fixture
 
 
 @pytest.fixture
@@ -159,3 +161,55 @@ def test_execute_invalid_timeout_precedes_native_readiness_and_claim(project, mo
     directory = sessions.session_dir(project, "codex", "bad-timeout")
     assert not list(directory.glob("*.execution-claim"))
     assert not list(directory.glob("process.*.log"))
+
+
+@pytest.mark.parametrize("partial", [False, True])
+def test_native_not_ready_preserves_light_request_and_signals_before_claim(project, monkeypatch, partial):
+    from ai_ops_kit.cli import project_session as cli
+    from ai_ops_kit.providers import codex_native
+    fixture_producer(project)
+    task = sessions.begin(project, 'codex', 'native-ready', 'Проверь готовый материал')
+    monkeypatch.chdir(project)
+    monkeypatch.setattr(codex_native,'readiness',lambda root: {
+        'ready':False,'provider':codex_native.NAME,'reason':'native hooks untrusted',
+        'next_step':'Подтверди только подготовленный workspace штатным способом'})
+    args=['run','--autonomous','--runtime','codex','--session','native-ready']
+    if partial:
+        assert cli.main(args + ["--signals", '{"task_type":"quick"}']) == 2
+        assert sessions.load(project, "codex", "native-ready")["intake"]["missing"]
+        assert cli.main(args + ["--signals", '{"size":"small","risk":"low"}']) == 1
+    else:
+        assert cli.main(args+['--signals','{"task_type":"quick","size":"small","risk":"low"}']) == 1
+    saved=sessions.load(project,'codex','native-ready')
+    assert saved['request_id']==task['request_id'] and saved['status']=='pending'
+    assert "intake" not in saved
+    assert saved['blocker']=='native hooks untrusted'
+    assert saved['provider_preparation']['signals']['size']=='small'
+    # #1434: повод «Codex не готов» доходит до inbox через шину внимания, с причиной и одним шагом.
+    from ai_ops_kit.lifecycle import attention_bus
+    pending_attention=attention_bus.collect(project)
+    stall=next(r for r in pending_attention if r['work_id']==task['request_id'])
+    assert stall['kind']==attention_bus.BLOCKED
+    assert 'native hooks untrusted' in stall['reason']
+    assert 'Подтверди только подготовленный workspace' in stall['reason']
+    assert not list(sessions.session_dir(project,'codex','native-ready').glob('*.execution-claim'))
+    assert not (project/'.ai/runtime/process-observed').exists()
+    context=hook('codex',{'cwd':str(project),'session_id':'native-ready','hook_event_name':'SessionStart'})
+    assert 'native hooks untrusted' in context['hookSpecificOutput']['additionalContext']
+    monkeypatch.setattr(codex_native,'readiness',lambda root:{'ready':True,'provider':codex_native.NAME})
+    assert cli.main(args)==0  # ни prompt, ни signals повторно не передавались
+    result=sessions.load(project,'codex','native-ready')
+    assert result['status']=='accepted' and result['request_id']==task['request_id']
+    assert result['blocker'] is None and result['next_step'] is None
+    context = hook("codex", {"cwd": str(project), "session_id": "native-ready", "hook_event_name": "SessionStart"})
+    message = context["hookSpecificOutput"]["additionalContext"]
+    assert "(accepted)" in message and "не подтверждена" not in message
+    assert sessions.load(project, "codex", "native-ready") == result
+    assert len((project / ".ai/runtime/process-calls.jsonl").read_text(encoding="utf-8").splitlines()) == 1
+    # #1434: Codex снова готов — повод снят, в очереди inbox его больше нет.
+    assert not [r for r in attention_bus.collect(project) if r['work_id']==task['request_id']]
+    observed=json.loads((project/'.ai/runtime/process-calls.jsonl').read_text(encoding="utf-8").splitlines()[0])
+    command=observed['command']
+    assert observed['provider']==codex_native.NAME
+    assert command[command.index('--provider')+1]==codex_native.NAME
+    assert (project/'.ai/runtime/process-observed').read_text(encoding="utf-8")=='Проверь готовый материал'

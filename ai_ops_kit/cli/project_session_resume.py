@@ -20,6 +20,34 @@ TIMEOUT = 30
 SNAPSHOT_LIMIT = 4 * 1024 * 1024
 
 
+@sessions.read_phase
+def pending_context(root, runtime, session, task):
+    # Сбой между созданием claim и записью running оставляет прежний pending.
+    claim = sessions.session_dir(root, runtime, session) / (task["request_id"] + ".execution-claim")
+    try:
+        info = claim.lstat()
+    except FileNotFoundError:
+        info = None
+    if info is not None:
+        return "Попытка исполнения уже закреплена. Проверь её исход, не повторяй запуск. "
+    if task.get("intake"):
+        return (task.get("next_step") or "") + " "
+    preparation = task.get("preparation") or {}
+    provider = task.get("provider_preparation") or {}
+    context = ""
+    if preparation:
+        context += f"Спецификация: {preparation['spec']}. "
+    if provider.get("ready") is False and not (preparation and preparation.get("ready") is False):
+        context += "Готовность native provider ещё не подтверждена; signals сохранены. "
+        context += (task.get("blocker") or "") + " "
+    elif preparation:
+        mode = " --autonomous" if preparation.get("mode") == "autonomous" else ""
+        context += f"Сигналы сохранены: project_session run{mode} можно продолжить без --signals. "
+    if task.get("next_step"):
+        context += task["next_step"] + " "
+    return context
+
+
 def record_prepared(root, task):
     """Восстановить факт подготовки из строго сверенных controller-артефактов, не ready."""
     from ai_ops_kit.engine import run_plan

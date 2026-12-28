@@ -417,13 +417,11 @@ def hook(runtime, payload):
         if task:
             context += (f"Сохранённая задача {task['request_id']} ({task['status']}). "
                         "Прочитай её из .ai/runtime/sessions/; перед продолжением проверь текущую привязку. ")
-            if task.get("preparation"):
-                context += (f"Спецификация: {task['preparation']['spec']}. "
-                            "Сигналы сохранены: project_session run можно продолжить без --signals. "
-                            + (task.get("next_step") or ""))
-            if task.get("provider_preparation"):
-                context += ("Готовность native provider ещё не подтверждена; signals сохранены. "
-                            + (task.get("blocker") or "") + " " + (task.get("next_step") or ""))
+            if task["status"] == "pending":
+                from ai_ops_kit.cli.project_session_resume import pending_context
+                context += pending_context(root, runtime, session, task)
+            elif task["status"] != "accepted" and task.get("next_step"):
+                context += task["next_step"] + " "
         elif runtime == "codex":
             context += ("Задача ещё не сохранена. Если host передал поручение как delegation без "
                         "UserPromptSubmit, сам сохрани дословный запрос через project_session intake "
