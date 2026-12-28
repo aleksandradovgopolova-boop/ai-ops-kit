@@ -1,1 +1,0 @@
-Security scan распознаёт реальные добавленные зависимости из корректного TOML с extras, markers, URL и вложенными Cargo/Poetry-таблицами, включая Poetry multi-constraint; прежний best-effort для некорректного TOML сохранён.
