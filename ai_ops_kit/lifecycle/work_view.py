@@ -173,6 +173,26 @@ def _evidence_refs(child_root: Path, work_id: str, workitem: dict | None) -> lis
     return out
 
 
+def _audit_trace(plan_item: dict) -> dict | None:
+    """История из плана, не повторная проверка пакета и не доверенная квитанция.
+
+    Даже вручную переписанный план остаётся только объявленной записью. Пути из
+    неё не открываются, поля статуса/evidence работы эта проекция не изменяет.
+    """
+    trace = plan_item.get("audit_evidence")
+    if plan_item.get("source") != "external-result-audit" or not isinstance(trace, dict):
+        return None
+    keys = ("local_scope_sha256", "criterion_id", "criterion_text", "requirements_sha256",
+            "base", "head", "input_fingerprint", "review_sha256", "verification_sha256",
+            "scenario", "source", "log_sha256", "implementation", "command_sha256",
+            "scenario_quote_sha256", "verification", "acceptance", "context", "observed_at",
+            "queue_decision")
+    return {"source": "planning/plan.yaml", "provenance": "unverified_plan_record",
+            "freshness": "not_revalidated", "verified": False,
+            "recorded": {key: trace[key] for key in keys if key in trace},
+            "note": "Историческая запись; исходные файлы, прогон и независимое решение заново не проверены."}
+
+
 def _load_json(path: Path):
     """Прочитать json read-only. Отсутствие/битость -> None (та же политика, что у `_load_yaml`:
     проекция не падает из-за одного недоступного приёмника, а честно говорит, что его нет)."""
@@ -472,6 +492,7 @@ def project_work(work_id, child_root) -> dict:
         "participants": participants,
         "artifacts": artifacts,
         "evidence": evidence,
+        "audit_trace": _audit_trace(pi),
         "decisions": decisions,
         # #565: хребет — прогоны, доставка (+PR), исход. Пусто/None = приёмник ничего не записал.
         "runs": runs,

@@ -1,5 +1,6 @@
 """Явное операторское решение после реального внешнего audit, не импорт отчёта."""
 import json
+import hashlib
 import shutil
 import subprocess
 import sys
@@ -82,6 +83,12 @@ def test_apply_changes_only_plan_and_preserves_trace_then_replay_is_dry(packet):
     assert trace["criterion_id"] == "REQ-ORDER" and trace["source"] == "check_behavior.py"
     assert trace["review_sha256"] == report["evidence"]["sha256"]
     assert trace["implementation"]["source"] == "filter.py"
+    assert trace["verification"] == {"status": "failed", "relevance": "covers", "exit_code": 1}
+    assert trace["acceptance"] == {
+        "status": "not_accepted",
+        "reviewer_sha256": hashlib.sha256(packet["review"]["reviewer"].encode()).hexdigest(),
+        "reviewed_at": report["evidence"]["reviewed_at"],
+    }
     assert trace["identity_automatically_verified"] is False
     assert trace["log_sha256"] == packet["review"]["criteria"][1]["behavior"]["log"]["sha256"]
     saved = (packet["root"] / "planning/plan.yaml").read_text()
@@ -94,6 +101,32 @@ def test_apply_changes_only_plan_and_preserves_trace_then_replay_is_dry(packet):
     assert repeated["candidate_intake"]["skipped_existing"] == [item["id"]]
     assert not repeated["candidate_intake"]["applied"] and not repeated["candidate_preview"]
     assert after == _inventory(packet["root"])
+    assert (packet["directory"] / "calls").read_text() == "2"
+
+
+def test_work_show_preserves_recorded_chain_without_revalidating_or_executing(packet):
+    cid = _candidate(packet)
+    run, report = _cli(packet, "--accept-candidate", cid, "--apply")
+    assert run.returncode == 1 and report["candidate_intake"]["applied"]
+    item = delivery_plan.load(packet["root"])["work"][-1]
+    before = _inventory(packet["root"].parent)
+    show = subprocess.run([sys.executable, "-B", "-m", "ai_ops_kit.cli.ai_ops_cli", "work",
+        "show", item["id"], str(packet["root"]), "--json"], cwd=KIT,
+        capture_output=True, text=True, timeout=20)
+    assert show.returncode == 0, show.stdout + show.stderr
+    view = json.loads(show.stdout)
+    trace = view["audit_trace"]
+    assert trace["provenance"] == "unverified_plan_record"
+    assert trace["freshness"] == "not_revalidated" and trace["verified"] is False
+    recorded = trace["recorded"]
+    for key in ("criterion_id", "criterion_text", "requirements_sha256", "local_scope_sha256",
+                "implementation", "source", "scenario", "verification", "context", "observed_at",
+                "verification_sha256", "log_sha256", "acceptance", "review_sha256", "queue_decision"):
+        assert recorded[key] == item["audit_evidence"][key]
+    assert view["status"] == "todo" and not view["evidence"]
+    assert "identity_authority" not in recorded and "identity_automatically_verified" not in recorded
+    assert packet["review"]["reviewer"] not in json.dumps(recorded)
+    assert before == _inventory(packet["root"].parent)
     assert (packet["directory"] / "calls").read_text() == "2"
 
 
