@@ -100,3 +100,20 @@ class TestCheck:
 class TestScriptTemplate:
     def test_no_deps_warning(self):
         assert "_note" in script_template()
+
+
+@pytest.mark.unit
+def test_empty_index_does_not_verify_even_with_reports(tmp_path):
+    (tmp_path / ".storybook").mkdir()
+    build = tmp_path / "storybook-static"
+    build.mkdir()
+    (build / "index.json").write_text('{"entries":{}}', encoding="utf-8")
+    reports = tmp_path / "test-results"
+    reports.mkdir()
+    (reports / "interaction.json").write_text('{"status":"pass"}', encoding="utf-8")
+    (reports / "axe.json").write_text('{"violations":[{"impact":"serious"}]}', encoding="utf-8")
+    result = assess(tmp_path)
+    assert result["evidence_status"] == {
+        "story_index": "absent", "interaction": "pass", "a11y": "fail", "visual": "not_run",
+    }
+    assert result["storybook_maturity"] == "configured"

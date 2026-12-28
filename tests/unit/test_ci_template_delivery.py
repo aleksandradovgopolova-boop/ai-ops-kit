@@ -489,17 +489,16 @@ def test_storybook_preview_caches_npm_only_with_lockfile():
     assert "hashFiles('**/package-lock.json'" in tpl, "кэш npm должен включаться только при lock-файле"
 
 
-def test_portable_selector_is_delivered_only_to_its_six_stock_workflows(tmp_path):
+def test_portable_selector_is_delivered_only_to_applicable_stock_workflows(tmp_path):
     inst = _installer(tmp_path)
-    served = tmp_path / "served"
-    (served / ".github/workflows").mkdir(parents=True)
-    (served / ".ai/runtime").mkdir(parents=True)
+    served = _served_child(tmp_path, ui=True)
     assert not list((served / ".github/workflows").iterdir())
     inst._ci_setup().sync_ci_workflows(served)
     actual = {p.name: p.read_bytes() for p in (served / ".github/workflows").glob("*.yml")}
     selected = {name for name, raw in actual.items() if b"vars.CI_RUNNER_PORTABLE" in raw}
     assert selected == {"ai-ops-codeql.yml", "ai-ops-feature-catalog.yml", "ai-ops-feature-coverage.yml",
-                        "ai-ops-lint.yml", "ai-ops-secret-scan.yml", "ai-ops-validate.yml"}
+                        "ai-ops-lint.yml", "ai-ops-secret-scan.yml", "ai-ops-validate.yml",
+                        "ai-ops-storybook-preview.yml"}
     for name in selected:
         assert actual[name] == (KIT / "templates/ci" / name).read_bytes()
     inst._ci_setup().sync_ci_workflows(served)
