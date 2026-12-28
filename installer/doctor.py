@@ -138,6 +138,14 @@ def _doctor_provenance_clean(dprint):
     return False
 
 
+def _ui_maturity_line(maturity):
+    hint = {
+        "absent": "  — не UI-продукт? тогда норма (не маскируем)",
+        "verified": " — есть отчёт, сверьте результаты",
+    }.get(maturity, "")
+    return f"ui-evidence (Storybook): {maturity}{hint}   → `./ai-ops ui-status` для деталей"
+
+
 def cmd_doctor(argv=()):
     inst, avail = _core().installed_version(), _core().pkg_version()
     ok = True
@@ -277,11 +285,7 @@ def cmd_doctor(argv=()):
             sys.path.insert(0, str(_root))
     try:
         from ai_ops_kit.ui import ui_readiness
-        _m = ui_readiness.assess(".")["storybook_maturity"]
-        _dprint(f"ui-evidence (Storybook): {_m}"
-              + ("  — не UI-продукт? тогда норма (не маскируем)" if _m == "absent" else "")
-              + (" — есть отчёт, сверьте результаты" if _m == "verified" else "")
-              + "   → `./ai-ops ui-status` для деталей")
+        _dprint(_ui_maturity_line(ui_readiness.assess(".")["storybook_maturity"]))
     except Exception as _e:  # noqa: BLE001 — недоступность readiness не роняет doctor
         _dprint(f"ui-evidence (Storybook): недоступно ({_e})")
     # v3.12.0 Startup Context Budget: полнота обязательных документов контекста репозитория.
