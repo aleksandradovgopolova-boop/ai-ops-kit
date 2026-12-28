@@ -569,3 +569,49 @@ def test_product_overview_widgets(tmp_path, dashboard_data, width, height):
     })()"""
     assert measure_in_chrome(chrome, page, width, height, probe) == {
         "count": 10, "artifacts": 8, "live": True, "fits": True, "mismatch": True}
+
+
+@pytest.mark.parametrize("width", [360, 1280])
+def test_search_can_widen_scope_without_losing_query(tmp_path, dashboard_data, width):
+    chrome = next((p for name in ("google-chrome", "chromium", "chromium-browser",
+                                 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+                   if (p := shutil.which(name))), None)
+    if not chrome:
+        pytest.skip("Требуется Chrome")
+    data = dict(dashboard_data)
+    build_data.attach_overview(ROOT, data)
+    rows = [["Первая", "Тесты", "", ""], ["Вторая", "Ревью отчёта", "", ""]]
+    data["brief"].update(catalog=rows, route=rows)
+    page = tmp_path / "search.local.html"
+    shutil.copyfile(ROOT / "dashboard/index.html", page)
+    assert build_data.sync_snapshot(page, data) == 1
+    probe = """(async()=>{
+      while(document.readyState!=="complete")await new Promise(requestAnimationFrame);
+      const q=s=>document.querySelector(s), result=[];
+      for(const panel of ["abilities","plan"]){
+        const trigger=q('[data-modal="panel:'+panel+'"]');
+        trigger.focus();trigger.click();
+        await new Promise(requestAnimationFrame);
+        const input=q(".findList"), group=q(".chooseGroup");
+        const search=text=>{input.value=text;input.dispatchEvent(new Event("input"))};
+        group.value="Первая";
+        search("отчет РЕВЬЮ");
+        const action=q(".widenSearch");
+        const filtered=group.value==="Первая"&&!q(".matchRow");
+        const count=q("#other-matches")?.textContent;
+        if(action){action.focus();action.click()}
+        const found=q(".matchRow strong")?.textContent;
+        const preserved=input.value==="отчет РЕВЬЮ"&&!group.value&&document.activeElement===input;
+        group.value="Первая";search("неизвестно");
+        const empty=!q(".widenSearch")&&!q(".matchRow");
+        q(".clearList").click();
+        const reset=!input.value&&!group.value&&document.querySelectorAll(".matchRow").length===2;
+        document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+        result.push({filtered,count,found,preserved,empty,reset,returned:document.activeElement===trigger});
+      }
+      return result;
+    })()"""
+    abilities, plan = measure_in_chrome(chrome, page, width, 800, probe)
+    expected = dict(filtered=True, found="Ревью отчёта", preserved=True, empty=True, reset=True, returned=True)
+    assert abilities == dict(expected, count="В других группах найдено: 1")
+    assert plan == dict(expected, count="В других разделах найдено: 1")
