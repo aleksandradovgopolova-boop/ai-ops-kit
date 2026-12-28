@@ -180,3 +180,47 @@ def test_dispute_withholds_both_intervals():
     text = cve.render_summary_rows({"w": slot})
     assert f"→{end} (unknown)" in text
     assert f"@ {end} | unknown |" in text
+
+
+@pytest.fixture
+def owner_decision(tmp_path):
+    """Синтетический пример с 10 минутами календарного времени."""
+    path = _path(tmp_path)
+    cve.record_work_start(path, work_id="demo", request_id="r", project="demo",
+                          kit_sha="abc", at="2026-12-14T10:00:00Z")
+    return path, ["--path", str(path), "record-owner-decision", "--work-id", "demo",
+                  "--decision", "accepted", "--at", "2026-12-14T10:10:00Z",
+                  "--decision-ref", "review-1", "--result-ref", "artifact-1"]
+
+
+@pytest.mark.parametrize("minutes", [None, 0, 4])
+def test_owner_decision_roundtrip_preserves_measured_and_unknown(owner_decision, minutes):
+    path, args = owner_decision
+    if minutes is not None:
+        args += ["--owner-minutes", str(minutes)]
+    assert cve.main(args) == 0
+    rows = cve.load_events(path)
+    assert len(rows) == 2 and rows[-1].get("owner_minutes") == minutes
+    text = cve.render_summary_rows(cve.project_works(rows))
+    expected = minutes if minutes is not None else "unknown"
+    assert f"[решение review-1, результат artifact-1] | {expected} | 600.0 |" in text
+
+
+def test_owner_decision_replay_and_conflict_do_not_append(owner_decision):
+    path, args = owner_decision
+    assert cve.main(args + ["--owner-minutes", "4"]) == 0
+    before = path.read_bytes()
+    assert cve.main(args + ["--owner-minutes", "4"]) == 0
+    assert cve.main(args + ["--owner-minutes", "5"]) == 2
+    assert path.read_bytes() == before
+
+
+def test_owner_minutes_require_valid_source_and_duration(owner_decision):
+    path, args = owner_decision
+    before = path.read_bytes()
+    assert cve.main(args + ["--owner-minutes", "11"]) == 2
+    assert cve.main(args[:-1] + ["not|a-ref"]) == 2
+    with pytest.raises(cve.ChildValueEventsError):
+        cve.record_acceptance(path, work_id="demo", mode="owner_explicit", decision="accepted",
+                              at="2026-12-14T10:10:00Z", owner_minutes=4)
+    assert path.read_bytes() == before
