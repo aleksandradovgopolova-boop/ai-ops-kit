@@ -179,7 +179,7 @@ def test_dispute_withholds_both_intervals():
             "acceptance": {"mode": "owner_explicit", "decision": "accepted", "at": end}}
     text = cve.render_summary_rows({"w": slot})
     assert f"→{end} (unknown)" in text
-    assert f"@ {end} | unknown |" in text
+    assert f"@ {end} | unknown | unknown |" in text
 
 
 @pytest.fixture
@@ -210,6 +210,8 @@ def test_owner_decision_replay_and_conflict_do_not_append(owner_decision):
     path, args = owner_decision
     assert cve.main(args + ["--owner-minutes", "4"]) == 0
     before = path.read_bytes()
+    assert cve.main(args + ["--owner-minutes", "4"]) == 0
+    args[args.index("--at") + 1] = "2026-12-14T11:10:00+01:00"
     assert cve.main(args + ["--owner-minutes", "4"]) == 0
     assert cve.main(args + ["--owner-minutes", "5"]) == 2
     assert path.read_bytes() == before

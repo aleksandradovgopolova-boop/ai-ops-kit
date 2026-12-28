@@ -282,7 +282,8 @@ def record_acceptance(
         same_ref = decision_ref is not None and row.get("decision_ref") == decision_ref
         same_time = row.get("at") == at or _duration(row.get("at"), at) == 0
         if same_ref or (row.get("mode") == mode and same_time):
-            if ("decision_ref" in event or "decision_ref" in row) and row != event:
+            comparable = {**row, "at": at} if same_time else row
+            if ("decision_ref" in event or "decision_ref" in row) and comparable != event:
                 raise ChildValueEventsError("решение или сведения о приёмке расходятся с журналом")
             if row.get("decision") == decision:
                 return {"status": "unchanged", "event": row}
