@@ -186,7 +186,7 @@ def _audit_trace(plan_item: dict) -> dict | None:
             "base", "head", "input_fingerprint", "review_sha256", "verification_sha256",
             "scenario", "source", "log_sha256", "implementation", "command_sha256",
             "scenario_quote_sha256", "verification", "acceptance", "context", "observed_at",
-            "queue_decision")
+            "queue_decision", "completion_claim", "follow_up_kind", "semantic_gap")
     return {"source": "planning/plan.yaml", "provenance": "unverified_plan_record",
             "freshness": "not_revalidated", "verified": False,
             "recorded": {key: trace[key] for key in keys if key in trace},

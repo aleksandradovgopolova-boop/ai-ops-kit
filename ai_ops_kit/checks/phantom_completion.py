@@ -378,3 +378,25 @@ def render(rep: dict) -> list:
     for w in rep["warnings"]:
         lines.append(f"  - {w['source']}:{w['line']} без кода — {w['reason']}")
     return lines
+
+
+def reviewed_claims(rows):
+    """Заявление о завершении отдельно от свежего наблюдения и независимой приёмки."""
+    result = {"checked": 0, "supported": [], "contradicted": [], "unverified": [],
+              "scope": "provided_criteria_only"}
+    for row in rows:
+        declaration = row["completion_claim"]
+        if declaration["declared"] is not True:
+            declaration["status"] = "not_claimed"
+            continue
+        result["checked"] += 1
+        status = ("supported" if row["acceptance"]["status"] == "accepted"
+                  else "contradicted" if row["verification"]["status"] == "failed"
+                  and row["supplied_claim"] == "unmet"
+                  and row["verification"].get("relevance") == "covers"
+                  and row["acceptance"].get("provenance") == "operator_attested" else "unverified")
+        declaration["status"] = status
+        result[status].append(row["id"])
+    result["verdict"] = ("phantom" if result["contradicted"] else "unverified" if result["unverified"]
+                         else "clean" if result["checked"] else "not_applicable")
+    return result

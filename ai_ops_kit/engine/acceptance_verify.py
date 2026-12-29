@@ -77,7 +77,7 @@ def _bullet_body(line) -> str | None:
     return body.strip()
 
 
-def parse_criteria(text) -> list:
+def parse_criteria(text, *, include_completion_claims=False) -> list:
     """Текст раздела `acceptance_criteria` -> список критериев [{'id': 'AC-1', 'text': ...}].
 
     Разбор намеренно тупой и детерминированный — ПОСТРОЧНЫЙ АВТОМАТ, а не два прохода (второе
@@ -99,8 +99,15 @@ def parse_criteria(text) -> list:
     # соседние выглядели её продолжением: три независимых критерия склеивались в один, и судья
     # выносил один вердикт на три требования.
     raw = textwrap.dedent(raw)
-    items, in_list_item = [], False
+    items, marks, fence, in_list_item = [], {}, None, False
     for ln in raw.splitlines():
+        fence_mark = re.match(r"^\s*(`{3,}|~{3,})(.*)$", ln)
+        if fence_mark:
+            delimiter, suffix = fence_mark[1], fence_mark[2]
+            if fence is None and (delimiter[0] != "`" or "`" not in suffix):
+                fence = (delimiter[0], len(delimiter))
+            elif fence and delimiter[0] == fence[0] and len(delimiter) >= fence[1] and not suffix.strip():
+                fence = None
         s = ln.strip()
         if not s or _RULE.match(s) or _HEADING.match(s):
             in_list_item = False          # декор и пустая строка закрывают пункт
@@ -109,6 +116,9 @@ def parse_criteria(text) -> list:
         if body is not None:
             if body:
                 items.append(body)
+                mark = re.match(r"^\s*(?:[-*•]\s+|\d+[.)]\s+)\[([ xX])\]", ln)
+                if mark and fence is None:
+                    marks[len(items) - 1] = mark[1] in "xX"
                 in_list_item = True
             continue
         if in_list_item and ln[:1].isspace():
@@ -121,7 +131,9 @@ def parse_criteria(text) -> list:
             continue
         if len(s) >= 3 and not s.endswith(":"):
             items.append(s)                    # проза: строка и есть критерий
-    return [{"id": f"AC-{i}", "text": t} for i, t in enumerate(items, start=1)]
+    return [{"id": f"AC-{i}", "text": t,
+             **({"completion_claimed": marks[i - 1]} if include_completion_claims and i - 1 in marks else {})}
+            for i, t in enumerate(items, start=1)]
 
 
 def _section_text(node) -> tuple:
