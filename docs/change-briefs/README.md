@@ -1,5 +1,7 @@
 # Change Brief'ы — по одному на изменение
 
+- [Четыре P0 и экономия ресурсов — 29.12.2026](approved-product-priorities-20261229.md).
+
 - [Непроверенный критерий и ложные отметки — #1404](1404-verification-follow-up.md).
 
 - [Основание удаления во внешнем отчёте — #1404](1404-removed-content-evidence.md).
