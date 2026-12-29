@@ -89,34 +89,54 @@ class _Repository:
         version = {"state": "observed", "value": value, "blobs": {_VERSION_PATH: managed, _CONFIG_PATH: declared}}
         return version, _declared_policy(parent)
 
+    def require_ancestor(self, before: str, after: str) -> None:
+        before, after = _oid(before), _oid(after)
+        if before != after:
+            reach = self.read(f"compare/{before}...{after}", {"per_page": 1})
+            _require(reach["status"] == "ahead" and reach["base_commit"]["sha"] == before
+                     and reach["merge_base_commit"]["sha"] == before, "not_an_ancestor")
+
     def transition(self, head: str, value: str) -> tuple[str, str]:
         history = self.read("commits", {"sha": head, "path": _VERSION_PATH, "per_page": 1})
         _require(isinstance(history, list) and len(history) == 1, "version_history_unknown")
         merge = _oid(history[0]["sha"])
-        if merge != head:
-            reach = self.read(f"compare/{merge}...{head}", {"per_page": 1})
-            _require(reach["status"] == "ahead" and reach["base_commit"]["sha"] == merge
-                     and reach["merge_base_commit"]["sha"] == merge, "not_an_ancestor")
+        self.require_ancestor(merge, head)
         _require(self.installation(merge)[0]["value"] == value, "merge_version_mismatch")
         parents = self.git_object("commits", merge)["parents"]
         _require(isinstance(parents, list) and len(parents) in (1, 2), "first_parent_unknown")
         return merge, _oid(parents[0]["sha"])
 
+    def merged_parent(self, pr: dict, change: str, head: str, value: str) -> str:
+        """Только обычный merge: второй родитель — native head PR, первый — прежний main."""
+        merge, branch_head = _oid(pr["merge_commit_sha"]), _oid(pr["head"]["sha"])
+        parents = self.git_object("commits", merge)["parents"]
+        _require(isinstance(parents, list) and len(parents) == 2, "two_parents_required")
+        before, feature = (_oid(p["sha"]) for p in parents)
+        _require(feature == branch_head and before != feature, "merge_head_mismatch")
+        if change != merge:
+            self.require_ancestor(change, branch_head)
+        self.require_ancestor(_oid(pr["base"]["sha"]), before)
+        self.require_ancestor(merge, head)
+        _require(self.installation(branch_head)[0]["value"] == value
+                 and self.installation(merge)[0]["value"] == value, "merge_version_mismatch")
+        return before
+
     def update_pr(self, repo_id: int, branch: str, head: str, value: str) -> dict:
-        merge, first_parent = self.transition(head, value)
-        associated = self.read(f"commits/{merge}/pulls", {"per_page": 100})
+        change, first_parent = self.transition(head, value)
+        associated = self.read(f"commits/{change}/pulls", {"per_page": 100})
         _require(isinstance(associated, list) and len(associated) < 100, "ambiguous_associations")
-        matches = [p["number"] for p in associated if p["merge_commit_sha"] == merge
-                   and p["base"]["ref"] == branch and p["base"]["repo"]["id"] == repo_id]
-        _require(len(matches) == 1 and type(matches[0]) is int and matches[0] > 0, "pr_unknown")
-        number = matches[0]
+        candidates = [p for p in associated if p["base"]["ref"] == branch and p["base"]["repo"]["id"] == repo_id]
+        matches = [p for p in candidates if p["merge_commit_sha"] == change] or candidates
+        _require(len(matches) == 1 and type(matches[0]["number"]) is int and matches[0]["number"] > 0, "pr_unknown")
+        number, merge = matches[0]["number"], _oid(matches[0]["merge_commit_sha"])
         pr = self.read(f"pulls/{number}")
         base = pr["base"]["repo"]
         _require(type(pr["number"]) is int and pr["number"] == number and pr["state"] == "closed" and pr["merged"] is True
                  and pr["merge_commit_sha"] == merge and pr["base"]["ref"] == branch
                  and type(base["id"]) is int and base["id"] == repo_id
                  and isinstance(base["full_name"], str) and base["full_name"].lower() == self.repo.lower(), "pr_mismatch")
-        _require(pr["base"]["sha"] == first_parent, "pr_base_not_first_parent")
+        if merge != change or pr["base"]["sha"] != first_parent:
+            first_parent = self.merged_parent(pr, change, head, value)
         previous = self.installation(first_parent)[0]["value"]
         _require(previous != value, "no_version_transition")
         merged_at = pr["merged_at"]

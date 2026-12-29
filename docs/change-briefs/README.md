@@ -1,5 +1,7 @@
 # Change Brief'ы — по одному на изменение
 
+- [PR обновления после обычного merge — #1446](1446-merge-update-observation.md).
+
 - [Комментарий не обнуляет план выпуска — #1446](1446-issue-comment-consistency.md).
 
 - [Четыре P0 и экономия ресурсов — 29.12.2026](approved-product-priorities-20261229.md).
