@@ -1521,16 +1521,46 @@ def child_sources(root: Path):
     return profile
 
 
+def _actions_public_page(path):
+    """One read of the same public Actions source using the runner's existing gh context."""
+    slug = os.environ.get("GITHUB_REPOSITORY", "")
+    if (os.environ.get("GITHUB_ACTIONS") != "true" or not os.environ.get("GH_TOKEN")
+            or not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", slug)):
+        return None
+    base = "repos/" + slug
+    if path != base and not path.startswith((base + "/git/ref/heads/", base + "/actions/")):
+        return None
+    try:
+        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+        repo = event["repository"]
+        if repo["private"] is not False or repo["full_name"] != slug:
+            return None
+        result = subprocess.run(["gh", "api", "--hostname", "github.com", path],
+                                capture_output=True, timeout=10, check=True)
+        return json.loads(result.stdout)
+    except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):
+        # Neither stderr nor credentials belong in an exported snapshot.
+        return None
+
+
 def public_github(path, collection=None):
     """Public metadata only: no token in the artifact and no expanded CI rights."""
+    from urllib.error import HTTPError
     from urllib.request import Request, urlopen
     values = []
     for page in range(1, 11):
         suffix = (("&" if "?" in path else "?") + f"per_page=100&page={page}") if collection else ""
         request = Request("https://api.github.com/" + path + suffix,
                           headers={"Accept": "application/vnd.github+json", "User-Agent": "AI-Ops-Product-Console"})
-        with urlopen(request, timeout=10) as response:
-            data = json.load(response)
+        try:
+            with urlopen(request, timeout=10) as response:
+                data = json.load(response)
+        except HTTPError as exc:
+            if exc.code not in (403, 429) or (exc.headers or {}).get("X-RateLimit-Remaining") != "0":
+                raise
+            data = _actions_public_page(path + suffix)
+            if data is None:
+                raise
         if not collection:
             return data
         batch = data if collection == "list" else data[collection]
