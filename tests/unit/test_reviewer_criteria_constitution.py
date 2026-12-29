@@ -308,6 +308,19 @@ def test_missing_design_rules_are_visible(tmp_path, monkeypatch):
     assert "недоступен" not in ph._gate_checklist({"id": "other"})
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("content", ["items: [", "gate: ux_review\nitems: []",
+                                     "gate: design_system_usage\nitems: [{id: x, check: unrelated}]"])
+def test_invalid_or_wrong_design_checklist_does_not_supply_criteria(tmp_path, monkeypatch, content):
+    monkeypatch.setattr(_bootstrap, "PKG", tmp_path)
+    path = "rules/design/ux-heuristics.yaml"
+    (tmp_path / path).parent.mkdir(parents=True)
+    (tmp_path / path).write_text(content, encoding="utf-8")
+    result = ph._gate_checklist({"id": "ux_review", "checklist": path})
+    assert "недоступен" in result
+    assert "unrelated" not in result
+
+
 _FINDING = "- CODE-001 Функции короткие и односмысловые: src/long.py:1:long_fn"
 
 
