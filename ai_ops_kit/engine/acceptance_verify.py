@@ -101,9 +101,13 @@ def parse_criteria(text, *, include_completion_claims=False) -> list:
     raw = textwrap.dedent(raw)
     items, marks, fence, in_list_item = [], {}, None, False
     for ln in raw.splitlines():
-        fence_mark = re.match(r"^\s*(`{3,}|~{3,})", ln)
-        if fence_mark and (fence is None or fence_mark[1][0] == fence):
-            fence = fence_mark[1][0] if fence is None else None
+        fence_mark = re.match(r"^\s*(`{3,}|~{3,})(.*)$", ln)
+        if fence_mark:
+            delimiter, suffix = fence_mark[1], fence_mark[2]
+            if fence is None and (delimiter[0] != "`" or "`" not in suffix):
+                fence = (delimiter[0], len(delimiter))
+            elif fence and delimiter[0] == fence[0] and len(delimiter) >= fence[1] and not suffix.strip():
+                fence = None
         s = ln.strip()
         if not s or _RULE.match(s) or _HEADING.match(s):
             in_list_item = False          # декор и пустая строка закрывают пункт

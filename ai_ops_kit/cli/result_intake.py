@@ -11,31 +11,14 @@ from ai_ops_kit.planning import candidate_intake, delivery_plan
 from ai_ops_kit.shared import claim_provenance
 
 
-def completion_claims(rows):
-    """Заявление о завершении отдельно от свежего наблюдения и независимой приёмки."""
-    result = {"checked": 0, "supported": [], "contradicted": [], "unverified": [],
-              "scope": "provided_criteria_only"}
-    for row in rows:
-        declaration = row["completion_claim"]
-        if declaration["declared"] is not True:
-            declaration["status"] = "not_claimed"
-            continue
-        result["checked"] += 1
-        status = ("supported" if row["acceptance"]["status"] == "accepted"
-                  else "contradicted" if row["verification"]["status"] == "failed"
-                  and row["supplied_claim"] == "unmet"
-                  and row["verification"].get("relevance") == "covers"
-                  and row["acceptance"].get("provenance") == "operator_attested" else "unverified")
-        declaration["status"] = status
-        result[status].append(row["id"])
-    return result
-
-
 def preview(rows, scope, requirements_hash, head, fingerprint, review_sha):
     """Работа по доказанному провалу либо явному запросу проверки; не приёмка."""
     candidates = []
     for row in rows:
         observed, cid = row["verification"], row["id"]
+        gap = row.get("semantic_gap")
+        if gap and gap["status"] != "reported":
+            continue
         failed = (row["supplied_claim"] == "unmet" and row["acceptance"]["status"] == "not_accepted"
                   and observed["status"] == "failed" and observed.get("relevance") == "covers")
         verify = (row["supplied_claim"] == "undetermined" and observed["status"] == "not_checked"
@@ -50,9 +33,15 @@ def preview(rows, scope, requirements_hash, head, fingerprint, review_sha):
                      f"{cid}: сценарий {observed['scenario']} не пройден (exit {observed['exit_code']}) "
                      f"в зафиксированной среде на {head}; повторить проверку после исправления. "
                      "Отсутствие реализации не установлено.")
+        title = f"Проверить критерий {cid}" if verify else f"Исправить наблюдаемое нарушение критерия {cid}"
+        if gap:
+            title = f"Обеспечить проверку критерия {cid}" if verify else f"Реализовать критерий {cid}"
+            rationale = (f"{cid}: независимый разбор прочитанного среза — {gap['reason']}. "
+                         "Область: все удостоверенные неигнорируемые источники. "
+                         "Это суждение принимающего, не автоматическое доказательство отсутствия кода во всём проекте.")
         candidates.append({"schema_version": 1, "kind": "CandidateWork",
             "id": "cand-audit-" + claim_provenance.digest(identity)[:48],
-            "title": f"Проверить критерий {cid}" if verify else f"Исправить наблюдаемое нарушение критерия {cid}",
+            "title": title,
             "type": "quality" if verify else "engineering", "owner_role": "qa" if verify else "engineer",
             "status": "draft", "active": False, "requires_human_decision": True,
             "source": "external-result-audit", "rationale": rationale,
@@ -62,6 +51,29 @@ def preview(rows, scope, requirements_hash, head, fingerprint, review_sha):
                 "scenario": observed.get("scenario"), "source": observed.get("source"),
                 "log_sha256": (observed.get("log") or {}).get("sha256")}})
     return candidates
+
+
+def assess_gap(row, claim, files, current_tree, scope):
+    """Суждение reviewer в полном прочитанном срезе; оси фактов оно не повышает."""
+    if "gap" not in claim:
+        return
+    kind = claim["gap"]
+    if kind not in ("implementation", "test"):
+        raise ValueError("gap поддерживает только implementation или test")
+    expected = {name: info.get("sha256") for name, info in files.items()}
+    sources = scope.get("reviewed_sources")
+    observed = row["verification"]
+    eligible = ((kind == "implementation" and row["supplied_claim"] == "unmet"
+                 and observed["status"] == "failed" and observed.get("relevance") == "covers")
+                or (kind == "test" and row["supplied_claim"] == "undetermined"
+                    and observed["status"] == "not_checked" and observed.get("follow_up") == "verification"))
+    complete = (bool(expected) and all(expected.values()) and isinstance(sources, dict) and sources == expected
+                and scope.get("collector_tree") == current_tree and isinstance(claim.get("reason"), str)
+                and bool(claim["reason"].strip()))
+    row["semantic_gap"] = {"kind": kind, "status": "reported" if eligible and complete else "unverified",
+        "scope": "audited_nonignored_sources", "provenance": "operator_attested_review",
+        "reason": claim.get("reason"), "automatically_verified": False,
+        "source_inventory_sha256": claim_provenance.digest(sources) if complete else None}
 
 
 def _existing_selection(plan, selected, report):
@@ -97,6 +109,7 @@ def _selected_candidates(report, selected):
         candidates.append({**candidate, "audit_evidence": {
             **trace, "base": report["base"], "criterion_text": row["text"],
             "completion_claim": dict(row["completion_claim"]),
+            **({"semantic_gap": dict(row["semantic_gap"])} if "semantic_gap" in row else {}),
             "implementation": {"status": implementation["status"],
                                "source": implementation["source"] if located else None,
                                "quote_sha256": hashlib.sha256(implementation["quote"].encode()).hexdigest() if located else None},

@@ -20,7 +20,7 @@ from pathlib import Path, PureWindowsPath
 
 import yaml
 
-from ai_ops_kit.checks import acceptance_result
+from ai_ops_kit.checks import acceptance_result, phantom_completion
 from ai_ops_kit.cli import result_intake
 from ai_ops_kit.engine import acceptance_verify, reviewer_handoff
 from ai_ops_kit.shared import claim_provenance
@@ -482,6 +482,7 @@ class _AttestedReview:
                 row["verification"].update(follow_up="verification",
                     follow_up_reason=_review_text(claim.get("reason"), "основание запроса проверки"))
                 row["next_action"] = "найти или добавить релевантный сценарий и получить его наблюдение"
+        result_intake.assess_gap(row, claim, self.files, self.current_tree, self.review["external_audit"])
 
     def _behavior(self, row, behavior):
         relevance = behavior.get("relevance")
@@ -588,7 +589,7 @@ def audit(root, requirements, base, head, evidence=None, *, verification=None,
     scope = claim_provenance.digest([str(root), requirements_hash])
     candidates = (result_intake.preview(rows, scope, requirements_hash, head, fingerprint, operator_review_sha256)
                   if binding == "matched" else [])
-    completion = result_intake.completion_claims(rows)
+    completion = phantom_completion.reviewed_claims(rows)
     counts, summary = _summary(rows)
     if completion["checked"]:
         summary += (f"; отметок о завершении: {completion['checked']}, "
@@ -657,6 +658,8 @@ def main(argv=None):
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
         print(report["summary"] + "\n" + report["readiness_reason"])
+        if report["completion_claims"]["verdict"] == "phantom":
+            print("Ложные отметки выполнения: " + ", ".join(report["completion_claims"]["contradicted"]))
         for row in report["criteria"]:
             basis = {"located_quote": "цитата найдена", "located_absence": "удаление фрагмента из полного файла подтверждено"}.get(
                 row["implementation"]["status"], "основание не установлено")
@@ -668,6 +671,8 @@ def main(argv=None):
             if row["completion_claim"]["declared"] is True:
                 label = {"supported": "подтверждена", "contradicted": "противоречит наблюдению", "unverified": "не подтверждена"}
                 print("  Отметка о завершении: " + label[row["completion_claim"]["status"]])
+            if row.get("semantic_gap", {}).get("status") == "reported":
+                print("  Независимый разбор прочитанного среза: " + row["semantic_gap"]["reason"])
         print(report["candidate_preview_note"])
         for candidate in report["candidate_preview"]:
             print(f"  {candidate['id']}: {candidate['title']}: {candidate['rationale']}")
