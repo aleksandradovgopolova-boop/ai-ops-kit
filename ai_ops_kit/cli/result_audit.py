@@ -21,6 +21,7 @@ from pathlib import Path, PureWindowsPath
 import yaml
 
 from ai_ops_kit.checks import acceptance_result
+from ai_ops_kit.cli import result_intake
 from ai_ops_kit.engine import acceptance_verify, reviewer_handoff
 from ai_ops_kit.shared import claim_provenance
 
@@ -177,7 +178,10 @@ def _named_criteria(node):
         if not isinstance(text, str) or not text.strip():
             raise AuditInputError("критерий " + cid + " требует непустой строковый text")
         seen.add(cid)
-        criteria.append({"id": cid, "text": text.strip()})
+        if "completed" in item and type(item["completed"]) is not bool:
+            raise AuditInputError("completed должен быть boolean, а не статусом приёмки")
+        criteria.append({"id": cid, "text": text.strip(),
+                         **({"completion_claimed": item["completed"]} if "completed" in item else {})})
     return criteria
 
 
@@ -197,7 +201,7 @@ def _criteria(path):
             if problem:
                 raise AuditInputError(problem)
     if criteria is None:
-        criteria = acceptance_verify.parse_criteria(text)
+        criteria = acceptance_verify.parse_criteria(text, include_completion_claims=True)
     if len(criteria) > MAX_CRITERIA:
         raise AuditInputError(f"больше {MAX_CRITERIA} критериев — охват не подтверждён")
     return criteria, raw
@@ -255,6 +259,7 @@ def _row(root, criterion, claim, freshness, files, change_contexts=None):
             problem = "цитата не найдена в указанном файле"
     found = located in ("file", "absence-proof") and freshness != "stale"
     return {"id": criterion["id"], "text": criterion["text"],
+            "completion_claim": {"declared": criterion.get("completion_claimed"), "status": "unverified"},
             "implementation": {"status": ("located_absence" if located == "absence-proof" else "located_quote") if found else "unknown",
                                "source": source or None, "quote": quote or None,
                                "grounding": located, "reason": problem},
@@ -460,6 +465,23 @@ class _AttestedReview:
             row["next_action"] = "исправить сценарий, повторить проверку и независимую приёмку"
         else:
             row["next_action"] = "получить недостающий поведенческий прогон или решение независимого принимающего"
+        if "follow_up" in claim:
+            if claim["follow_up"] != "verification":
+                raise AuditInputError("follow_up поддерживает только явный запрос verification")
+            if (claim["status"] == "undetermined" and "behavior" not in claim
+                    and row["verification"]["status"] == "not_checked"):
+                tree = self.review["external_audit"].get("collector_tree")
+                if not isinstance(tree, str) or not re.fullmatch(r"[0-9a-f]{64}", tree):
+                    row["next_action"] = "удостоверить полный срез проекта для запроса проверки"
+                    return
+                if tree != self.current_tree:
+                    row["verification"] = {"status": "stale", "reason": "изменился полный срез запроса проверки"}
+                    row["acceptance"] = {"status": "stale", "reviewer": self.reviewer}
+                    row["next_action"] = "обновить независимый запрос проверки для текущих входов"
+                    return
+                row["verification"].update(follow_up="verification",
+                    follow_up_reason=_review_text(claim.get("reason"), "основание запроса проверки"))
+                row["next_action"] = "найти или добавить релевантный сценарий и получить его наблюдение"
 
     def _behavior(self, row, behavior):
         relevance = behavior.get("relevance")
@@ -496,37 +518,6 @@ class _AttestedReview:
                 raise AuditInputError("предоставленный артефакт изменился во время анализа")
         if self._collector_tree() != self.current_tree:
             raise AuditInputError("полный срез входов collector изменился во время анализа")
-
-
-def _candidate_preview(rows, scope, requirements_hash, head, fingerprint, review_sha):
-    """Черновики по текущим удостоверенным наблюдениям, не импорт отчёта и не приёмка.
-
-    Вызывается только после финальной сверки audit и свежей привязки. ID устойчив
-    внутри локального корня и ТОЧНОГО документа требований; это не глобальный ID продукта.
-    """
-    candidates = []
-    for row in rows:
-        observed = row["verification"]
-        if (row["supplied_claim"] != "unmet" or row["acceptance"]["status"] != "not_accepted"
-                or observed["status"] != "failed" or observed.get("relevance") != "covers"):
-            continue
-        cid = row["id"]
-        candidates.append({"schema_version": 1, "kind": "CandidateWork",
-                           "id": "cand-audit-" + claim_provenance.digest([scope, cid])[:48],
-                           "title": f"Исправить наблюдаемое нарушение критерия {cid}",
-                           "type": "engineering", "owner_role": "engineer", "status": "draft",
-                           "active": False, "requires_human_decision": True,
-                           "source": "external-result-audit",
-                           "rationale": (f"{cid}: сценарий {observed['scenario']} не пройден "
-                                         f"(exit {observed['exit_code']}) в зафиксированной среде "
-                                         f"на {head}; повторить проверку после исправления. "
-                                         "Отсутствие реализации не установлено."),
-                           "audit_evidence": {"local_scope_sha256": scope, "criterion_id": cid,
-                                              "requirements_sha256": requirements_hash, "head": head,
-                                              "input_fingerprint": fingerprint, "review_sha256": review_sha,
-                                              "scenario": observed["scenario"], "source": observed["source"],
-                                              "log_sha256": observed["log"]["sha256"]}})
-    return candidates
 
 
 def _summary(rows):
@@ -595,15 +586,21 @@ def audit(root, requirements, base, head, evidence=None, *, verification=None,
         row["verification"]["status"] == "stale" for row in rows)) else "matched" if review else "untrusted")
     requirements_hash = _digest(requirement_bytes)
     scope = claim_provenance.digest([str(root), requirements_hash])
-    candidates = (_candidate_preview(rows, scope, requirements_hash, head, fingerprint, operator_review_sha256)
+    candidates = (result_intake.preview(rows, scope, requirements_hash, head, fingerprint, operator_review_sha256)
                   if binding == "matched" else [])
+    completion = result_intake.completion_claims(rows)
     counts, summary = _summary(rows)
+    if completion["checked"]:
+        summary += (f"; отметок о завершении: {completion['checked']}, "
+                    f"противоречат наблюдению: {len(completion['contradicted'])}, "
+                    f"не подтверждены: {len(completion['unverified'])}")
     return {"schema_version": 1, "kind": "external-result-audit", "stability": "experimental",
             "base": base, "head": head, "input_fingerprint": fingerprint,
             "requirements_sha256": requirements_hash, "local_scope_sha256": scope,
             "changes": [{"status": s, "path": p} for s, p in zip(changes[::2], changes[1::2])],
             "dirty": before["raw_index_differs"], "dirty_comparison": "raw-bytes-and-index",
             "criteria": rows,
+            "completion_claims": completion,
             "evidence": {"provenance": "operator-attested" if review else "supplied-untrusted" if evidence else "absent",
                          "freshness_hint": freshness,
                          "binding_status": binding,
@@ -647,7 +644,6 @@ def main(argv=None):
                          writer_session=args.writer_session)
         report = current_audit()
         if args.accept_candidate:
-            from ai_ops_kit.cli import result_intake
             report["candidate_intake"] = result_intake.accept(
                 args.root, args.accept_candidate, report, refresh=current_audit, read_bytes=_read,
                 goal=args.goal, apply=args.apply)
@@ -669,6 +665,9 @@ def main(argv=None):
                             row["verification"]["status"], "поведение не проверено")
             acceptance = "принято независимым принимающим" if row["acceptance"]["status"] == "accepted" else "приёмка не подтверждена"
             print(f"{row['id']}: {row['text']}\n  {basis}; {behavior}; {acceptance}\n  Далее: {row['next_action']}")
+            if row["completion_claim"]["declared"] is True:
+                label = {"supported": "подтверждена", "contradicted": "противоречит наблюдению", "unverified": "не подтверждена"}
+                print("  Отметка о завершении: " + label[row["completion_claim"]["status"]])
         print(report["candidate_preview_note"])
         for candidate in report["candidate_preview"]:
             print(f"  {candidate['id']}: {candidate['title']}: {candidate['rationale']}")

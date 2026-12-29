@@ -8,6 +8,60 @@ import hashlib
 from pathlib import Path
 
 from ai_ops_kit.planning import candidate_intake, delivery_plan
+from ai_ops_kit.shared import claim_provenance
+
+
+def completion_claims(rows):
+    """Заявление о завершении отдельно от свежего наблюдения и независимой приёмки."""
+    result = {"checked": 0, "supported": [], "contradicted": [], "unverified": [],
+              "scope": "provided_criteria_only"}
+    for row in rows:
+        declaration = row["completion_claim"]
+        if declaration["declared"] is not True:
+            declaration["status"] = "not_claimed"
+            continue
+        result["checked"] += 1
+        status = ("supported" if row["acceptance"]["status"] == "accepted"
+                  else "contradicted" if row["verification"]["status"] == "failed"
+                  and row["supplied_claim"] == "unmet"
+                  and row["verification"].get("relevance") == "covers"
+                  and row["acceptance"].get("provenance") == "operator_attested" else "unverified")
+        declaration["status"] = status
+        result[status].append(row["id"])
+    return result
+
+
+def preview(rows, scope, requirements_hash, head, fingerprint, review_sha):
+    """Работа по доказанному провалу либо явному запросу проверки; не приёмка."""
+    candidates = []
+    for row in rows:
+        observed, cid = row["verification"], row["id"]
+        failed = (row["supplied_claim"] == "unmet" and row["acceptance"]["status"] == "not_accepted"
+                  and observed["status"] == "failed" and observed.get("relevance") == "covers")
+        verify = (row["supplied_claim"] == "undetermined" and observed["status"] == "not_checked"
+                  and observed.get("follow_up") == "verification")
+        if not (failed or verify):
+            continue
+        identity = [scope, cid, "verification"] if verify else [scope, cid]
+        rationale = (f"{cid}: в предоставленном пакете нет наблюдения по критерию; "
+                     f"независимый принимающий просит проверку: {observed['follow_up_reason']}. "
+                     "Найти существующий либо добавить релевантный сценарий и выполнить его. "
+                     "Отсутствие тестов или реализации в проекте не установлено." if verify else
+                     f"{cid}: сценарий {observed['scenario']} не пройден (exit {observed['exit_code']}) "
+                     f"в зафиксированной среде на {head}; повторить проверку после исправления. "
+                     "Отсутствие реализации не установлено.")
+        candidates.append({"schema_version": 1, "kind": "CandidateWork",
+            "id": "cand-audit-" + claim_provenance.digest(identity)[:48],
+            "title": f"Проверить критерий {cid}" if verify else f"Исправить наблюдаемое нарушение критерия {cid}",
+            "type": "quality" if verify else "engineering", "owner_role": "qa" if verify else "engineer",
+            "status": "draft", "active": False, "requires_human_decision": True,
+            "source": "external-result-audit", "rationale": rationale,
+            "audit_evidence": {"local_scope_sha256": scope, "criterion_id": cid,
+                "requirements_sha256": requirements_hash, "head": head, "input_fingerprint": fingerprint,
+                "review_sha256": review_sha, "follow_up_kind": "verification" if verify else "failed_behavior",
+                "scenario": observed.get("scenario"), "source": observed.get("source"),
+                "log_sha256": (observed.get("log") or {}).get("sha256")}})
+    return candidates
 
 
 def _existing_selection(plan, selected, report):
@@ -42,18 +96,21 @@ def _selected_candidates(report, selected):
         located = implementation["status"] in ("located_quote", "located_absence")
         candidates.append({**candidate, "audit_evidence": {
             **trace, "base": report["base"], "criterion_text": row["text"],
+            "completion_claim": dict(row["completion_claim"]),
             "implementation": {"status": implementation["status"],
                                "source": implementation["source"] if located else None,
                                "quote_sha256": hashlib.sha256(implementation["quote"].encode()).hexdigest() if located else None},
-            "command_sha256": hashlib.sha256(row["verification"]["command"].encode()).hexdigest(),
-            "scenario_quote_sha256": hashlib.sha256(row["verification"]["quote"].encode()).hexdigest(),
+            "command_sha256": hashlib.sha256(row["verification"]["command"].encode()).hexdigest()
+                               if "command" in row["verification"] else None,
+            "scenario_quote_sha256": hashlib.sha256(row["verification"]["quote"].encode()).hexdigest()
+                                      if "quote" in row["verification"] else None,
             "verification_sha256": report["evidence"]["verification_sha256"],
-            "verification": {key: row["verification"][key] for key in ("status", "relevance", "exit_code")},
+            "verification": {key: row["verification"].get(key) for key in ("status", "relevance", "exit_code")},
             "acceptance": {"status": row["acceptance"]["status"],
                            "reviewer_sha256": hashlib.sha256(row["acceptance"]["reviewer"].encode()).hexdigest(),
                            "reviewed_at": report["evidence"].get("reviewed_at")},
-            "context": row["verification"]["context"],
-            "observed_at": row["verification"]["observed_at"],
+            "context": row["verification"].get("context"),
+            "observed_at": row["verification"].get("observed_at"),
             "identity_authority": "external_operator", "identity_automatically_verified": False,
             "queue_decision": "explicit-operator-selection"}})
     return candidates
