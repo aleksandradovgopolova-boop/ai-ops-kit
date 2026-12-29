@@ -420,7 +420,9 @@ class TestCommandSuites:
         import subprocess
         import time
         started, late = tmp_path / "started", tmp_path / "late"
-        child = (f"from pathlib import Path; import os,time; Path({str(started)!r}).write_text(str(os.getpid())); "
+        # The interrupt is triggered by existence. Publish only after the PID is fully written.
+        child = (f"from pathlib import Path; import os,time; ready=Path({str(started)!r}); "
+                 "pending=ready.with_suffix('.tmp'); pending.write_text(str(os.getpid())); pending.replace(ready); "
                  f"time.sleep(.6); Path({str(late)!r}).touch()")
         parent = (f"import subprocess,sys,time; from pathlib import Path; subprocess.Popen([sys.executable,'-c',{child!r}]); "
                   f"deadline=time.monotonic()+5\nwhile not Path({str(started)!r}).exists() and time.monotonic()<deadline: time.sleep(.01)\n")
