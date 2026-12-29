@@ -39,6 +39,30 @@ adapted_from: "lackeyjb/playwright-skill (MIT; методология, код н
   состоянию (не `sleep`), сеть замокана где нужно.
 - Результат — вход для гейта `implementation_verification` (evidence: tests_passed на ревизии).
 
+## Замеры контролов
+
+Для изменённой кнопки или поля открой по одному характерному примеру на desktop и mobile.
+После загрузки шрифта в том же состоянии сохрани снимок и результат вычисления ниже
+через `locator.evaluate` в Playwright. Рядом укажи SHA, селектор, вариант, ожидаемые токены
+и фактический тип указателя. Передай пути в `responsive_checked` и ревью дизайн-системы.
+
+```js
+el => {
+  const css = getComputedStyle(el);
+  const {width, height} = el.getBoundingClientRect();
+  return {
+    viewport: [innerWidth, innerHeight], coarse: matchMedia('(pointer: coarse)').matches,
+    width, height, padding: [css.paddingTop, css.paddingRight, css.paddingBottom, css.paddingLeft],
+    gap: css.gap, fontSize: css.fontSize, lineHeight: css.lineHeight,
+    client: [el.clientWidth, el.clientHeight], scroll: [el.scrollWidth, el.scrollHeight]
+  };
+}
+```
+
+Сравни с соседним вариантом в той же теме и плотности. Проверь длинную подпись или ошибку,
+фокус и иконку. Свободное место при центрировании не равно padding, а прокрутка textarea
+сама по себе не доказывает обрезку. Разницу оцени по снимку и правилам продукта.
+
 ## Экспорт и скачивание файлов
 
 Если сценарий обещает выгрузку (CSV, XLSX, PDF и т.п.) — сообщение об успехе **недостаточно**.
