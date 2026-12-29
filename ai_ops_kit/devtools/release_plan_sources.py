@@ -63,6 +63,19 @@ def collection(client, path, *, key=None, params=None):
     raise SnapshotError("collection_budget_exceeded")
 
 
+def _issues_digest(rows):
+    """Сохраняет всю карточку, кроме счётчика комментариев и часов обновления."""
+    identities = [row.get("id") for row in rows]
+    if any(type(value) is not int or value < 1 for value in identities):
+        raise SnapshotError("collection_page_invalid", field="issues")
+    if len(set(identities)) != len(identities):
+        raise SnapshotError("collection_identity_duplicate", field="issues")
+    return release_plan.digest([
+        {key: value for key, value in row.items() if key not in ("comments", "updated_at")}
+        for row in sorted(rows, key=lambda row: row["id"])
+    ])
+
+
 def _git(root, *args):
     rc, out, _ = git(root, *args, timeout=30)
     if rc:
@@ -292,6 +305,7 @@ def capture(root, client=None):
         issue_path = f"{prefix}/issues"
         stage = "issue_inventory"
         raw_issues = collection(client, issue_path, params={"state": "all"})
+        issues_digest = _issues_digest(raw_issues)
         relevant = [i for i in raw_issues if "pull_request" not in i]
         issues = [{"number": i["number"], "state": i["state"]} for i in relevant]
         issue_closures = {}
@@ -352,7 +366,7 @@ def capture(root, client=None):
             if not links.ok or links.items != item["issues"]:
                 raise SnapshotError("closing_issues_changed", pr=item["pr"], field="closing_issues")
         # Rerun/issue edits/main changes invalidate this read, even if all initial rows looked green.
-        if collection(client, issue_path, params={"state": "all"}) != raw_issues:
+        if _issues_digest(collection(client, issue_path, params={"state": "all"})) != issues_digest:
             raise SnapshotError("issues_changed", field="issues")
         for (workflow, sha), signature in signatures.items():
             current = _run_signature(_runs(client, workflow, sha))
@@ -370,7 +384,7 @@ def capture(root, client=None):
         if inputs != release_plan.input_digests(root):
             raise SnapshotError("release_inputs_changed", field="input_digests")
         validation = {"open_ci_queries": open_queries,
-                      "closing_queries": closing_queries, "issues_digest": release_plan.digest(raw_issues),
+                      "closing_queries": closing_queries, "issues_digest": issues_digest,
                       "ci_queries": [{"workflow": w, "sha": sha, "signature": signature}
                                      for (w, sha), signature in sorted(signatures.items())],
                       "release_signature": _run_signature(release_runs),
@@ -461,7 +475,7 @@ def verify_projection(root, report, client):
     _verify_open(client, repo['default_branch'], validation.get("open_ci_queries", []),
                  json.loads((Path(root) / "quality/premerge-checks.json").read_text(encoding="utf-8")))
     raw_issues = collection(client, f"{prefix}/issues", params={"state": "all"})
-    if release_plan.digest(raw_issues) != validation["issues_digest"]:
+    if _issues_digest(raw_issues) != validation["issues_digest"]:
         raise SnapshotError("projection issue source changed")
     for item in validation["closing_queries"]:
         links = client.closing_issue_numbers(item["pr"])
