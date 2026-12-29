@@ -275,6 +275,39 @@ def _capturing(prompts):
     return provider
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("gid, item", [("ux_review", "h4-consistency"),
+                                       ("design_system_usage", "variants-standard")])
+def test_control_spacing_reaches_live_review_and_handoff(tmp_path, gid, item):
+    from ai_ops_kit.providers.orchestrator_providers import ProviderEnvUnavailableError
+
+    root, sha = _repo_with_violation(tmp_path)
+    prompts = []
+
+    def unavailable(prompt):
+        prompts.append(prompt)
+        raise ProviderEnvUnavailableError("claude-cli", "duration_api_ms:0")
+
+    evidence, _ = pipeline_evidence._run_reviews(
+        unavailable, str(root), [gid], {}, {"task_type": "VISUAL"}, sha,
+        {"max_model_calls": 4}, child_root=str(root))
+    assert evidence[gid]["status"] == "fail"
+    request = json.loads(reviewer_handoff.request_path(root, gid).read_text(encoding="utf-8"))
+    criteria = reviewer_prompt.recover_sections(prompts[0])["criteria"]
+    assert request["checklist"] == criteria
+    assert request["reviewed_revision"] == sha
+    for term in (item, "S/M/L", "padding", "textarea", "desktop", "mobile", "computed CSS", "e2e-browser-testing"):
+        assert term in criteria
+
+
+@pytest.mark.unit
+def test_missing_design_rules_are_visible(tmp_path, monkeypatch):
+    monkeypatch.setattr(_bootstrap, "PKG", tmp_path)
+    gate = {"id": "ux_review", "checklist": "rules/design/ux-heuristics.yaml"}
+    assert "недоступен" in ph._gate_checklist(gate)
+    assert "недоступен" not in ph._gate_checklist({"id": "other"})
+
+
 _FINDING = "- CODE-001 Функции короткие и односмысловые: src/long.py:1:long_fn"
 
 

@@ -196,7 +196,7 @@ def _reviewable_gates(gate_ids, signals):
 
 
 def _gate_checklist(gate, root=None, changed_files=None):
-    """Чек-лист для ревьюера: required_evidence + ответственная роль + (для ревью кода) статьи
+    """Чек-лист для ревьюера: required_evidence, роль, критерии дизайна или (для ревью кода) статьи
     Архитектурной конституции и, если переданы изменённые файлы, машинные находки по ним.
 
     Тот же текст уходит и в промпт живого ревьюера (`<criteria>`), и в поле `checklist` запроса
@@ -207,8 +207,39 @@ def _gate_checklist(gate, root=None, changed_files=None):
     if req:
         parts.append("подтверди по факту: " + ", ".join(req))
     base = "; ".join(parts)
-    block = _constitution_criteria(gate.get("id"), root=root, changed_files=changed_files)
+    block = _design_criteria(gate) or _constitution_criteria(
+        gate.get("id"), root=root, changed_files=changed_files)
     return f"{base}\n{block}" if block else base
+
+
+def _design_criteria(gate):
+    """Один чек-лист для живого ревью и handoff. Читаем только правила запущенного кита."""
+    import yaml
+
+    from ai_ops_kit.shared import _bootstrap
+
+    gid = gate.get("id")
+    if gid not in ("ux_review", "design_system_usage"):
+        return ""
+    name = gate.get("checklist")
+    missing = "Чек-лист дизайна недоступен. Укажи пробел в проверке, не подтверждай её без данных."
+    if name not in ("rules/design/ux-heuristics.yaml", "rules/design/design-system-checklist.yaml"):
+        return missing
+    try:
+        doc = yaml.safe_load((_bootstrap.PKG / name).read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, yaml.YAMLError):
+        return missing
+    if not isinstance(doc, dict) or doc.get("gate") != gid or not isinstance(doc.get("items"), list):
+        return missing
+    rows = []
+    for item in doc["items"]:
+        if not isinstance(item, dict) or not item.get("id") or not item.get("check"):
+            return missing
+        rows.append(f"- {item['id']} · {item['check']}")
+    if not rows:
+        return missing
+    rows.append("Замеры контролов: skills/e2e-browser-testing/SKILL.md. Сошлись на артефактах проверяемой ревизии.")
+    return "\n".join(rows)
 
 
 # ── Статьи конституции в критериях ревьюера (#1183) ─────────────────────────────

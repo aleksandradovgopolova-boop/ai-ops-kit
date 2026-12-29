@@ -14,7 +14,16 @@ gate: design_system_usage
 items:
   - {id: components-reuse, check: "Компоненты берутся из дизайн-системы проекта; нет самодельных дублей штатных компонентов", severity_default: critical, constitution_id: UI-012}
   - {id: tokens-only, check: "Цвета, типографика, отступы, радиусы — только через токены; нет ad-hoc значений", severity_default: major, constitution_id: UI-014}
-  - {id: variants-standard, check: "Используются штатные вариации/размеры/состояния компонентов, а не переопределённые", severity_default: major, constitution_id: UI-015}
+  - id: variants-standard
+    severity_default: major
+    constitution_id: UI-015
+    check: >-
+      Проверь штатные варианты и состояния. Для затронутых кнопок и полей, включая textarea,
+      сопоставь размер (S/M/L или местная шкала) с токенами высоты, шрифта, padding и gap.
+      На desktop и mobile приложи снимок и computed CSS одного показательного примера на вариант
+      с шириной экрана, селектором и размером области нажатия. Проверь каскад, перенос и обрезку
+      длинного текста. Если высота выросла, а отступ остался от малого варианта, потребуй обоснование.
+      Без токенов сравни с аналогом в продукте. Без замеров отметь пробел, не ставь pass за вариант.
   - {id: new-component-justified, check: "Новый компонент: зафиксировано, почему существующие не подошли; согласовано добавление в систему", severity_default: critical, constitution_id: UI-012}
   - {id: icons-standard, check: "Иконки — из библиотеки системы, единый стиль и размерная сетка", severity_default: minor, constitution_id: none}
   - {id: no-system-fallback, check: "Если дизайн-системы в проекте нет — это зафиксировано явно, проверяется внутренняя консистентность экранов", severity_default: major, constitution_id: UI-041}
