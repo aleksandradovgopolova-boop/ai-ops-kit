@@ -18,4 +18,4 @@
 schema_version: 1
 registry_type: release-notes
 patch_note: '4.22.0 — обновление пульта отдельно от приложения, повторное чтение проверок при исчерпании публичного лимита GitHub и поиск по другим группам. Канал qualification. Подробности и ограничения — в CHANGELOG.'
-version: 4.22.0
+version: 4.22.1
