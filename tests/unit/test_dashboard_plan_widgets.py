@@ -1,6 +1,8 @@
 """Виджеты пульта: что ждёт решения, что в работе, что продукт умеет."""
 from pathlib import Path
 
+import pytest
+
 from dashboard import build_data as dashboard
 
 
@@ -118,6 +120,61 @@ def test_pulse_tech_green_red_and_pending(tmp_path):
     pend = dashboard.child_pulse(tmp_path, github=gh([_run("ci", None, "in_progress", rid=3)]), head=head)
     assert pend["tech"]["state"] == "yellow"
     assert green["deploy"] is None  # нет deploy.yml — о выкатке молчим
+
+
+@pytest.mark.parametrize("conclusion,status,state,detail", [
+    ("cancelled", "completed", "yellow", "отменено 1"),
+    (None, "queued", "yellow", "ожидает 1"),
+    (None, "completed", "unknown", "без результата 1"),
+    ("action_required", "completed", "unknown", "без результата 1"),
+])
+def test_pulse_unfinished_results_do_not_claim_failure_or_success(tmp_path, conclusion, status, state, detail):
+    _repo(tmp_path, deploy=False)
+    run = _run("ci", conclusion, status)
+    tech = dashboard.child_pulse(tmp_path, github=lambda *args: [run], head="h" * 40)["tech"]
+    assert tech["state"] == state
+    assert "упало:" not in tech["label"] and "зелёный" not in tech["label"]
+    assert detail in tech["detail"] and "упало 0" in tech["detail"]
+    if status == "queued":
+        assert "ожидают запуска" in tech["label"] and "идёт 0" in tech["detail"]
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "timed_out", "startup_failure"])
+def test_pulse_real_failure_remains_red_next_to_cancelled(tmp_path, conclusion):
+    _repo(tmp_path, deploy=False)
+    runs = [_run("ci", conclusion), _run("lint", "cancelled", rid=2)]
+    tech = dashboard.child_pulse(tmp_path, github=lambda *args: runs, head="h" * 40)["tech"]
+    assert tech["state"] == "red" and tech["label"] == "упало: ci"
+    assert "упало 1" in tech["detail"] and "отменено 1" in tech["detail"]
+
+
+def test_pulse_newer_success_supersedes_cancelled_run(tmp_path):
+    _repo(tmp_path, deploy=False)
+    runs = [_run("ci", "cancelled", rid=1), _run("ci", rid=2)]
+    tech = dashboard.child_pulse(tmp_path, github=lambda *args: runs, head="h" * 40)["tech"]
+    assert tech["state"] == "green" and tech["label"] == "main зелёный · 1 из 1 проверок"
+    assert tech["sources"] == [{"name": "ci", "url": "https://x/2", "attempt": 1}]
+
+
+def test_pulse_cancelled_latest_attempt_does_not_reuse_old_success_or_write(tmp_path):
+    _repo(tmp_path, deploy=False)
+    old = _run("ci")
+    latest = dict(_run("ci", "cancelled"), run_attempt=2)
+    # Последняя попытка действительно поступила в collector; step evidence отсутствует.
+    runs = [latest, old]
+    calls = []
+    before = {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+
+    def github(root, slug, path, collection):
+        calls.append((root, slug, path, collection))
+        return runs
+
+    tech = dashboard.child_pulse(tmp_path, github=github, head="h" * 40)["tech"]
+    assert tech["state"] == "yellow" and "отменены" in tech["label"]
+    assert "прошло 0" in tech["detail"] and "отменено 1" in tech["detail"]
+    assert tech["sources"] == [{"name": "ci", "url": "https://x/1", "attempt": 2}]
+    assert len(calls) == 1 and calls[0][3] == "workflow_runs"
+    assert before == {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
 
 
 def test_pulse_deploy_states(tmp_path):
