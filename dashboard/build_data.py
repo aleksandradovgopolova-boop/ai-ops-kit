@@ -761,18 +761,32 @@ def child_pulse(root: Path, github=None, head=None, behind=None):
                 latest[key] = r
         latest = {k: r for k, r in latest.items() if not (r["status"] == "completed" and r["conclusion"] == "skipped")}
         if latest:
-            failed = [r["name"] for r in latest.values() if r["status"] == "completed" and r["conclusion"] not in OK_CONCLUSIONS]
+            completed = [r for r in latest.values() if r["status"] == "completed"]
+            failures = {"failure", "timed_out", "startup_failure"}
+            failed = [r["name"] for r in completed if r["conclusion"] in failures]
             pending = [r["name"] for r in latest.values() if r["status"] != "completed"]
+            queued = [r["name"] for r in latest.values() if r["status"] in {"queued", "waiting", "pending", "requested"}]
+            cancelled = [r["name"] for r in completed if r["conclusion"] == "cancelled"]
+            unconfirmed = [r["name"] for r in completed
+                           if r["conclusion"] not in OK_CONCLUSIONS | failures | {"cancelled"}]
             total = len(latest)
+            passed = total - len(failed) - len(pending) - len(cancelled) - len(unconfirmed)
             if failed:
                 state, label = "red", f"упало: {', '.join(sorted(failed)[:3])}"
             elif pending:
-                state, label = "yellow", f"идут проверки · {total - len(pending)} из {total} готовы"
+                activity = "проверки ожидают запуска" if len(queued) == len(pending) else "идут проверки"
+                state, label = "yellow", f"{activity} · {passed} из {total} готовы"
+            elif unconfirmed:
+                state, label = "unknown", "результат проверок не подтверждён"
+            elif cancelled:
+                state, label = "yellow", "проверки отменены · нет итогового результата"
             else:
                 state, label = "green", f"main зелёный · {total} из {total} проверок"
             out["tech"] = {"state": state, "label": label,
-                           "detail": f"Проверки GitHub Actions для main {head[:8]}: прошло {total - len(failed) - len(pending)}, "
-                                     f"упало {len(failed)}, идёт {len(pending)}.",
+                           "detail": f"Проверки GitHub Actions для main {head[:8]}: прошло {passed}, "
+                                     f"упало {len(failed)}, идёт {len(pending) - len(queued)}, ожидает {len(queued)}, "
+                                     f"отменено {len(cancelled)}, "
+                                     f"без результата {len(unconfirmed)}.",
                            "sources": [{"name": r["name"], "url": r["html_url"], "attempt": r.get("run_attempt", 1)}
                                        for r in sorted(latest.values(), key=lambda r: r["name"])]}
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
