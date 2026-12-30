@@ -297,7 +297,7 @@ def test_control_spacing_reaches_live_review_and_handoff(tmp_path, gid, item):
     assert request["checklist"] == criteria
     assert request["reviewed_revision"] == sha
     for term in (item, "S/M/L", "padding", "textarea", "desktop", "mobile", "computed CSS",
-                 "e2e-browser-testing", "в покое", "hover", ":focus-visible", "Tab", "overflow", "touch"):
+                 "e2e-browser-testing", "строк меню", "в покое", "hover", ":focus-visible", "Tab", "overflow", "touch"):
         assert term in criteria
 
 
