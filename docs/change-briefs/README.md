@@ -1,5 +1,7 @@
 # Change Brief'ы — по одному на изменение
 
+- [Отмена проверки не является её падением](child-pulse-cancelled.md).
+
 - [PR обновления после обычного merge — #1446](1446-merge-update-observation.md).
 
 - [Комментарий не обнуляет план выпуска — #1446](1446-issue-comment-consistency.md).
