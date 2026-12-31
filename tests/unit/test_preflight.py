@@ -327,8 +327,10 @@ class TestContextPayload:
 class TestApprovalsValidRecord:
     """secret_boundary с валидным, сверяемым ApprovalRecord -> approvals пройдены."""
 
-    def test_secret_boundary_with_valid_approval_passes(self, child_root):
+    def test_secret_boundary_with_valid_approval_passes(self, child_root, monkeypatch):
         from ai_ops_kit.gates import approvals
+        # Проверяем действующее одобрение, независимо от даты запуска теста.
+        monkeypatch.setattr(approvals, "_now_iso", lambda: "2026-08-01T00:00:00+00:00")
 
         fdir = child_root / "features" / "w"
         fdir.mkdir(parents=True, exist_ok=True)
