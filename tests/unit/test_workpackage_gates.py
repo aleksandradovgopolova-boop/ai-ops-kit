@@ -279,8 +279,9 @@ class TestAggregateCloseSecurity:
         assert r_i.get("overall") == "needs_review"
         assert r_i.get("closed_by") is None
 
-    def test_human_approval_on_integration_sha_closes(self):
+    def test_human_approval_on_integration_sha_closes(self, monkeypatch):
         from ai_ops_kit.gates import approvals as _appr_t
+        monkeypatch.setattr(_appr_t, "_now_iso", lambda: "2026-08-01T00:00:00+00:00")
         isha = "a" * 40
         agg_nr = {"overall": "needs_review", "needs_review": ["rate_limiting"], "results": []}
         gen_reviewer = lambda *a, **k: "VERDICT: pass"
@@ -295,8 +296,10 @@ class TestAggregateCloseSecurity:
             assert r_ii.get("overall") == "clear"
             assert r_ii.get("closed_by") == "human-approval-integration-sha"
 
-    def test_approval_on_different_sha_does_not_close(self):
+    def test_approval_on_different_sha_does_not_close(self, monkeypatch):
         from ai_ops_kit.gates import approvals as _appr_t
+        # Одобрение должно быть действующим, чтобы отказ доказывал несовпадение SHA.
+        monkeypatch.setattr(_appr_t, "_now_iso", lambda: "2026-08-01T00:00:00+00:00")
         isha = "a" * 40
         agg_nr = {"overall": "needs_review", "needs_review": ["rate_limiting"], "results": []}
         gen_reviewer = lambda *a, **k: "VERDICT: pass"
