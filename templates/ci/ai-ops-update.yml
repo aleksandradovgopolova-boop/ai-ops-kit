@@ -19,6 +19,9 @@
 # заведите secret AI_OPS_PAT — fine-grained PAT или токен GitHub App с правами contents:write и
 # pull-requests:write. Тогда PR авторства этого токена, и CI дочки на нём стартует штатно. Без
 # секрета всё работает как раньше (PR открывается, но проверки на нём сами не запускаются).
+# Эти права не гарантируют публикацию изменений .github/workflows/: GitHub может отказать
+# выбранному токену. Тогда workflow завершается ошибкой до создания PR и передаёт владельцу
+# точные данные кандидата в summary; доступ автоматически не расширяется.
 #
 # VERIFY ≠ WRITE (#1647 / owner-review 2026-12-11 §5). Джоба resolve — только чтение: резолвер
 # берётся с пина installed_version (не tip-of-main), проверяется отзыв выпуска, фиксируются
@@ -232,7 +235,34 @@ jobs:
           git commit -m "chore: ai-ops update $FROM -> $TO"
           # Lane A3: --force-with-lease безопаснее -f — не перетирает чужие коммиты на ветке,
           # если кто-то успел запушить туда свою работу между нашим fetch и push.
-          git push --force-with-lease -u origin "$BRANCH"
+          PUSH_ERROR=$(mktemp "${RUNNER_TEMP:-/tmp}/ai-ops-update-push.XXXXXX")
+          trap 'rm -f "$PUSH_ERROR"' EXIT
+          if git push --force-with-lease -u origin "$BRANCH" 2>"$PUSH_ERROR"; then
+            cat "$PUSH_ERROR" >&2
+          else
+            PUSH_STATUS=$?
+            cat "$PUSH_ERROR" >&2
+            {
+              echo "Публикация кандидата обновления $FROM → $TO не подтверждена: push завершился ошибкой."
+              echo "Создание PR и автослияние этим шагом не выполнялись; доставка не подтверждена."
+              if grep -Eiq 'refusing to allow.*(create|update).*workflow.*without.*workflow' "$PUSH_ERROR"; then
+                echo "GitHub запретил изменение workflow выбранным токеном: кандидат не опубликован. Повтор с теми же условиями не устранит этот отказ."
+              else
+                echo "Причина отказа — в сообщении git выше; нехватка прав на workflow не подтверждена."
+                echo "Перед повтором проверьте фактическое состояние удалённой ветки: ошибка связи могла возникнуть после приёма коммита."
+              fi
+              echo
+              echo "Источник Kit (проверенный коммит): $KIT_SHA"
+              echo "База кандидата: $(git rev-parse HEAD^)"
+              echo "Коммит кандидата: $(git rev-parse HEAD)"
+              echo "Дерево кандидата: $(git rev-parse 'HEAD^{tree}')"
+              echo
+              echo "Передача владельцу: в отдельном чистом клоне целевой базы воспроизведите штатное обновление из checkout Kit на указанном коммите источника."
+              echo "Проверьте полный diff, включая workflow, и откройте обычный PR существующим разрешённым маршрутом; обязательные проверки и решение владельца сохраняются."
+              echo "Если целевая база изменилась, кандидат и его проверки нужно получить заново. Коммит кандидата существует только в временной CI-копии; архив исходников не создаётся."
+            } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            exit "$PUSH_STATUS"
+          fi
           gh pr list --head "$BRANCH" --json number --jq length | grep -q '^0$' || exit 0
           REPORT=".ai/runtime/last-update-report.json"
           [ -f "$REPORT" ] || REPORT=""
