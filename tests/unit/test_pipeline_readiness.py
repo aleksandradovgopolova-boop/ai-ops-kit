@@ -553,11 +553,13 @@ class TestSecurityGuard5:
 class TestReevaluateOnly:
     """re-evaluate-only: человеко-одобрение снимает #5-блок БЕЗ переавторинга кода."""
 
-    def test_approval_lifts_guard5_via_reevaluate(self, child_root):
+    def test_approval_lifts_guard5_via_reevaluate(self, child_root, monkeypatch):
         _init_python_repo(child_root)
         from ai_ops_kit.engine import tool_broker
         from ai_ops_kit.security import security_pack as sp_re
         from ai_ops_kit.gates import approvals as appr_re
+        # Оба прогона проверяют одобрение до истечения фикстуры, независимо от календаря.
+        monkeypatch.setattr(appr_re, "_now_iso", lambda: "2026-08-01T00:00:00+00:00")
         pol = tool_broker.Policy(level="execution", write_scope=["src/"])
         sec_reviewer = lambda c: {"kind": "reviewer-result", "status": "pass",  # noqa: E731
                                   "summary": "чист"}
