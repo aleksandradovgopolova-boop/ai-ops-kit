@@ -14,6 +14,7 @@ from ai_ops_kit.planning import plan_model, plan_validate
 from ai_ops_kit.validation import validate_release_claims
 
 _SHA = re.compile(r"^[0-9a-f]{40}$")
+PUBLIC_PROJECTION_SCOPE = "public-v1"
 _CI_INPUTS = ("quality/premerge-checks.json", ".github/workflows/package-quality.yml",
               ".github/workflows/docs.yml", ".github/workflows/pr-smoke.yml",
               "pyproject.toml", ".python-version", "pytest.ini", "scripts/check-full.sh",
@@ -138,6 +139,12 @@ def validate_policy(policy):
             raise ValueError("invalid CI policy")
 
 
+def _saved_checks_match(saved, names, prior):
+    if prior.get("public_scope") == PUBLIC_PROJECTION_SCOPE:
+        return "checks" not in saved and saved.get("checks_digest") == digest(names)
+    return "checks_digest" not in saved and saved.get("checks") == names
+
+
 def _archived_binding(pr, run, workflow, names, prior):
     """prior поступает только из проверенного previous(), не из snapshot/локального JSON."""
     rows = [r for r in [*prior.get("implementations", []), *prior.get("dependency_implementations", [])]
@@ -152,7 +159,7 @@ def _archived_binding(pr, run, workflow, names, prior):
         return (row.get("head") == pr["head_sha"] and row.get("base") == pr["base_sha"]
                 and type(saved.get("run")) is int and type(saved.get("attempt")) is int
                 and saved["run"] == run["id"] and saved["attempt"] == run["run_attempt"]
-                and saved.get("checks") == names
+                and _saved_checks_match(saved, names, prior)
                 and saved.get("jobs_digest") == digest(run.get("jobs", [])))
     if len(rows) != 1:
         return False
@@ -164,7 +171,7 @@ def _archived_binding(pr, run, workflow, names, prior):
     saved = row.get("ci_evidence", {}).get(workflow, {})
     return (type(saved.get("run")) is int and type(saved.get("attempt")) is int
             and saved["run"] == run["id"] and saved["attempt"] == run["run_attempt"]
-            and saved.get("checks") == names
+            and _saved_checks_match(saved, names, prior)
             and ("jobs_digest" not in saved or saved["jobs_digest"] == digest(run.get("jobs", []))))
 
 

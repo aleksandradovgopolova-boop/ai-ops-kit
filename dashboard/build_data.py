@@ -1937,6 +1937,17 @@ def main() -> int:
         release = refresh(root)
     data = build(root, release_plan=release)
     attach_overview(root, data)
+    from dashboard.public_snapshot import project, save_owner_snapshot
+    private = save_owner_snapshot(root, data)
+    template = Path(__file__).resolve().parent / "index.html"
+    private_page = private.with_suffix(".local.html")
+    if private_page.is_symlink():
+        raise ValueError("private dashboard page is not a regular file")
+    with os.fdopen(os.open(private_page, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as stream:
+        stream.write(template.read_bytes())
+    os.chmod(private_page, 0o600)
+    sync_snapshot(private_page, data)
+    data = project(data)
     from ai_ops_kit.shared.lifecycle_store import durable_write_json
     saved = durable_write_json(out, data, require_keys=("generated_at", "repo", "release_plan"))
     if not saved["ok"]:
@@ -1948,7 +1959,7 @@ def main() -> int:
     print(f"[build_data] записано: {out}")
     print(f"[build_data] версия {data['version']} · целей {g['total']} "
           f"(достигнуто {g['achieved']}, в работе {g['active']}) · "
-          f"задач {len(data['issues']) if data['issues'] is not None else '—'}")
+          f"задач {data['public_metrics']['open_issues'] if data['public_metrics']['open_issues'] is not None else '—'}")
     print(f"[build_data] встроенный снимок index.html: "
           f"{'обновлён' if synced else 'маркеры не найдены — пропущено'}")
     return 0

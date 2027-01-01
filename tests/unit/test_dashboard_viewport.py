@@ -27,7 +27,19 @@ ARTIFACTS = {"vision", "strategy", "capability", "discovery", "roadmap", "backlo
 
 @pytest.fixture(scope="module")
 def dashboard_data():
-    saved = json.loads((ROOT / "dashboard/data.json").read_text(encoding="utf-8"))
+    # Owner-layout fixtures независимы от закрытого публичного экспорта.
+    saved = {
+        "repo": {"owner": "aleksandradovgopolova-boop", "name": "ai-ops-kit", "blob_base": REPO_URL + "/blob/main"},
+        "roadmap": [{"key": key, "label": label, "items": ["Проверить пользовательский сценарий"], "total": 1}
+                    for key, label in (("now", "Сейчас"), ("next", "Дальше"), ("later", "Позже"))],
+        "metrics": {"delivery_evidence": {"tech": {"state": "unknown", "label": "Проверки не получены"}}},
+        "passport_sections": [{"name": "Целевая аудитория", "label": "Для кого продукт", "state": "known",
+                              "source": ".ai/project/context/product/PRODUCT_PASSPORT.md",
+                              "value": "product-team · продуктовые команды"}],
+        "issues": [{"id": 123, "title": "Проверить сценарий", "kind": "task", "kind_ru": "задача"}],
+        "next_action": {"state": "known", "source": "planning/plan.yaml", "report": {
+            "next_best": {"id": "fixture-work", "title": "Сверить результат", "why": ["Текущая цель"]}, "ready": []}},
+    }
     focus = {"id": "active-goal", "total": 2, "reached": 1, "outcomes": [{"key": "Приёмка пройдена", "done": True}]}
     road = saved["roadmap"]
     for horizon in road:
@@ -130,6 +142,35 @@ def render_dashboard(work, data, width, height):
     result = measure_in_chrome(chrome, page_file, width, height)
     assert result["viewport"] == [width, height]
     return result
+
+
+def test_public_view_renders_aggregates_without_owner_links_or_raw_refresh(tmp_path, monkeypatch):
+    from dashboard.public_snapshot import project
+    chrome = shutil.which("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome") or shutil.which("chromium")
+    if not chrome:
+        pytest.skip("Для проверки публичного пульта нужен установленный браузер")
+    real_popen = subprocess.Popen
+    def offline(command, *args, **kwargs):
+        return real_popen([*command, "--host-resolver-rules=MAP * 0.0.0.0"], *args, **kwargs)
+    monkeypatch.setattr(subprocess, "Popen", offline)
+    safe = project({"version": "4.22.1", "goals": {"total": 9, "achieved": 4, "active": 3, "paused": 2},
+                    "issues": [{"title": "Demo Workspace 7E91", "url": "https://internal.invalid/private"}],
+                    "generated_at": "2027-01-01T10:00:00Z"})
+    page = tmp_path / "public.html"
+    page.write_bytes((ROOT / "dashboard/index.html").read_bytes())
+    assert build_data.sync_snapshot(page, safe) == 1
+    probe = """(async()=>{
+      while(document.readyState!=="complete")await new Promise(r=>setTimeout(r,20));
+      return {text:document.querySelector('main').textContent,
+        links:[...document.querySelectorAll('main a')].map(a=>a.href),
+        refresh:document.querySelector('#github-refresh').hidden,
+        heading:document.title};
+    })()"""
+    result = measure_in_chrome(chrome, page, 1101, 680, probe)
+    assert result["heading"] == "Публичная сводка AI Ops Kit"
+    assert "Всего · 9" in result["text"] and "Достигнуто · 4" in result["text"]
+    assert "Нет данных" in result["text"] and "Готовность" not in result["text"]
+    assert "Demo Workspace" not in result["text"] and not result["links"] and result["refresh"]
 
 
 @pytest.fixture(scope="module", params=[

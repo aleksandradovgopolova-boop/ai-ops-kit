@@ -42,15 +42,12 @@ def test_every_current_backlog_goal_has_a_russian_name():
     assert all(dashboard._russian_text(name) for name in goals["titles"].values())
 
 
-def test_checked_in_backlog_contains_titles_and_decisions():
+def test_checked_in_public_snapshot_has_counts_without_owner_work_details():
     data = json.loads((ROOT / "dashboard/data.json").read_text(encoding="utf-8"))
-    sections = {s["h"]: s["list"] for s in data["modals"]["backlog"]["sections"]}
-    for key, heading in (("active_list", "В работе"), ("paused_list", "На паузе")):
-        assert len(sections[heading]) == len(data["goals"][key])
-        assert all(dashboard._russian_text(row["name"]) and row["name"] != "Название цели пока не указано"
-                   for row in sections[heading])
-    assert [r["name"] for r in sections["Ждёт решения владельца"]] == [
-        row["human_decision"] for row in data["waiting_on_owner"]]
+    assert data["public_scope"] == "public-v1"
+    assert type(data["goals"]["total"]) is int and data["goals"]["total"] > 0
+    assert not {"modals", "waiting_on_owner", "brief", "field_evidence"} & data.keys()
+    assert set(data["goals"]) == {"total", "achieved", "active", "paused"}
 
 
 @pytest.mark.parametrize("body", [None, "## Что изменилось\n\nДва пункта.\n"])

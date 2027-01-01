@@ -468,7 +468,14 @@ def verify_projection(root, report, client):
             raise SnapshotError("invalid unknown projection")
         return
     baseline = published(client)
-    if (report["source"]["sha"] != head or report["input_digests"] != release_plan.input_digests(root)
+    from ai_ops_kit.devtools import release_plan_public
+    raw_inputs = release_plan.input_digests(root)
+    if report.get("public_scope") == release_plan_public.SCOPE:
+        release_plan_public.verify_inputs(report, raw_inputs)
+        same_inputs = True
+    else:
+        same_inputs = report["input_digests"] == raw_inputs
+    if (report["source"]["sha"] != head or not same_inputs
             or report["published"] != {k: baseline[k] for k in report["published"]}):
         raise SnapshotError("projection source changed")
     validation = report["validation"]

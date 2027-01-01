@@ -246,7 +246,8 @@ def project(report, prior, publisher=None, *, skipped_notice=None):
                             "notice_id": (release_plan.digest({"cycle": report.get("cycle_id"),
                             "from": prior["semantic_fingerprint"], "to": report["semantic_fingerprint"]})
                             if changed else None), "human_delivery": "unknown"}
-    if (known and not changed and skipped_notice and report.get("cycle_id") == prior.get("cycle_id")
+    from ai_ops_kit.devtools.release_plan_public import same_public_cycle
+    if (known and not changed and skipped_notice and same_public_cycle(report, prior)
             and skipped_notice == prior["transition"].get("notice_id")):
         report["transition"]["notice_id"] = skipped_notice
         report["transition"]["recovered_skipped_summary"] = True
