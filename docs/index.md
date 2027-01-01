@@ -163,3 +163,5 @@ python3 <path-to-ai-ops-kit>/installer/ai_ops.py init .
 - [Одна PRODUCT specification через Codex](codex-product-stage.md) — внутренний opt-in native stage, контекст, аудит и ограничения.
 
 - [Высота карточек публичного пульта](change-briefs/public-dashboard-card-layout.md)
+
+- [Привычный вид публичного пульта](change-briefs/public-dashboard-canonical-layout.md)

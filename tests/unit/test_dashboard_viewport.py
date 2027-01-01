@@ -171,14 +171,31 @@ def test_public_view_renders_aggregates_without_owner_links_or_raw_refresh(tmp_p
               Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)>1;
           });
         }),
-        horizontalOverflow:document.documentElement.scrollWidth>innerWidth};
+        horizontalOverflow:document.documentElement.scrollWidth>innerWidth,
+        hiddenDetails:document.querySelectorAll('main [hidden],main [data-modal],#detail-store').length,
+        canonicalRows:document.querySelectorAll('#brief-rows>.overviewRow').length,
+        artifactCards:document.querySelectorAll('main .spine>.node').length,
+        textOverflow:[...document.querySelectorAll('main .step>b,main .step>p,main .engineRow>span,main .engineRow>strong,main .artifact-label')].some(e=>e.clientWidth>0&&e.scrollWidth>e.clientWidth+1),
+        innerOverlap:[...document.querySelectorAll('main .step,main .engineRow,main .stats,main .kpi,main .node')].some(box=>{
+          const children=[...box.children].filter(e=>e.getBoundingClientRect().width&&e.getBoundingClientRect().height);
+          return children.some((child,i)=>children.slice(i+1).some(other=>{
+            const a=child.getBoundingClientRect(),b=other.getBoundingClientRect();
+            return Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+          }));
+        })};
     })()"""
     result = render_dashboard(tmp_path, safe, width, height, probe)
     assert result["fits"] and not result["overlaps"] and not result["horizontalOverflow"]
+    assert not result["innerOverlap"] and not result["hiddenDetails"] and not result["textOverflow"]
+    assert result["canonicalRows"] == 3 and result["artifactCards"] == 8
     assert result["heading"] == "Публичная сводка AI Ops Kit"
     assert "Всего · 9" in result["text"] and "Достигнуто · 4" in result["text"]
-    assert "Нет данных" in result["text"] and "Готовность" not in result["text"]
-    assert "Demo Workspace" not in result["text"] and not result["links"] and result["refresh"]
+    assert "Нет данных" in result["text"] and "Готовность выпуска подтверждена." not in result["text"]
+    assert "Demo Workspace" not in result["text"] and result["refresh"]
+    assert set(result["links"]) == {REPO_URL + "/blob/main/" + path for path in
+                                    ("VISION.md", "ROADMAP.md", "docs/capability-map.md")}
+    for title in ("Текущая цель", "Главный риск", "Нужно ваше решение", "Инженерное здоровье", "Артефакты"):
+        assert title in result["text"]
 
 
 def test_public_view_accepts_newer_json_after_embedded_snapshot(tmp_path, monkeypatch):

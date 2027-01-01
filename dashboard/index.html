@@ -1469,12 +1469,24 @@ body.report{--muted:#aebbd1;--accent:#a6afff;--faint:#8999b6}
 .report #backdrop.reader #modal-body .msec .mh{padding-bottom:4px;border:none}
 .report #backdrop.reader #modal-body .source-note{font-size:16px;color:#e8f0ff}
 .report #backdrop.reader #modal-body .chapter a{display:inline-block;padding-block:6px}
-/* Публичная сводка имеет собственную сетку, без фиксированных owner-строк. */
-  .public-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));
-    gap:16px;align-items:start;flex:1;min-width:0}
-  .public-summary>.panel{gap:8px;padding:18px;min-height:auto}
-  .public-summary h2{font-size:19px;line-height:1.3}
-  .public-summary p{margin:0;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+/* Публичный режим переиспользует каноническую компоновку без owner-данных. */
+.report .app .main.public-canonical{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;
+  align-content:start;gap:9px;min-height:0;height:auto}
+.report .public-canonical .panel :is(h2,h3,p){overflow-wrap:anywhere}
+.report .public-canonical .panel p{margin:0}
+.report .public-canonical .panel .engineRow{min-height:30px}
+.report .public-canonical .mapstrip .node{min-height:46px}
+.report .public-canonical .mapstrip .node:not(a){cursor:default}
+.report .public-canonical .artifact-label{display:block;min-width:0}
+@media(max-width:1100px){
+  .report .app .main.public-canonical{display:flex;flex-direction:column}
+  .report .app .public-canonical #brief-rows{display:contents}
+  .report .app .public-canonical #brief-rows .overviewRow{display:flex;flex-direction:column}
+  .report .app .public-canonical #brief-rows .activity{display:flex;flex-direction:column}
+  .report .app .public-canonical #brief-rows .timeline .step{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:0}
+  .report .app .public-canonical #brief-rows .timeline .step:before{display:none}
+  .report .app .public-canonical .mapstrip .spine{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 </style>
 
 <div class="app">
@@ -1920,32 +1932,79 @@ body.report{--muted:#aebbd1;--accent:#a6afff;--faint:#8999b6}
     function renderPublic(d){
       DATA=d;
       document.title="Публичная сводка AI Ops Kit";
+      document.body.classList.add("report");
       $("product-name").textContent="AI Ops Kit";
-      // Первый render удаляет owner-узлы; следующий приходит из свежего data.json.
-      const description=$("product-description");
-      if(description)description.textContent="Публичная сводка. Детали задач и подключённых проектов не публикуются.";
       $("version").textContent=/^\d+\.\d+\.\d+$/.test(d.version||"")?d.version:"—";
       $("channel").textContent=["stable","qualification","experimental"].includes(d.channel)?d.channel:"—";
-      $("maturity")?.setAttribute("hidden", "");
       for(const x of document.querySelectorAll(".app [data-modal]"))x.hidden=true;
       $("github-refresh").hidden=true;
-      const main=document.querySelector("main");main.className="public-summary";main.replaceChildren();
-      const count=x=>Number.isSafeInteger(x)&&x>=0?String(x):"Нет данных";
-      const group=(title,rows)=>{
-        const box=document.createElement("section");box.className="panel";
-        const heading=document.createElement("h2");heading.textContent=title;box.append(heading);
-        for(const [name,value] of rows){const p=document.createElement("p");p.textContent=name+" · "+count(value);box.append(p);}
-        main.append(box);
+      const add=(parent,tag,cls,text)=>{
+        const node=document.createElement(tag);node.className=cls;
+        if(text!=null)node.textContent=text;parent.append(node);return node;
       };
-      const g=d.goals||{},c=d.capability_map||{},m=d.public_metrics||{},r=d.release_plan||{};
-      group("Цели продукта",[["Всего",g.total],["Достигнуто",g.achieved],["В работе",g.active],["Приостановлено",g.paused]]);
-      group("Возможности и проверки",[["Команды",c.commands],["Роли",c.roles],["Проверки",c.gates],["Блокирующие",c.enforced],["Рекомендательные",c.advisory]]);
-      group("Работа и полевые наблюдения",[["Текущие работы",m.active_work],["Открытые задачи",m.open_issues],["Решения владельца",m.owner_decisions],["Решения команды",m.team_decisions],["Участники полевых наблюдений",m.field_people],["Проекты в полевых наблюдениях",m.field_projects]]);
-      const release=document.createElement("section");release.className="panel";
-      const h=document.createElement("h2");h.textContent="Следующий выпуск";
-      const p=document.createElement("p");
-      p.textContent=r.release_ready===true?"Готовность выпуска подтверждена.":r.plan_ready===true?"План подтверждён; готовность выпуска ещё не подтверждена.":"Полный план выпуска пока не подтверждён.";
-      release.append(h,p);main.append(release);
+      const head=document.querySelector(".head");
+      const about=head.querySelector(".about")||add(head,"span","about");
+      about.textContent="Продукт, работа команды и подтверждённые результаты · публичная сводка";
+      document.querySelector(".section-nav").replaceChildren();
+      const main=document.querySelector("main");main.className="main custom-order public-canonical";main.replaceChildren();
+      const rows=add(main,"div","");rows.id="brief-rows";
+      const top=add(rows,"div","overviewRow scoreboard"),mid=add(rows,"div","overviewRow signals"),low=add(rows,"div","overviewRow analysisRow");
+      const card=(parent,cls,title)=>{
+        const box=add(parent,"section","panel "+cls);box.setAttribute("aria-label",title);
+        add(add(box,"div","eyebrow"),"span","",title);return box;
+      };
+      const number=x=>Number.isSafeInteger(x)&&x>=0;
+      const count=x=>number(x)?String(x):"Нет данных";
+      const g=d.goals||{},c=d.capability_map||{},m=d.public_metrics||{},r=d.release_plan||{},research=d.discovery||{};
+      const goal=card(top,"go","Текущая цель");
+      add(goal,"h2","","В работе · "+count(g.active));
+      add(goal,"p","","Подробности целей не публикуются.");
+      const progress=add(goal,"div","progressline");
+      add(progress,"span","","Достигнуто · "+count(g.achieved));
+      if(number(g.total)&&g.total>0&&number(g.achieved)&&g.achieved<=g.total){
+        const segments=add(progress,"div","segments");segments.setAttribute("aria-hidden","true");
+        for(let i=0;i<10;i++)add(segments,"i",i<Math.floor(10*g.achieved/g.total)?"filled":"");
+      }
+      add(goal,"p","fine","Всего · "+count(g.total));
+      const risk=card(top,"danger","Главный риск");
+      add(risk,"h2","","Не публикуется");add(risk,"p","","Детальные риски доступны владельцу продукта.");
+      const owner=card(top,"ask","Нужно ваше решение");
+      add(owner,"h2","","Решений владельца · "+count(m.owner_decisions));
+      add(owner,"p","","Содержание решений не публикуется.");
+      const activity=add(mid,"div","activity");
+      const work=card(activity,"now","В работе");
+      add(work,"h3","","Текущие работы · "+count(m.active_work));add(work,"p","fine","Открытые задачи · "+count(m.open_issues));
+      const done=card(activity,"won","Готово");
+      add(done,"h3","","Достигнуто целей · "+count(g.achieved));
+      const metrics=card(mid,"measure","Ключевые метрики");
+      for(const [label,value] of [["Участники наблюдений",m.field_people],["Проекты в наблюдениях",m.field_projects],["Исследования",research.evidence],["Эксперименты",research.experiments]]){
+        const row=add(metrics,"div","kpi");add(row,"span","",label);add(row,"strong","",count(value));
+      }
+      const quality=card(mid,"quality","Инженерное здоровье");
+      for(const [label,ready] of [["План выпуска",r.plan_ready],["Готовность выпуска",r.release_ready]]){
+        const row=add(quality,"div","engineRow "+(ready===true?"":"caution"));
+        add(row,"i","light");add(row,"span","",label);add(row,"strong","",ready===true?"Подтверждено":"Не подтверждено");
+      }
+      add(quality,"p","fine","Проверок в реестре · "+count(c.gates));
+      const caps=card(low,"features","Возможности");
+      const stats=add(caps,"div","stats");
+      for(const [value,label] of [[c.commands,"команд"],[c.roles,"ролей"],[c.gates,"проверок"]]){
+        const stat=add(stats,"span","stat");add(stat,"strong","",count(value));add(stat,"span","",label);
+      }
+      add(caps,"p","fine","Блокирующие · "+count(c.enforced)+" · Рекомендательные · "+count(c.advisory));
+      const road=card(low,"timeline","Роадмап"),steps=add(road,"div","steps");
+      for(const [label,text] of [["Сейчас","В работе · "+count(g.active)],["Следующий результат","Детали не публикуются"],["Дальше","Детали не публикуются"]]){
+        const step=add(steps,"div","step");add(step,"b","",label);add(step,"p","routeText",text);
+      }
+      const artifacts=card(main,"mapstrip wide","Артефакты"),spine=add(artifacts,"div","spine");
+      const base="https://github.com/aleksandradovgopolova-boop/ai-ops-kit/blob/main/";
+      for(const [i,[label,path]] of [["Видение","VISION.md"],["Стратегия",null],["Возможности","docs/capability-map.md"],["Исследования",null],["Роадмап","ROADMAP.md"],["Бэклог",null],["Метрики",null],["Паспорт",null]].entries()){
+        const node=add(spine,path?"a":"div","node");
+        if(path){node.href=base+path;node.target="_blank";node.rel="noopener";}
+        add(node,"span","idx",String(i+1).padStart(2,"0"));
+        const text=add(node,"span","artifact-label");add(text,"span","t",label);add(text,"span","d",path?"Публичный документ":"Не публикуется");
+        if(path)add(node,"span","go","↗");
+      }
       const stamp=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|\+00:00)$/.test(d.generated_at||"")?d.generated_at:"Дата неизвестна";
       $("src-text").textContent="Публичный снимок · "+stamp;
     }
