@@ -144,7 +144,8 @@ def render_dashboard(work, data, width, height, probe=None):
     return result
 
 
-def test_public_view_renders_aggregates_without_owner_links_or_raw_refresh(tmp_path):
+@pytest.mark.parametrize("width,height", [(1280, 720), (1101, 680), (390, 844), (844, 390)])
+def test_public_view_renders_aggregates_without_owner_links_or_raw_refresh(tmp_path, width, height):
     from dashboard.public_snapshot import project
     safe = project({"version": "4.22.1", "goals": {"total": 9, "achieved": 4, "active": 3, "paused": 2},
                     "issues": [{"title": "Demo Workspace 7E91", "url": "https://internal.invalid/private"}],
@@ -154,9 +155,26 @@ def test_public_view_renders_aggregates_without_owner_links_or_raw_refresh(tmp_p
       return {viewport:[innerWidth,innerHeight],text:document.querySelector('main').textContent,
         links:[...document.querySelectorAll('main a')].map(a=>a.href),
         refresh:document.querySelector('#github-refresh').hidden,
-        heading:document.title};
+        heading:document.title,
+        fits:[...document.querySelectorAll('main section')].every(box=>{
+          const b=box.getBoundingClientRect();
+          return [...box.querySelectorAll('h2,p')].every(child=>{
+            const r=child.getBoundingClientRect();
+            return r.top>=b.top&&r.bottom<=b.bottom&&r.left>=b.left&&r.right<=b.right;
+          });
+        }),
+        overlaps:[...document.querySelectorAll('main section')].some((box,i,boxes)=>{
+          const b=box.getBoundingClientRect();
+          return boxes.slice(i+1).some(other=>{
+            const r=other.getBoundingClientRect();
+            return Math.min(b.right,r.right)-Math.max(b.left,r.left)>1&&
+              Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)>1;
+          });
+        }),
+        horizontalOverflow:document.documentElement.scrollWidth>innerWidth};
     })()"""
-    result = render_dashboard(tmp_path, safe, 1101, 680, probe)
+    result = render_dashboard(tmp_path, safe, width, height, probe)
+    assert result["fits"] and not result["overlaps"] and not result["horizontalOverflow"]
     assert result["heading"] == "Публичная сводка AI Ops Kit"
     assert "Всего · 9" in result["text"] and "Достигнуто · 4" in result["text"]
     assert "Нет данных" in result["text"] and "Готовность" not in result["text"]
