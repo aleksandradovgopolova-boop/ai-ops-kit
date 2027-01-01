@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -19,13 +20,14 @@ gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate)
 
 GROUPS = gate.matrix_groups((KIT / ".github" / "workflows" / "package-quality.yml").read_text(encoding="utf-8"))
-RUN = {"id": 1, "conclusion": "success"}
+REQUIRED = set(json.loads((KIT / "quality/premerge-checks.json").read_text())[gate.WORKFLOW])
+RUN = {"id": 1, "run_attempt": 1, "head_sha": "a" * 40, "status": "completed", "conclusion": "success"}
 
 
 def _jobs(**override):
-    jobs = [{"name": f"quality ({g}, .github/ci-groups/{g}.sh)", "conclusion": "success"} for g in sorted(GROUPS)]
-    jobs += [{"name": n, "conclusion": "success"} for n in ("lint", "clean-install", "upgrade-path")]
-    jobs.append({"name": "smoke-macos", "conclusion": "failure"})   # наблюдательная — не держит
+    jobs = [{"id": i, "name": n, "run_id": 1, "run_attempt": 1, "head_sha": RUN["head_sha"],
+             "status": "completed", "conclusion": "success"} for i, n in enumerate(sorted(REQUIRED), 1)]
+    jobs.append({"id": 99, "name": "smoke-macos", "conclusion": "failure"})   # наблюдательная — не держит
     for j in jobs:
         if j["name"] in override:
             j["conclusion"] = override[j["name"]]
@@ -33,7 +35,8 @@ def _jobs(**override):
 
 
 def _decide(**kw):
-    args = {"main_tree": "t1", "head_tree": "t1", "run": RUN, "jobs": _jobs(), "groups": GROUPS} | kw
+    args = {"main_tree": "t1", "head_tree": "t1", "run": RUN, "jobs": _jobs(), "groups": GROUPS,
+            "required_jobs": REQUIRED, "tested_tree": "t1"} | kw
     return gate.decide(**args)
 
 
