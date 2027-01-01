@@ -144,7 +144,8 @@ def render_dashboard(work, data, width, height, probe=None):
     return result
 
 
-def test_public_view_renders_aggregates_without_owner_links_or_raw_refresh(tmp_path):
+@pytest.mark.parametrize("width,height", [(1280, 720), (1101, 680), (390, 844), (844, 390)])
+def test_public_view_renders_aggregates_without_owner_links_or_raw_refresh(tmp_path, width, height):
     from dashboard.public_snapshot import project
     safe = project({"version": "4.22.1", "goals": {"total": 9, "achieved": 4, "active": 3, "paused": 2},
                     "issues": [{"title": "Demo Workspace 7E91", "url": "https://internal.invalid/private"}],
@@ -154,13 +155,50 @@ def test_public_view_renders_aggregates_without_owner_links_or_raw_refresh(tmp_p
       return {viewport:[innerWidth,innerHeight],text:document.querySelector('main').textContent,
         links:[...document.querySelectorAll('main a')].map(a=>a.href),
         refresh:document.querySelector('#github-refresh').hidden,
-        heading:document.title};
+        heading:document.title,
+        fits:[...document.querySelectorAll('main section')].every(box=>{
+          const b=box.getBoundingClientRect();
+          return [...box.querySelectorAll('h2,p')].every(child=>{
+            const r=child.getBoundingClientRect();
+            return r.top>=b.top&&r.bottom<=b.bottom&&r.left>=b.left&&r.right<=b.right;
+          });
+        }),
+        overlaps:[...document.querySelectorAll('main section')].some((box,i,boxes)=>{
+          const b=box.getBoundingClientRect();
+          return boxes.slice(i+1).some(other=>{
+            const r=other.getBoundingClientRect();
+            return Math.min(b.right,r.right)-Math.max(b.left,r.left)>1&&
+              Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)>1;
+          });
+        }),
+        horizontalOverflow:document.documentElement.scrollWidth>innerWidth};
     })()"""
-    result = render_dashboard(tmp_path, safe, 1101, 680, probe)
+    result = render_dashboard(tmp_path, safe, width, height, probe)
+    assert result["fits"] and not result["overlaps"] and not result["horizontalOverflow"]
     assert result["heading"] == "Публичная сводка AI Ops Kit"
     assert "Всего · 9" in result["text"] and "Достигнуто · 4" in result["text"]
     assert "Нет данных" in result["text"] and "Готовность" not in result["text"]
     assert "Demo Workspace" not in result["text"] and not result["links"] and result["refresh"]
+
+
+def test_public_view_accepts_newer_json_after_embedded_snapshot(tmp_path, monkeypatch):
+    from dashboard.public_snapshot import project
+    safe = project({"version": "4.22.1", "goals": {"total": 9}})
+    newer = dict(safe, goals={**safe["goals"], "total": 10})
+    source = (ROOT / "dashboard/index.html").read_text(encoding="utf-8")
+    fetch = "<script>window.fetch=()=>Promise.resolve({ok:true,json:async()=>(" + json.dumps(newer) + ")});</script>"
+    root = tmp_path / "source"
+    (root / "dashboard").mkdir(parents=True)
+    (root / "dashboard/index.html").write_text(source.replace("<script>", fetch + "<script>", 1), encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", root)
+    work = tmp_path / "browser"
+    work.mkdir()
+    probe = """(async()=>{
+      while(document.readyState!=="complete")await new Promise(r=>setTimeout(r,20));
+      return {viewport:[innerWidth,innerHeight],text:document.querySelector('main').textContent};
+    })()"""
+    result = render_dashboard(work, safe, 1280, 720, probe)
+    assert "Всего · 10" in result["text"] and "Всего · 9" not in result["text"]
 
 
 @pytest.fixture(scope="module", params=[

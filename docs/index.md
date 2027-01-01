@@ -161,3 +161,5 @@ python3 <path-to-ai-ops-kit>/installer/ai_ops.py init .
 - [Skills, обязательная policy и происхождение решений](decision-plane-runtime.md) — #1251/#1252/#1254.
 
 - [Одна PRODUCT specification через Codex](codex-product-stage.md) — внутренний opt-in native stage, контекст, аудит и ограничения.
+
+- [Высота карточек публичного пульта](change-briefs/public-dashboard-card-layout.md)

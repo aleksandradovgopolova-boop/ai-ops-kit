@@ -1469,6 +1469,12 @@ body.report{--muted:#aebbd1;--accent:#a6afff;--faint:#8999b6}
 .report #backdrop.reader #modal-body .msec .mh{padding-bottom:4px;border:none}
 .report #backdrop.reader #modal-body .source-note{font-size:16px;color:#e8f0ff}
 .report #backdrop.reader #modal-body .chapter a{display:inline-block;padding-block:6px}
+/* Публичная сводка имеет собственную сетку, без фиксированных owner-строк. */
+  .public-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));
+    gap:16px;align-items:start;flex:1;min-width:0}
+  .public-summary>.panel{gap:8px;padding:18px;min-height:auto}
+  .public-summary h2{font-size:19px;line-height:1.3}
+  .public-summary p{margin:0;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
 </style>
 
 <div class="app">
@@ -1915,13 +1921,15 @@ body.report{--muted:#aebbd1;--accent:#a6afff;--faint:#8999b6}
       DATA=d;
       document.title="Публичная сводка AI Ops Kit";
       $("product-name").textContent="AI Ops Kit";
-      $("product-description").textContent="Публичная сводка. Детали задач и подключённых проектов не публикуются.";
+      // Первый render удаляет owner-узлы; следующий приходит из свежего data.json.
+      const description=$("product-description");
+      if(description)description.textContent="Публичная сводка. Детали задач и подключённых проектов не публикуются.";
       $("version").textContent=/^\d+\.\d+\.\d+$/.test(d.version||"")?d.version:"—";
       $("channel").textContent=["stable","qualification","experimental"].includes(d.channel)?d.channel:"—";
-      $("maturity").hidden=true;
+      $("maturity")?.setAttribute("hidden", "");
       for(const x of document.querySelectorAll(".app [data-modal]"))x.hidden=true;
       $("github-refresh").hidden=true;
-      const main=document.querySelector("main");main.replaceChildren();
+      const main=document.querySelector("main");main.className="public-summary";main.replaceChildren();
       const count=x=>Number.isSafeInteger(x)&&x>=0?String(x):"Нет данных";
       const group=(title,rows)=>{
         const box=document.createElement("section");box.className="panel";
