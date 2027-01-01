@@ -125,7 +125,8 @@ change-brief'ы, отчёты аудита, ретроспективы. Запи
 - **Журнал версий:** [changelog/roadmap-history.md](changelog/roadmap-history.md) · [changelog/v3.0-v3.19.md](changelog/v3.0-v3.19.md) · [changelog/v2.md](changelog/v2.md) · [changelog/v0-v1.md](changelog/v0-v1.md)
 - **Change-brief'ы:** [change-briefs/README.md](change-briefs/README.md), в том числе
   [продолжение пользовательского хода после native handoff](change-briefs/1434-user-turn-continuation.md) и
-  [event-shaped refuse required team_session](change-briefs/1434-team-session-enforcement.md).
+  [event-shaped refuse required team_session](change-briefs/1434-team-session-enforcement.md) и
+  [публичная сводка без деталей владельца](change-briefs/public-dashboard-projection.md).
 - **Аудиты и ретро:** [audit-report.md](audit-report.md) · [audit-2026-08-25/README.md](audit-2026-08-25/README.md) · [parallel-execution-retro.md](parallel-execution-retro.md) · [3.0-design.md](3.0-design.md)
 
 ---

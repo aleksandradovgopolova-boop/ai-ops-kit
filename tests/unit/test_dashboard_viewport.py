@@ -27,7 +27,19 @@ ARTIFACTS = {"vision", "strategy", "capability", "discovery", "roadmap", "backlo
 
 @pytest.fixture(scope="module")
 def dashboard_data():
-    saved = json.loads((ROOT / "dashboard/data.json").read_text(encoding="utf-8"))
+    # Owner-layout fixtures независимы от закрытого публичного экспорта.
+    saved = {
+        "repo": {"owner": "aleksandradovgopolova-boop", "name": "ai-ops-kit", "blob_base": REPO_URL + "/blob/main"},
+        "roadmap": [{"key": key, "label": label, "items": ["Проверить пользовательский сценарий"], "total": 1}
+                    for key, label in (("now", "Сейчас"), ("next", "Дальше"), ("later", "Позже"))],
+        "metrics": {"delivery_evidence": {"tech": {"state": "unknown", "label": "Проверки не получены"}}},
+        "passport_sections": [{"name": "Целевая аудитория", "label": "Для кого продукт", "state": "known",
+                              "source": ".ai/project/context/product/PRODUCT_PASSPORT.md",
+                              "value": "product-team · продуктовые команды"}],
+        "issues": [{"id": 123, "title": "Проверить сценарий", "kind": "task", "kind_ru": "задача"}],
+        "next_action": {"state": "known", "source": "planning/plan.yaml", "report": {
+            "next_best": {"id": "fixture-work", "title": "Сверить результат", "why": ["Текущая цель"]}, "ready": []}},
+    }
     focus = {"id": "active-goal", "total": 2, "reached": 1, "outcomes": [{"key": "Приёмка пройдена", "done": True}]}
     road = saved["roadmap"]
     for horizon in road:
@@ -116,7 +128,7 @@ def measure_in_chrome(chrome, path, width, height, probe=None):
             browser.terminate()
 
 
-def render_dashboard(work, data, width, height):
+def render_dashboard(work, data, width, height, probe=None):
     chrome = next((p for name in ("google-chrome", "chromium", "chromium-browser",
                                   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
                    if (p := shutil.which(name))), None)
@@ -127,9 +139,28 @@ def render_dashboard(work, data, width, height):
     page_file = work / "dashboard.html"
     shutil.copyfile(ROOT / "dashboard/index.html", page_file)
     assert build_data.sync_snapshot(page_file, data) == 1
-    result = measure_in_chrome(chrome, page_file, width, height)
+    result = measure_in_chrome(chrome, page_file, width, height, probe)
     assert result["viewport"] == [width, height]
     return result
+
+
+def test_public_view_renders_aggregates_without_owner_links_or_raw_refresh(tmp_path):
+    from dashboard.public_snapshot import project
+    safe = project({"version": "4.22.1", "goals": {"total": 9, "achieved": 4, "active": 3, "paused": 2},
+                    "issues": [{"title": "Demo Workspace 7E91", "url": "https://internal.invalid/private"}],
+                    "generated_at": "2027-01-01T10:00:00Z"})
+    probe = """(async()=>{
+      while(document.readyState!=="complete")await new Promise(r=>setTimeout(r,20));
+      return {viewport:[innerWidth,innerHeight],text:document.querySelector('main').textContent,
+        links:[...document.querySelectorAll('main a')].map(a=>a.href),
+        refresh:document.querySelector('#github-refresh').hidden,
+        heading:document.title};
+    })()"""
+    result = render_dashboard(tmp_path, safe, 1101, 680, probe)
+    assert result["heading"] == "Публичная сводка AI Ops Kit"
+    assert "Всего · 9" in result["text"] and "Достигнуто · 4" in result["text"]
+    assert "Нет данных" in result["text"] and "Готовность" not in result["text"]
+    assert "Demo Workspace" not in result["text"] and not result["links"] and result["refresh"]
 
 
 @pytest.fixture(scope="module", params=[

@@ -785,6 +785,8 @@ def test_bad_commit_identifier_is_omitted_from_public_diagnostic():
         "code": "github_read_failed"}
 
 
+
+
 @pytest.mark.parametrize("failure_on", [1, 2], ids=["initial", "revalidation"])
 def test_dropped_graphql_response_keeps_snapshot_incomplete(source_case, monkeypatch, failure_on):
     from http.client import IncompleteRead
