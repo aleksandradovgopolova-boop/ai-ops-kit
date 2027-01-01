@@ -24,6 +24,183 @@ from ai_ops_kit.lifecycle import active_work        # noqa: E402
 from ai_ops_kit.shared import lifecycle_store as _ls   # noqa: E402
 
 
+class _RunStartReservation:
+    """Откат только своей admission до успешного lifecycle-start, под тем же замком."""
+
+    def __init__(self, features_dir, fid):
+        self.feature_dir = _work_areas.artifact_path(features_dir, fid, "workitem.yaml").parent
+        self.metadata = []
+        self.snapshot = None
+        self.committed = False
+        self.result = None
+
+    def capture(self, path, legacy, root, entry, data):
+        import copy
+        from pathlib import Path
+        records = [(Path(path), copy.deepcopy([w for w in data["active"] if w.get("id") == entry["id"]]))]
+        if legacy is not None:
+            records.append((legacy, copy.deepcopy([w for w in active_work.load(legacy)["active"]
+                                                   if w.get("id") == entry["id"]])))
+        carriers = []
+        copies = active_work.copies_claims_dir(root)
+        slug = active_work._claim_slug(entry["machine"], entry["id"])
+        for directory, kind, fields in ((copies, "copy-claim", active_work.COPY_CLAIM_FIELDS),
+                (Path(root) / active_work.CLAIMS_DIR_REL if root else None,
+                 "published-claim", active_work.PUBLISHED_FIELDS)):
+            if directory is not None:
+                carrier = directory / slug
+                expected = {k: entry[k] for k in fields if k in entry}
+                expected.update(schema_version=1, kind=kind)
+                carriers.append((carrier, self._read(carrier), expected))
+        names = ("workitem.yaml", "run-plan.yaml", "run-settings.yaml", "lifecycle-journal.jsonl",
+                 "lifecycle-journal.jsonl.head",
+                 "context-bundle.yaml", "context-payload.yaml", "spec-coverage.yaml", "work-package.yaml",
+                 "preflight.yaml", "run-report.json")
+        def artifact(name):
+            return _work_areas.artifact_path(self.feature_dir.parent, self.feature_dir.name, name)
+        paths = [artifact(name) for name in names]
+        history = artifact("run-history")
+        paths.append(artifact(f"run-history/run-{len(list(history.glob('run-*.yaml'))) + 1:03d}.yaml"))
+        with self._journal_guard(artifact("lifecycle-journal.jsonl")):
+            self.metadata = [(p, self._read(p)) for p in paths]
+        self.snapshot = (Path(path), legacy, root, copy.deepcopy(entry), records, carriers)
+
+    @contextlib.contextmanager
+    def initializing(self):
+        """Локальные записи старта ограждены той же attempt; сеть/исполнение вне замка."""
+        if self.snapshot is None:
+            raise active_work.ActiveWorkCorrupt("run admission reservation missing")
+        path, _, root, entry, records, _ = self.snapshot
+        with active_work._claim_lock(path, root):
+            for registry, _ in records:
+                rows = [w for w in active_work.load(registry)["active"] if w.get("id") == entry["id"]]
+                if rows != [entry]:
+                    raise active_work.ActiveWorkCorrupt("run admission replaced before metadata; startup refused")
+            yield
+
+    @staticmethod
+    def _journal_guard(path):
+        # Не заводим persistent lock до появления журнала; чужой законный старт держит claim lock.
+        exists = path.exists() or path.with_name(path.name + ".head").exists()
+        if not exists:
+            return contextlib.nullcontext()
+        try:
+            import fcntl  # noqa: F401 — как у legacy claim lock, без Windows concurrency guarantee
+        except ImportError:
+            return _ls._journal_lock(path)  # исходный single-process best-effort режим
+        return _ls._journal_lock(path, required=True)  # ошибка POSIX lock не допускает деградацию
+
+    @staticmethod
+    def _read(path):
+        import stat
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            return None
+        if not stat.S_ISREG(mode):
+            raise active_work.ActiveWorkCorrupt("reservation projection is not a regular file")
+        return path.read_bytes()
+
+    @staticmethod
+    def _restore(path, content):
+        import os
+        import tempfile
+        if content is None:
+            path.unlink(missing_ok=True)
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(dir=path.parent, prefix=".claim-rollback-")
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(name, path)
+        finally:
+            type(path)(name).unlink(missing_ok=True)
+
+    def rollback(self):
+        import yaml
+        if self.snapshot is None or self.committed:
+            return
+        path, legacy, root, entry, records, carriers = self.snapshot
+        with active_work._claim_lock(path, root):
+            current = []
+            for registry, previous in records:
+                data = active_work.load(registry)
+                rows = [w for w in data["active"] if w.get("id") == entry["id"]]
+                if rows != [entry] and rows != previous:
+                    raise active_work.ActiveWorkCorrupt("reservation owner changed; existing claim preserved")
+                current.append((registry, data, previous))
+            for carrier, previous, expected in carriers:
+                content = self._read(carrier)
+                if content != previous and (content is None or yaml.safe_load(content) != expected):
+                    raise active_work.ActiveWorkCorrupt("reservation projection changed; existing claim preserved")
+            # Прежний владелец возвращается вместе с известными файлами старта, не с чужой задачей.
+            # Прочие evidence/артефакты и reconciliation receipts здесь не откатываются.
+            journal = self.feature_dir / "lifecycle-journal.jsonl"
+            with self._journal_guard(journal):
+                for metadata, previous in self.metadata:
+                    self._restore(metadata, previous)
+            # Проверка всех проекций ДО первой записи; чужие wid не откатываются.
+            for registry, data, previous in current:
+                data["active"] = [w for w in data["active"] if w.get("id") != entry["id"]] + previous
+                active_work.save(registry, data)
+            for carrier, previous, _ in carriers:
+                self._restore(carrier, previous)
+
+    def pause(self, report):
+        """Штатный durable blocked — текущая попытка, не аварийный откат прежней."""
+        import yaml
+        self.result = report
+        with self.initializing():
+            for name, expected in (("run-report.json", report), ("preflight.yaml", report["preflight"])):
+                saved = _ls.load_guarded(self.feature_dir / name)
+                if saved["state"] != "ok" or saved["data"] != expected:
+                    report.update(status="error", error="blocked preflight outcome is not durably saved")
+                    return report  # неполная инициализация откатывается обычным fail-closed путём
+            path, legacy, root, entry, _, carriers = self.snapshot
+            for carrier, previous, expected in carriers:
+                content = self._read(carrier)
+                if content != previous and (content is None or yaml.safe_load(content) != expected):
+                    raise active_work.ActiveWorkCorrupt("reservation projection changed; pause refused")
+            # С этого барьера current outcome сохраняется даже при сбое записи paused-статуса.
+            self.committed = True
+            paused = dict(entry, status="blocked", status_reason="preflight не пройден",
+                          status_reason_at=active_work._now_iso())
+            try:
+                data = active_work.load(path)
+                data["active"] = [w for w in data["active"] if w.get("id") != entry["id"]] + [paused]
+                active_work.save(path, data)
+                active_work._project_claim(legacy, paused)
+                active_work.claim_to_copies(root, paused)
+                if active_work.publication_enabled(root):
+                    active_work.publish_claim(root, paused)
+            except (OSError, active_work.ActiveWorkCorrupt) as exc:
+                report.setdefault("lifecycle_errors", []).append(f"active-work pause: {exc}")
+        return report
+
+    def failed(self, report):
+        self.result = report
+        return report
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        try:
+            self.rollback()
+        except Exception as cleanup_error:  # rollback refusal must never erase a replacement owner
+            message = f"active-work reservation cleanup: {cleanup_error}"
+            if self.result is not None:
+                self.result.setdefault("lifecycle_errors", []).append(message)
+            elif exc is not None:
+                exc.add_note(message)
+            else:
+                raise
+        return False
+
+
 def _run_start_audience(child_root):
     """Аудитория для служебных строк СТАРТА прогона (active-work/worktree). #708: на product их
     id-насыщенная форма — внутренний шум; берём из communication-policy дочки (default product).
@@ -154,7 +331,7 @@ def _reconcile_pending_delivery(features_dir, fid, child_root, *, delivery_guard
 
 
 def _register_active_work(child_root, signals, write_scope, fid, session, lifecycle_errors,
-                          takeover=False, takeover_reason=None):
+                          takeover=False, takeover_reason=None, controller_attempt=None, reservation=None):
     """Регистрация active-work + concurrency-preflight (координация параллельных сессий).
     K6: вынесено из run() без изменения поведения. -> (aw_path, preflight, error|None)."""
     aw_path = child_root / ".ai" / "runtime" / "active-work.yaml"
@@ -188,6 +365,33 @@ def _register_active_work(child_root, signals, write_scope, fid, session, lifecy
         # «preflight-конфликтов: 0», то есть заявлял «конфликтов нет» там, где проверки
         # вообще не было. Записываем сбой явно.
         preflight = {"error": f"{type(_pe).__name__}: {_pe}"[:200], "conflicts": None}
+    # регистрация активной работы (координация) — человекочитаемые строки в stderr, чтобы
+    # stdout оставался чистым для --json.
+    # КОД ВОЗВРАТА РЕГИСТРАЦИИ ЧИТАЕТСЯ (замер 18.08.2026). Прежде он отбрасывался в обеих
+    # точках вызова: `register` мог отказать (цикл зависимостей, работа в main, нет зон) — и
+    # прогон всё равно продолжался. С отказом второй сессии на ту же работу/ветку цена этого
+    # молчания стала прямой: заявка потребителя #150 — два PR на одну ветку и выброшенная
+    # половина работы. Отказ обязан останавливать прогон ДО правок, а не после.
+    _reg_rc = 1
+    with contextlib.redirect_stdout(sys.stderr):
+        try:
+            _reg_rc = active_work.register(aw_path, fid, f"ai-ops/{fid}", areas, session,
+                                           workitem=f"features/{fid}/workitem.yaml",
+                                           child_root=child_root,
+                                           takeover=takeover, takeover_reason=takeover_reason,
+                                           controller_attempt=controller_attempt, reservation=reservation,
+                                           published=active_work.publication_enabled(child_root),
+                                           audience=_run_start_audience(child_root))
+        except active_work.ActiveWorkCorrupt as _e:   # v3.0.12: сбой durable-записи реестра не молчит
+            lifecycle_errors.append(f"active-work register: {_e}")
+            _reg_rc = 1        # lost claim never authorizes a writer
+    if _reg_rc:
+        return None, None, {"schema_version": 1, "kind": "run-report", "workitem_id": fid,
+                "status": "blocked",
+                "blocked_by": "active-work",
+                "error": ("работа не начата: заявку на эту работу или ветку держит другая сессия "
+                          "(причина и держатель названы выше). Перенять её можно осознанно — "
+                          "`active_work.py register … --takeover --takeover-reason \"почему\"`.")}
     # #661: сигнал «писатель занят + работа независима → годится параллельный субагентный путь».
     # Момент выбран потому, что здесь у нас ОБА факта: неблокирующая проба замка писателя говорит,
     # занят ли он ПРЯМО СЕЙЧАС другим прогоном, а `preflight.conflicts` — независима ли эта работа
@@ -204,32 +408,6 @@ def _register_active_work(child_root, signals, write_scope, fid, session, lifecy
     except Exception as _wce:  # noqa: BLE001 — сигнал advisory: его сбой не роняет прогон...
         # ...но и молча не исчезает: named в lifecycle_errors (как preflight-сбой выше).
         lifecycle_errors.append(f"writer-contention signal: {type(_wce).__name__}: {_wce}"[:200])
-    # регистрация активной работы (координация) — человекочитаемые строки в stderr, чтобы
-    # stdout оставался чистым для --json.
-    # КОД ВОЗВРАТА РЕГИСТРАЦИИ ЧИТАЕТСЯ (замер 18.08.2026). Прежде он отбрасывался в обеих
-    # точках вызова: `register` мог отказать (цикл зависимостей, работа в main, нет зон) — и
-    # прогон всё равно продолжался. С отказом второй сессии на ту же работу/ветку цена этого
-    # молчания стала прямой: заявка потребителя #150 — два PR на одну ветку и выброшенная
-    # половина работы. Отказ обязан останавливать прогон ДО правок, а не после.
-    _reg_rc = 1
-    with contextlib.redirect_stdout(sys.stderr):
-        try:
-            _reg_rc = active_work.register(aw_path, fid, f"ai-ops/{fid}", areas, session,
-                                           workitem=f"features/{fid}/workitem.yaml",
-                                           child_root=child_root,
-                                           takeover=takeover, takeover_reason=takeover_reason,
-                                           published=active_work.publication_enabled(child_root),
-                                           audience=_run_start_audience(child_root))
-        except active_work.ActiveWorkCorrupt as _e:   # v3.0.12: сбой durable-записи реестра не молчит
-            lifecycle_errors.append(f"active-work register: {_e}")
-            _reg_rc = 1        # lost claim never authorizes a writer
-    if _reg_rc:
-        return None, None, {"schema_version": 1, "kind": "run-report", "workitem_id": fid,
-                "status": "blocked",
-                "blocked_by": "active-work",
-                "error": ("работа не начата: заявку на эту работу или ветку держит другая сессия "
-                          "(причина и держатель названы выше). Перенять её можно осознанно — "
-                          "`active_work.py register … --takeover --takeover-reason \"почему\"`.")}
     return aw_path, preflight, None
 
 

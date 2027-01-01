@@ -62,9 +62,7 @@ STATUS = {"in-progress", "review", "blocked", "done", "superseded"}
 # `superseded` (18.08.2026, заявка #137): работа, изменения которой УЖЕ В БАЗЕ. Это не «done»
 # (никто её не закрывал) и не «brought» — это запись, которую сняла СВЕРКА, и её причина
 # названа замером, а не догадкой (`reconcile_with_base`).
-
 CONFIG_REL = ".ai-ops.yaml"
-
 
 def publication_enabled(child_root) -> bool:
     """Публикуется ли реестр заявок за пределы ЭТОЙ машины. По умолчанию — НЕТ.
@@ -337,7 +335,7 @@ def _refuse_busy(blocking, published, child_root):
 def register(path, wid, branch, areas, session, workitem=None, status="in-progress",
              depends=None, contracts=None, at=None, published=False, child_root=None,
              takeover=False, takeover_reason=None, owner_role=None, audience="technical", admission=None,
-             controller_attempt=None):
+             controller_attempt=None, reservation=None):
     path = _canonical_path(path, child_root)
     if branch in (None, "", "main", "master"):
         print("ОШИБКА: работа не должна вестись в main/master — задайте ветку/worktree.")
@@ -428,6 +426,8 @@ def register(path, wid, branch, areas, session, workitem=None, status="in-progre
                                         "machine": prev.get("machine"),
                                         "at": entry["started_at"],
                                         "reason": (takeover_reason or "причина не названа")}
+        if reservation is not None:
+            reservation.capture(path, legacy, child_root, entry, data)
         data["active"] = [w for w in data["active"] if w.get("id") != wid] + [entry]
         save(path, data)
         _project_claim(legacy, entry)

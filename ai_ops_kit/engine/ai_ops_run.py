@@ -56,7 +56,7 @@ from ai_ops_kit.engine.ai_ops_run_lifecycle import (   # noqa: F401,E402
     # пробируемые delivery/resume/provider-хелперы вынесены туда же (чистый перенос + ре-экспорт):
     # run()/main() и тесты (`ai_ops_run.<name>`) продолжают резолвить их из этого модуля.
     live_provider_refusal, _reconcile_pending_delivery, _register_active_work,
-    _restore_resume_policy, _resolve_models)
+    _restore_resume_policy, _resolve_models, _RunStartReservation)
 from ai_ops_kit.lifecycle import workitem          # noqa: E402
 from ai_ops_kit.lifecycle import active_work
 from ai_ops_kit.shared import work_areas as _work_areas       # noqa: E402
@@ -95,84 +95,96 @@ def _run_controller_path(task_text, signals, child_root, features_dir, feature,
     fid = plan["workitem_id"]
     base_wf = plan["base_workflow"]
 
-    # 3. WorkItem
-    workitem.start(str(features_dir), fid, task_text,
-                   task_type=signals.get("task_type"), risk=signals.get("risk"), signals=signals)
+    with _RunStartReservation(features_dir, fid) as reservation:
+        # 5. регистрация активной работы (координация параллельных сессий)
+        aw_path = child_root / ".ai" / "runtime" / "active-work.yaml"
+        areas = _work_areas.areas_for(signals, write_scope)   # #138: вывод, а не заглушка (см. work_areas)
+        controller_attempt = uuid4().hex
+        _reg_rc2 = active_work.register(aw_path, fid, f"feature/{fid}", areas, session,
+                                        workitem=f"features/{fid}/workitem.yaml",
+                                        child_root=child_root, controller_attempt=controller_attempt,
+                                        published=active_work.publication_enabled(child_root), reservation=reservation)
+        if _reg_rc2:
+            # Тот же отказ на планирующем пути: он тоже занимает ветку и заводит артефакты работы.
+            return reservation.failed({"schema_version": 1, "kind": "run-report", "workitem_id": fid, "status": "blocked",
+                    "blocked_by": "active-work",
+                    "error": ("работа не начата: заявку на эту работу или ветку держит другая сессия "
+                              "(причина и держатель названы выше).")})
 
-    # 4. RunPlan на диск — v3.0.16 Phase A (аудит #3): барьер, сбой durable-записи -> 0 исполнения.
-    _pw2 = _ls.durable_write(features_dir / fid / "run-plan.yaml", plan)
-    if not _pw2.get("ok"):
-        return {"schema_version": 1, "kind": "run-report", "workitem_id": fid, "status": "error",
-                "error": f"lifecycle fail-closed: не удалось надёжно сохранить RunPlan ({_pw2.get('error')})"}
+        with reservation.initializing():
+            # 3. WorkItem
+            workitem.start(str(features_dir), fid, task_text,
+                           task_type=signals.get("task_type"), risk=signals.get("risk"), signals=signals)
 
-    # 5. регистрация активной работы (координация параллельных сессий)
-    aw_path = child_root / ".ai" / "runtime" / "active-work.yaml"
-    areas = _work_areas.areas_for(signals, write_scope)   # #138: вывод, а не заглушка (см. work_areas)
-    controller_attempt = uuid4().hex
-    _reg_rc2 = active_work.register(aw_path, fid, f"feature/{fid}", areas, session,
-                                    workitem=f"features/{fid}/workitem.yaml",
-                                    child_root=child_root, controller_attempt=controller_attempt,
-                                    published=active_work.publication_enabled(child_root))
-    if _reg_rc2:
-        # Тот же отказ на планирующем пути: он тоже занимает ветку и заводит артефакты работы.
-        return {"schema_version": 1, "kind": "run-report", "workitem_id": fid, "status": "blocked",
-                "blocked_by": "active-work",
-                "error": ("работа не начата: заявку на эту работу или ветку держит другая сессия "
-                          "(причина и держатель названы выше).")}
+            # 4. RunPlan на диск — v3.0.16 Phase A (аудит #3): барьер, сбой durable-записи -> 0 исполнения.
+            _pw2 = _ls.durable_write(features_dir / fid / "run-plan.yaml", plan)
+            if not _pw2.get("ok"):
+                return reservation.failed({"schema_version": 1, "kind": "run-report", "workitem_id": fid, "status": "error",
+                        "error": f"lifecycle fail-closed: не удалось надёжно сохранить RunPlan ({_pw2.get('error')})"})
 
-    # 6. исполнение
-    status, run_state = "planned", f".ai/runtime/workitems/{fid}/TaskState.yaml"
-    provider_refusal = None
-    next_action = None
-    run_state_materialized = False   # честно: в planned run_state — обещание пути, не файл
-    if execute or runtime == "generic-orchestrator":
-        from ai_ops_kit.providers import orchestrator
-        st, run_dir = orchestrator.run_workflow(
-            base_wf, task_text, child_root,
-            provider=orchestrator.make_provider(provider_name),
-            provider_name=provider_name, verbose=False, workitem_id=fid,
-            budget=budget,   # тот же logical admission object, не новый counter из dict
-            gate_ids=plan.get("gates"),            # v2.54: прогон оценивает ГЕЙТЫ RUNPLAN (base+треки)
-            signals=signals)                       # v2.55: условный human_approval по сигналам задачи
-        status = st["status"]
-        provider_refusal = st.get("provider_refusal")
-        next_action = st.get("next_action")
-        run_state = str(Path(run_dir) / "TaskState.yaml")
-        run_state_materialized = True
+        reservation.committed = bool(execute or runtime == "generic-orchestrator")
 
-    # 7. компактный отчёт
-    report = {
-        "schema_version": 1, "kind": "run-report",
-        "workitem_id": fid, "base_workflow": base_wf, "controller_attempt": controller_attempt,
-        "input_signals": dict(signals),
-        "required_tracks": [t["track"] for t in plan["required_tracks"]],
-        "conditional_tracks": [t["track"] for t in plan["conditional_tracks"]],
-        "skipped_tracks": [{"track": t["track"], "reason": t["reason"]} for t in plan["skipped_tracks"]],
-        "gates": plan["gates"],
-        "runtime": runtime, "execution": "orchestrated" if (execute or runtime == "generic-orchestrator") else "planned",
-        "status": status, "run_state": run_state,
-        # честно: в planned run_state — ОБЕЩАНИЕ пути; папку workitems/<id>/ создаёт рантайм при
-        # реальном исполнении, не контроллер — не полагаться на её наличие (finding обкатки v2.34).
-        "run_state_materialized": run_state_materialized,
-        "artifacts": {"workitem": f"features/{fid}/workitem.yaml",
-                      "run_plan": f"features/{fid}/run-plan.yaml"},
-        # v3.0.16 Phase A (finding аудита #3): planning/orchestration-путь; ВНЕШНЯЯ ДОСТАВКА (PR) НЕ
-        # выполняется здесь — execution+delivery-гарантии ТОЛЬКО в pipeline (engine=pipeline).
-        "delivery": {"requested": False, "status": "not-applicable",
-                     "reason": "controller/planning путь: внешняя доставка не выполняется; "
-                               "execution+delivery-гарантии — только engine=pipeline"},
-    }
-    if (isinstance(provider_refusal, dict)
-            and provider_refusal.get("reason") == "readonly_runtime_unqualified"
-            and provider_refusal.get("provider") == "claude-cli"):
-        # #1476: та же сохранённая причина, без новой provider policy в controller.
-        report["provider_refusal"] = provider_refusal
-        report["next_action"] = next_action
-    # report — write barrier: сбой durable-записи фиксируем в отчёте (не молча)
-    _rw2 = _ls.durable_write_json(features_dir / fid / "run-report.json", report)
-    if not _rw2.get("ok"):
-        report["lifecycle_errors"] = [f"run-report durable-write: {_rw2.get('error')}"]
-    return report
+        # 6. исполнение
+        status, run_state = "planned", f".ai/runtime/workitems/{fid}/TaskState.yaml"
+        provider_refusal = None
+        next_action = None
+        run_state_materialized = False   # честно: в planned run_state — обещание пути, не файл
+        if execute or runtime == "generic-orchestrator":
+            from ai_ops_kit.providers import orchestrator
+            st, run_dir = orchestrator.run_workflow(
+                base_wf, task_text, child_root,
+                provider=orchestrator.make_provider(provider_name),
+                provider_name=provider_name, verbose=False, workitem_id=fid,
+                budget=budget,   # тот же logical admission object, не новый counter из dict
+                gate_ids=plan.get("gates"),            # v2.54: прогон оценивает ГЕЙТЫ RUNPLAN (base+треки)
+                signals=signals)                       # v2.55: условный human_approval по сигналам задачи
+            status = st["status"]
+            provider_refusal = st.get("provider_refusal")
+            next_action = st.get("next_action")
+            run_state = str(Path(run_dir) / "TaskState.yaml")
+            run_state_materialized = True
+
+        # 7. компактный отчёт
+        report = {
+            "schema_version": 1, "kind": "run-report",
+            "workitem_id": fid, "base_workflow": base_wf, "controller_attempt": controller_attempt,
+            "input_signals": dict(signals),
+            "required_tracks": [t["track"] for t in plan["required_tracks"]],
+            "conditional_tracks": [t["track"] for t in plan["conditional_tracks"]],
+            "skipped_tracks": [{"track": t["track"], "reason": t["reason"]} for t in plan["skipped_tracks"]],
+            "gates": plan["gates"],
+            "runtime": runtime, "execution": "orchestrated" if (execute or runtime == "generic-orchestrator") else "planned",
+            "status": status, "run_state": run_state,
+            # честно: в planned run_state — ОБЕЩАНИЕ пути; папку workitems/<id>/ создаёт рантайм при
+            # реальном исполнении, не контроллер — не полагаться на её наличие (finding обкатки v2.34).
+            "run_state_materialized": run_state_materialized,
+            "artifacts": {"workitem": f"features/{fid}/workitem.yaml",
+                          "run_plan": f"features/{fid}/run-plan.yaml"},
+            # v3.0.16 Phase A (finding аудита #3): planning/orchestration-путь; ВНЕШНЯЯ ДОСТАВКА (PR) НЕ
+            # выполняется здесь — execution+delivery-гарантии ТОЛЬКО в pipeline (engine=pipeline).
+            "delivery": {"requested": False, "status": "not-applicable",
+                         "reason": "controller/planning путь: внешняя доставка не выполняется; "
+                                   "execution+delivery-гарантии — только engine=pipeline"},
+        }
+        if (isinstance(provider_refusal, dict)
+                and provider_refusal.get("reason") == "readonly_runtime_unqualified"
+                and provider_refusal.get("provider") == "claude-cli"):
+            # #1476: та же сохранённая причина, без новой provider policy в controller.
+            report["provider_refusal"] = provider_refusal
+            report["next_action"] = next_action
+        # report — write barrier: сбой durable-записи фиксируем в отчёте (не молча)
+        if reservation.committed:
+            _rw2 = _ls.durable_write_json(features_dir / fid / "run-report.json", report)
+        else:
+            with reservation.initializing():
+                _rw2 = _ls.durable_write_json(features_dir / fid / "run-report.json", report)
+        if not _rw2.get("ok"):
+            report["lifecycle_errors"] = [f"run-report durable-write: {_rw2.get('error')}"]
+            if not reservation.committed:
+                report["status"] = "error"
+                return reservation.failed(report)
+        reservation.committed = True
+        return report
 
 
 def run(task_text, signals, child_root: Path, features_dir=None,
@@ -256,42 +268,50 @@ def run(task_text, signals, child_root: Path, features_dir=None,
         plan["execution_budget"] = budget.limits()
         fid = plan["workitem_id"]
 
-        # v3.0.16 Phase A (аудит #2): реконсиляция незавершённой доставки прошлого прогона ДО новой
-        # работы (DeliveryIntent outcome_unknown -> сверка с remote + DeliveryReceipt). Best-effort.
-        try:
-            _rec = _reconcile_pending_delivery(features_dir, fid, child_root)
-        except Exception:  # noqa: BLE001
-            _rec = None
-
         # v2.109 Real Resume: продолжить WorkItem поверх подтверждённой работы (не заново), ДО изменения
         # состояния — честный ранний выход ничего не оставит. resume-preflight -> _resume_gate (K6).
         pf, resume_ctx, _rerr = _resume_gate(child_root, fid, base, force_resume, resume)
         if _rerr:
             return _rerr
 
-        # durable lifecycle-start (workitem/RunPlan/run-settings/journal) -> _start_lifecycle (K6).
-        _attempt_id, _lcerr = _start_lifecycle(
-            features_dir, fid, task_text, signals, plan, engine, base, resume, execute,
-            _saved_task, sandbox, baseline_diff, require_fix, author, review, open_pr,
-            write_scope, max_steps, base_binding)
-        if _lcerr:
-            return _lcerr
-        (lifecycle_errors, bundle, payload, _hybrid_prelude, _hybrid_fed,   # артефакты контекста
-         spec_cov, work_pkg) = _compile_context_artifacts(
-            signals, child_root, features_dir, fid, plan, model,
-            context_hybrid, base_binding, task_text)
-        # v2.115 Preflight Truth: spec/атомарность/overflow/approvals/lifecycle ДО запуска модели
-        # (Spec-First блокирует РЕАЛИЗАЦИЮ, а не только доставку) -> _run_preflight.
-        pretruth, _blocked = _run_preflight(ctx, fid, plan, bundle, payload, spec_cov, work_pkg,
-                                            lifecycle_errors, reevaluate_only, provider_resolution)
-        if _blocked is not None:
-            return _blocked
+        lifecycle_errors = []
+        with _RunStartReservation(features_dir, fid) as reservation:
+            aw_path, preflight, _awerr = _register_active_work(   # active-work + concurrency-preflight
+                child_root, signals, write_scope, fid, session, lifecycle_errors,
+                takeover=takeover, takeover_reason=takeover_reason,
+                controller_attempt=uuid4().hex, reservation=reservation)
+            if _awerr:
+                return reservation.failed(_awerr)
 
-        aw_path, preflight, _awerr = _register_active_work(   # active-work + concurrency-preflight
-            child_root, signals, write_scope, fid, session, lifecycle_errors,
-            takeover=takeover, takeover_reason=takeover_reason)
-        if _awerr:
-            return _awerr
+            with reservation.initializing():
+                # durable lifecycle-start (workitem/RunPlan/run-settings/journal) -> _start_lifecycle (K6).
+                _attempt_id, _lcerr = _start_lifecycle(
+                    features_dir, fid, task_text, signals, plan, engine, base, resume, execute,
+                    _saved_task, sandbox, baseline_diff, require_fix, author, review, open_pr,
+                    write_scope, max_steps, base_binding)
+                if _lcerr:
+                    return reservation.failed(_lcerr)
+                (context_errors, bundle, payload, _hybrid_prelude, _hybrid_fed,   # артефакты контекста
+                 spec_cov, work_pkg) = _compile_context_artifacts(
+                    signals, child_root, features_dir, fid, plan, model,
+                    context_hybrid, base_binding, task_text)
+                lifecycle_errors.extend(context_errors)
+                # v2.115 Preflight Truth: spec/атомарность/overflow/approvals/lifecycle ДО запуска модели
+                # (Spec-First блокирует РЕАЛИЗАЦИЮ, а не только доставку) -> _run_preflight.
+                pretruth, _blocked = _run_preflight(ctx, fid, plan, bundle, payload, spec_cov, work_pkg,
+                                                    lifecycle_errors, reevaluate_only, provider_resolution)
+            if _blocked is not None:
+                return reservation.pause(_blocked)
+
+            reservation.committed = True
+
+        # v3.0.16 Phase A (аудит #2): реконсиляция незавершённой доставки прошлого прогона ДО новой
+        # работы (DeliveryIntent outcome_unknown -> сверка с remote + DeliveryReceipt). Best-effort.
+        try:
+            _rec = _reconcile_pending_delivery(features_dir, fid, child_root,
+                                               delivery_guard=reservation.initializing)
+        except Exception:  # noqa: BLE001
+            _rec = None
 
         # v2.107/v3.1.8/3.1.9: калиброванное UI-enforcement + fix-loop с quality-эскалацией writer'а ->
         # _execute_with_fix_loop (K6). (rep, terminal_error): terminal_error != None -> ранний error-отчёт.
