@@ -1921,10 +1921,12 @@ body.report{--muted:#aebbd1;--accent:#a6afff;--faint:#8999b6}
       DATA=d;
       document.title="Публичная сводка AI Ops Kit";
       $("product-name").textContent="AI Ops Kit";
-      $("product-description").textContent="Публичная сводка. Детали задач и подключённых проектов не публикуются.";
+      // Первый render удаляет owner-узлы; следующий приходит из свежего data.json.
+      const description=$("product-description");
+      if(description)description.textContent="Публичная сводка. Детали задач и подключённых проектов не публикуются.";
       $("version").textContent=/^\d+\.\d+\.\d+$/.test(d.version||"")?d.version:"—";
       $("channel").textContent=["stable","qualification","experimental"].includes(d.channel)?d.channel:"—";
-      $("maturity").hidden=true;
+      $("maturity")?.setAttribute("hidden", "");
       for(const x of document.querySelectorAll(".app [data-modal]"))x.hidden=true;
       $("github-refresh").hidden=true;
       const main=document.querySelector("main");main.className="public-summary";main.replaceChildren();
