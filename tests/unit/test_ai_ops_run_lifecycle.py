@@ -468,25 +468,35 @@ class TestResumeFastForwardBase:
 class TestWriteBarrierRunPlan:
     """v3.0.15 write-barrier: сбой durable-записи RunPlan -> прогон не начат."""
 
-    def test_durable_runplan_failure_is_error(self, tmp_path):
-        """Монкипатч durable_write на провал -> status=error и 'RunPlan' в error."""
+    def test_durable_runplan_failure_is_error(self, tmp_path, monkeypatch):
+        """Отказ именно RunPlan после admission -> error, без модели и оставленной заявки."""
+        from ai_ops_kit.lifecycle import active_work
         from ai_ops_kit.shared import lifecycle_store as _ls
         root = tmp_path / "bar"
         root.mkdir()
         _git_init_commit(root)
         orig = _ls.durable_write
-        _ls.durable_write = lambda *a, **k: {"ok": False, "error": "smoke IO fail"}
-        try:
-            report = ai_ops_run.run(
-                task_text="барьер",
-                signals={"task_type": "QUICK", "risk": "low", "affected_areas": ["core"]},
-                child_root=root, engine="pipeline",
-                proposer=lambda c: {"done": True}, execute=True, feature="barx",
-            )
-        finally:
-            _ls.durable_write = orig
+        failed_paths, model_calls = [], []
+
+        def fail_runplan(path, *args, **kwargs):
+            if Path(path).name == "run-plan.yaml":
+                failed_paths.append(Path(path))
+                return {"ok": False, "error": "smoke IO fail"}
+            return orig(path, *args, **kwargs)
+
+        monkeypatch.setattr(_ls, "durable_write", fail_runplan)
+        report = ai_ops_run.run(
+            task_text="барьер",
+            signals={"task_type": "QUICK", "risk": "low", "affected_areas": ["core"]},
+            child_root=root, engine="pipeline",
+            proposer=lambda c: model_calls.append(c) or {"done": True}, execute=True, feature="barx",
+        )
+        assert failed_paths == [root / "features/barx/run-plan.yaml"]
         assert report.get("status") == "error"
         assert "RunPlan" in (report.get("error") or "")
+        assert model_calls == []
+        registry = active_work._canonical_path(root / ".ai/runtime/active-work.yaml", root)
+        assert not any(row.get("id") == "barx" for row in active_work.load(registry)["active"])
 
 
 @pytest.fixture(scope="module")
