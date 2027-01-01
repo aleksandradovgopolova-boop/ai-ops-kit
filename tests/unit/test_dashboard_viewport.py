@@ -128,7 +128,7 @@ def measure_in_chrome(chrome, path, width, height, probe=None):
             browser.terminate()
 
 
-def render_dashboard(work, data, width, height):
+def render_dashboard(work, data, width, height, probe=None):
     chrome = next((p for name in ("google-chrome", "chromium", "chromium-browser",
                                   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
                    if (p := shutil.which(name))), None)
@@ -139,34 +139,24 @@ def render_dashboard(work, data, width, height):
     page_file = work / "dashboard.html"
     shutil.copyfile(ROOT / "dashboard/index.html", page_file)
     assert build_data.sync_snapshot(page_file, data) == 1
-    result = measure_in_chrome(chrome, page_file, width, height)
+    result = measure_in_chrome(chrome, page_file, width, height, probe)
     assert result["viewport"] == [width, height]
     return result
 
 
-def test_public_view_renders_aggregates_without_owner_links_or_raw_refresh(tmp_path, monkeypatch):
+def test_public_view_renders_aggregates_without_owner_links_or_raw_refresh(tmp_path):
     from dashboard.public_snapshot import project
-    chrome = shutil.which("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome") or shutil.which("chromium")
-    if not chrome:
-        pytest.skip("Для проверки публичного пульта нужен установленный браузер")
-    real_popen = subprocess.Popen
-    def offline(command, *args, **kwargs):
-        return real_popen([*command, "--host-resolver-rules=MAP * 0.0.0.0"], *args, **kwargs)
-    monkeypatch.setattr(subprocess, "Popen", offline)
     safe = project({"version": "4.22.1", "goals": {"total": 9, "achieved": 4, "active": 3, "paused": 2},
                     "issues": [{"title": "Demo Workspace 7E91", "url": "https://internal.invalid/private"}],
                     "generated_at": "2027-01-01T10:00:00Z"})
-    page = tmp_path / "public.html"
-    page.write_bytes((ROOT / "dashboard/index.html").read_bytes())
-    assert build_data.sync_snapshot(page, safe) == 1
     probe = """(async()=>{
       while(document.readyState!=="complete")await new Promise(r=>setTimeout(r,20));
-      return {text:document.querySelector('main').textContent,
+      return {viewport:[innerWidth,innerHeight],text:document.querySelector('main').textContent,
         links:[...document.querySelectorAll('main a')].map(a=>a.href),
         refresh:document.querySelector('#github-refresh').hidden,
         heading:document.title};
     })()"""
-    result = measure_in_chrome(chrome, page, 1101, 680, probe)
+    result = render_dashboard(tmp_path, safe, 1101, 680, probe)
     assert result["heading"] == "Публичная сводка AI Ops Kit"
     assert "Всего · 9" in result["text"] and "Достигнуто · 4" in result["text"]
     assert "Нет данных" in result["text"] and "Готовность" not in result["text"]
