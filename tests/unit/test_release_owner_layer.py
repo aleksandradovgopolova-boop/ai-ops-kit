@@ -469,7 +469,8 @@ def _run_pr_step(tmp_path, report):
     (work / ".ai" / "runtime").mkdir(parents=True)
     (work / ".ai" / "runtime" / "last-update-report.json").write_text(
         json.dumps(report, ensure_ascii=False), encoding="utf-8")
-    (stubs / "git").write_text('#!/bin/sh\n[ "$1" = diff ] && exit 1\n'
+    (stubs / "git").write_text('#!/bin/sh\n[ "$*" = "diff --no-renames --raw --abbrev=40 -z HEAD^ HEAD -- .github/workflows/" ] && exit 0\n'
+                               '[ "$1" = diff ] && exit 1\n'
                                '[ "$1" = status ] && echo " M x"\nexit 0\n', encoding="utf-8")
     (stubs / "gh").write_text('#!/bin/sh\n[ "$2" = list ] && { echo 0; exit 0; }\n'
                               'while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$BODY_OUT"; '

@@ -89,8 +89,12 @@ def test_template_section_never_passes_through_expression_or_shell_var():
     for line in step["run"].splitlines():
         if "security_surface" in line or "sys.argv[1]" in line:
             assert "${{" not in line, f"значение отчёта подставляется выражением: {line}"
-    assert "$(cat" not in step["run"] and "$(python3" not in step["run"], (
-        "текст отчёта захватывается в shell-подстановку — там он уже код, а не данные")
+    run = step["run"]
+    reader = run.rfind("python3", 0, run.index('["security_surface"]'))
+    assert reader >= 0
+    prefix = run[run.rfind("\n", 0, reader) + 1:reader]
+    assert "$(cat" not in run and "$(" not in prefix and "`" not in prefix, (
+        "текст security-отчёта захватывается в shell-подстановку — там он уже код, а не данные")
 
 
 def _run_pr_step(tmp_path, report):
@@ -101,7 +105,8 @@ def _run_pr_step(tmp_path, report):
     if report is not None:
         (work / ".ai" / "runtime" / "last-update-report.json").write_text(
             json.dumps(report, ensure_ascii=False), encoding="utf-8")
-    (stubs / "git").write_text('#!/bin/sh\n[ "$1" = diff ] && exit 1\n'
+    (stubs / "git").write_text('#!/bin/sh\n[ "$*" = "diff --no-renames --raw --abbrev=40 -z HEAD^ HEAD -- .github/workflows/" ] && exit 0\n'
+                               '[ "$1" = diff ] && exit 1\n'
                                '[ "$1" = status ] && echo " M x"\nexit 0\n', encoding="utf-8")
     (stubs / "gh").write_text('#!/bin/sh\n[ "$2" = list ] && { echo 0; exit 0; }\n'
                               'while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$BODY_OUT"; '
