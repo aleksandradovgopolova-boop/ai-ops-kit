@@ -23,7 +23,8 @@
 # выбранному токену. Тогда workflow завершается ошибкой до создания PR и передаёт владельцу
 # точные данные кандидата в summary; доступ автоматически не расширяется.
 # Обычный diff публикуется прежним путём. Изменения .github/workflows/ передаются владельцу
-# ДО push, пока он явно не согласовал этот маршрут через vars.AI_OPS_UPDATE_WORKFLOWS=true.
+# ДО push, пока владелец не задал в AI_OPS_UPDATE_WORKFLOWS точный owner/repo этого проекта.
+# Общее значение true или идентификатор другого репозитория согласованием не считаются.
 # Это согласование не доказывает права токена: отказ GitHub по-прежнему обрабатывается отдельно.
 # Workflow не исключаются из установки: передаётся полный кандидат, без частичной новой версии.
 #
@@ -218,7 +219,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.AI_OPS_PAT || github.token }}
           HAS_PAT: ${{ secrets.AI_OPS_PAT != '' }}
-          WORKFLOW_UPDATE_APPROVED: ${{ vars.AI_OPS_UPDATE_WORKFLOWS == 'true' }}
+          WORKFLOW_UPDATE_APPROVED: ${{ vars.AI_OPS_UPDATE_WORKFLOWS == github.repository }}
           TO: ${{ needs.resolve.outputs.available }}
           FROM: ${{ needs.resolve.outputs.installed }}
           KIT_SHA: ${{ needs.resolve.outputs.kit_sha }}
@@ -259,7 +260,7 @@ jobs:
               echo 'Изменения workflow (JSON, пути и идентификаторы прежнего/нового содержимого):'
               printf '%s\n' "$PROTECTED_WORKFLOWS"
               echo "Передача владельцу: в отдельном чистом клоне целевой базы воспроизведите штатное обновление из указанного источника Kit."
-              echo "Проверьте полный diff и допустимый маршрут публикации. Если он согласован, владелец может явно включить AI_OPS_UPDATE_WORKFLOWS; этот флаг не расширяет доступ GitHub."
+              echo "Проверьте полный diff и допустимый маршрут публикации. Для согласования только этого проекта задайте repository variable AI_OPS_UPDATE_WORKFLOWS равной точному owner/repo. Общее true не подходит; доступ GitHub не расширяется."
               echo "При изменении базы нужны новый кандидат и проверки. Архив исходников не создаётся; автослияние не выполнялось."
             } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
             exit 1

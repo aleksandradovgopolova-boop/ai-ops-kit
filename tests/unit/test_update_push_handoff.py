@@ -197,3 +197,12 @@ def test_protected_route_never_imports_checkout_json_module(tmp_path):
     assert proof["changed"].splitlines() == [".github/workflows/check.yml", "json.py", "ordinary.txt"]
     assert '"path": ".github/workflows/check.yml"' in proof["summary"]
     assert "доставка не подтверждена" in proof["summary"] and proof["status"] == ""
+
+
+@pytest.mark.unit
+def test_workflow_opt_in_is_bound_to_exact_repository_not_global_boolean():
+    doc = yaml.safe_load((KIT / "templates/ci/ai-ops-update.yml").read_text(encoding="utf-8"))
+    step = next(s for s in doc["jobs"]["update"]["steps"] if s.get("name") == "Открыть PR с обновлением")
+    assert step["env"]["WORKFLOW_UPDATE_APPROVED"] == (
+        "${{ vars.AI_OPS_UPDATE_WORKFLOWS == github.repository }}")
+    assert "Общее true не подходит" in step["run"]
