@@ -22,6 +22,10 @@
 # Эти права не гарантируют публикацию изменений .github/workflows/: GitHub может отказать
 # выбранному токену. Тогда workflow завершается ошибкой до создания PR и передаёт владельцу
 # точные данные кандидата в summary; доступ автоматически не расширяется.
+# Обычный diff публикуется прежним путём. Изменения .github/workflows/ передаются владельцу
+# ДО push, пока он явно не согласовал этот маршрут через vars.AI_OPS_UPDATE_WORKFLOWS=true.
+# Это согласование не доказывает права токена: отказ GitHub по-прежнему обрабатывается отдельно.
+# Workflow не исключаются из установки: передаётся полный кандидат, без частичной новой версии.
 #
 # VERIFY ≠ WRITE (#1647 / owner-review 2026-12-11 §5). Джоба resolve — только чтение: резолвер
 # берётся с пина installed_version (не tip-of-main), проверяется отзыв выпуска, фиксируются
@@ -214,6 +218,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.AI_OPS_PAT || github.token }}
           HAS_PAT: ${{ secrets.AI_OPS_PAT != '' }}
+          WORKFLOW_UPDATE_APPROVED: ${{ vars.AI_OPS_UPDATE_WORKFLOWS == 'true' }}
           TO: ${{ needs.resolve.outputs.available }}
           FROM: ${{ needs.resolve.outputs.installed }}
           KIT_SHA: ${{ needs.resolve.outputs.kit_sha }}
@@ -233,6 +238,32 @@ jobs:
           git checkout -B "$BRANCH"
           git add -A
           git commit -m "chore: ai-ops update $FROM -> $TO"
+          # Нельзя выводить authority из наличия AI_OPS_PAT или обрезать workflow из уже
+          # согласованной установки. Разделяем маршрут публикации ЦЕЛОГО кандидата.
+          PROTECTED_WORKFLOWS=$(python3 -c 'import json,subprocess
+          raw=subprocess.check_output(["git","diff","--no-renames","--raw","--abbrev=40","-z","HEAD^","HEAD","--",".github/workflows/"])
+          parts=raw.split(b"\0"); rows=[]
+          for i in range(0,len(parts)-1,2):
+              fields=parts[i].decode("ascii").split()
+              rows.append({"path":parts[i+1].decode("utf-8","surrogateescape"),"old_blob":fields[2],"new_blob":fields[3],"status":fields[4]})
+          print(json.dumps(rows,ensure_ascii=True,sort_keys=True).replace("`","\\u0060").replace("<","\\u003c").replace(">","\\u003e"))')
+          if [ "$PROTECTED_WORKFLOWS" != '[]' ] && [ "${WORKFLOW_UPDATE_APPROVED:-false}" != true ]; then
+            {
+              echo "Обновление требует отдельного решения о публикации workflow; push и создание PR не выполнялись."
+              echo "Права выбранного токена на workflow не проверены. Наличие AI_OPS_PAT не подтверждает их."
+              echo "Полный кандидат сохранён в этой временной CI-копии; обычные файлы и workflow не разделялись, доставка не подтверждена."
+              echo "Источник Kit (проверенный коммит): $KIT_SHA"
+              echo "База кандидата: $(git rev-parse HEAD^)"
+              echo "Коммит кандидата: $(git rev-parse HEAD)"
+              echo "Дерево кандидата: $(git rev-parse 'HEAD^{tree}')"
+              echo 'Изменения workflow (JSON, пути и идентификаторы прежнего/нового содержимого):'
+              printf '%s\n' "$PROTECTED_WORKFLOWS"
+              echo "Передача владельцу: в отдельном чистом клоне целевой базы воспроизведите штатное обновление из указанного источника Kit."
+              echo "Проверьте полный diff и допустимый маршрут публикации. Если он согласован, владелец может явно включить AI_OPS_UPDATE_WORKFLOWS; этот флаг не расширяет доступ GitHub."
+              echo "При изменении базы нужны новый кандидат и проверки. Архив исходников не создаётся; автослияние не выполнялось."
+            } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            exit 1
+          fi
           # Lane A3: --force-with-lease безопаснее -f — не перетирает чужие коммиты на ветке,
           # если кто-то успел запушить туда свою работу между нашим fetch и push.
           PUSH_ERROR=$(mktemp "${RUNNER_TEMP:-/tmp}/ai-ops-update-push.XXXXXX")
