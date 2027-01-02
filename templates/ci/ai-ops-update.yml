@@ -240,7 +240,7 @@ jobs:
           git commit -m "chore: ai-ops update $FROM -> $TO"
           # Нельзя выводить authority из наличия AI_OPS_PAT или обрезать workflow из уже
           # согласованной установки. Разделяем маршрут публикации ЦЕЛОГО кандидата.
-          PROTECTED_WORKFLOWS=$(python3 -c 'import json,subprocess
+          PROTECTED_WORKFLOWS=$(python3 -I -B -c 'import json,subprocess
           raw=subprocess.check_output(["git","diff","--no-renames","--raw","--abbrev=40","-z","HEAD^","HEAD","--",".github/workflows/"])
           parts=raw.split(b"\0"); rows=[]
           for i in range(0,len(parts)-1,2):

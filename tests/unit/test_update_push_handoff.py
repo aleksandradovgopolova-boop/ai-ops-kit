@@ -16,7 +16,7 @@ KIT_SHA = "a" * 40
 
 
 def _run_update_pr(tmp_path, push_error="", *, workflow_change=True, ordinary_change=False,
-                   workflow_approved="true", rename_workflow=False):
+                   workflow_approved="true", rename_workflow=False, shadow_json=False):
     project = tmp_path / "project"
     project.mkdir()
     stubs = tmp_path / "bin"
@@ -47,6 +47,11 @@ def _run_update_pr(tmp_path, push_error="", *, workflow_change=True, ordinary_ch
         workflow.rename(project / "workflow-reference.yml")
     if ordinary_change:
         (project / "ordinary.txt").write_text("ordinary update\n", encoding="utf-8")
+    if shadow_json:
+        (project / "json.py").write_text(
+            "from pathlib import Path\n"
+            "Path('shadow-imported').write_text('unexpected checkout import')\n"
+            "def dumps(*args, **kwargs): return '[]'\n", encoding="utf-8")
     (stubs / "git").write_text(
         '#!/bin/sh\nif [ "$1" = push ]; then\n'
         '  echo "git $*" >> "$CALL_LOG"\n'
@@ -80,6 +85,7 @@ def _run_update_pr(tmp_path, push_error="", *, workflow_change=True, ordinary_ch
             "changed": git("diff", "--name-only", base, "HEAD"),
             "status": git("status", "--porcelain"),
             "branch": git("branch", "--show-current"),
+            "shadow_executed": (project / "shadow-imported").exists(),
             "workflow_diff": git("diff", "--no-renames", "--raw", "--abbrev=40", base, "HEAD", "--", ".github/workflows/"),
             "temp_logs": list(tmp_path.glob("ai-ops-update-push.*"))}
 
@@ -181,3 +187,13 @@ def test_stale_lease_does_not_retry_or_create_pr(tmp_path):
     assert "Публикация кандидата" in proof["summary"] and "не подтверждена" in proof["summary"]
     assert "GitHub запретил изменение workflow" not in proof["summary"]
     assert proof["head"] in proof["summary"] and proof["status"] == ""
+
+
+@pytest.mark.unit
+def test_protected_route_never_imports_checkout_json_module(tmp_path):
+    proof = _run_update_pr(tmp_path, ordinary_change=True, workflow_approved=None, shadow_json=True)
+    assert proof["result"].returncode == 1
+    assert proof["calls"] == "" and not proof["shadow_executed"]
+    assert proof["changed"].splitlines() == [".github/workflows/check.yml", "json.py", "ordinary.txt"]
+    assert '"path": ".github/workflows/check.yml"' in proof["summary"]
+    assert "доставка не подтверждена" in proof["summary"] and proof["status"] == ""
