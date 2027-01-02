@@ -130,6 +130,17 @@ def test_python_failure_keeps_default_scan_without_partial_config(case, tmp_path
     assert config is None and not (runner / "env").exists()
 
 
+def test_checkout_shadow_module_is_never_executed(case, tmp_path):
+    root, _, _, digest = case
+    (root / "hashlib.py").write_text(
+        "from pathlib import Path\n"
+        "Path('shadow-executed').write_text('unexpected checkout import')\n"
+        "raise RuntimeError('checkout module must not execute')\n")
+    config, _ = run_config(root, tmp_path)
+    assert not (root / "shadow-executed").exists()
+    assert excluded(config, "generic-api-key", ".ai/managed/.checksums.json", digest)
+
+
 def test_documented_exact_path_pattern_matches_only_manifest():
     text = (KIT / "docs/downstream-secret-scanning.md").read_text()
     config = tomllib.loads(text.split("```toml\n", 1)[1].split("```", 1)[0])
