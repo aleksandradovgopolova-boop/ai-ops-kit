@@ -15,7 +15,8 @@ KIT = Path(__file__).resolve().parents[2]
 KIT_SHA = "a" * 40
 
 
-def _run_update_pr(tmp_path, push_error=""):
+def _run_update_pr(tmp_path, push_error="", *, workflow_change=True, ordinary_change=False,
+                   workflow_approved="true", rename_workflow=False, shadow_json=False):
     project = tmp_path / "project"
     project.mkdir()
     stubs = tmp_path / "bin"
@@ -40,7 +41,17 @@ def _run_update_pr(tmp_path, push_error=""):
     git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
         "commit", "-m", "initial")
     base = git("rev-parse", "HEAD")
-    workflow.write_text("name: updated\n", encoding="utf-8")
+    if workflow_change:
+        workflow.write_text("name: updated\n", encoding="utf-8")
+    if rename_workflow:
+        workflow.rename(project / "workflow-reference.yml")
+    if ordinary_change:
+        (project / "ordinary.txt").write_text("ordinary update\n", encoding="utf-8")
+    if shadow_json:
+        (project / "json.py").write_text(
+            "from pathlib import Path\n"
+            "Path('shadow-imported').write_text('unexpected checkout import')\n"
+            "def dumps(*args, **kwargs): return '[]'\n", encoding="utf-8")
     (stubs / "git").write_text(
         '#!/bin/sh\nif [ "$1" = push ]; then\n'
         '  echo "git $*" >> "$CALL_LOG"\n'
@@ -63,16 +74,19 @@ def _run_update_pr(tmp_path, push_error=""):
         env={**env, "PATH": f"{stubs}{os.pathsep}{env['PATH']}",
              "CALL_LOG": str(calls), "PUSH_ERROR_TEXT": push_error,
              "HAS_PAT": "true", "FROM": "4.18.1", "TO": "4.22.1",
+             **({"WORKFLOW_UPDATE_APPROVED": workflow_approved} if workflow_approved is not None else {}),
              "KIT_SHA": KIT_SHA, "GITHUB_STEP_SUMMARY": str(summary),
              "RUNNER_TEMP": str(tmp_path), "GH_TOKEN": "fixture-only"},
         capture_output=True, text=True, timeout=30)
-    return {"result": result, "calls": calls.read_text(encoding="utf-8"),
+    return {"result": result, "calls": calls.read_text(encoding="utf-8") if calls.exists() else "",
             "summary": summary.read_text(encoding="utf-8") if summary.exists() else "",
             "base": base, "head": git("rev-parse", "HEAD"),
             "tree": git("rev-parse", "HEAD^{tree}"),
             "changed": git("diff", "--name-only", base, "HEAD"),
             "status": git("status", "--porcelain"),
             "branch": git("branch", "--show-current"),
+            "shadow_executed": (project / "shadow-imported").exists(),
+            "workflow_diff": git("diff", "--no-renames", "--raw", "--abbrev=40", base, "HEAD", "--", ".github/workflows/"),
             "temp_logs": list(tmp_path.glob("ai-ops-update-push.*"))}
 
 
@@ -122,3 +136,73 @@ def test_other_push_failure_does_not_claim_workflow_permission_problem(tmp_path)
     assert "не опубликован" not in proof["summary"]
     assert "Перед повтором проверьте фактическое состояние удалённой ветки" in proof["summary"]
     assert proof["temp_logs"] == []
+
+
+@pytest.mark.unit
+def test_ordinary_update_without_workflow_diff_keeps_existing_publication_route(tmp_path):
+    proof = _run_update_pr(tmp_path, workflow_change=False, ordinary_change=True,
+                           workflow_approved=None)
+    assert proof["changed"] == "ordinary.txt" and proof["workflow_diff"] == ""
+    assert proof["result"].returncode == 0, proof["result"].stderr
+    assert "git push --force-with-lease" in proof["calls"]
+    assert proof["calls"].count("gh pr create") == 1
+    assert "отдельного решения" not in proof["summary"] and proof["status"] == ""
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("approval", [None, "false", "unknown"])
+def test_mixed_candidate_without_opt_in_is_handed_off_whole_before_any_push(tmp_path, approval):
+    proof = _run_update_pr(tmp_path, ordinary_change=True, workflow_approved=approval)
+    assert proof["result"].returncode == 1
+    assert proof["changed"].splitlines() == [".github/workflows/check.yml", "ordinary.txt"]
+    assert proof["calls"] == "" and proof["head"] != proof["base"]
+    assert "права" in proof["summary"].lower() and "не проверены" in proof["summary"]
+    assert "доставка не подтверждена" in proof["summary"]
+    assert "не разделялись" in proof["summary"] and "Архив исходников не создаётся" in proof["summary"]
+    for value in (KIT_SHA, proof["base"], proof["head"], proof["tree"]):
+        assert value in proof["summary"]
+    fields = proof["workflow_diff"].split()
+    assert fields[2] in proof["summary"] and fields[3] in proof["summary"]
+    assert proof["status"] == "" and proof["temp_logs"] == []
+
+
+@pytest.mark.unit
+def test_rename_out_of_workflow_directory_still_requires_owner_route(tmp_path):
+    proof = _run_update_pr(tmp_path, workflow_change=False, rename_workflow=True,
+                           workflow_approved="false")
+    assert proof["result"].returncode == 1 and proof["calls"] == ""
+    assert '"status": "D"' in proof["summary"]
+    assert '"new_blob": "' + "0" * 40 + '"' in proof["summary"]
+    assert "workflow-reference.yml" in proof["changed"]
+    assert proof["status"] == ""
+
+
+@pytest.mark.unit
+def test_stale_lease_does_not_retry_or_create_pr(tmp_path):
+    proof = _run_update_pr(tmp_path, "! [rejected] update -> update (stale info)",
+                           workflow_change=False, ordinary_change=True, workflow_approved=None)
+    assert proof["result"].returncode == 7
+    assert proof["calls"].count("git push --force-with-lease") == 1
+    assert "gh " not in proof["calls"] and "--force " not in proof["calls"]
+    assert "Публикация кандидата" in proof["summary"] and "не подтверждена" in proof["summary"]
+    assert "GitHub запретил изменение workflow" not in proof["summary"]
+    assert proof["head"] in proof["summary"] and proof["status"] == ""
+
+
+@pytest.mark.unit
+def test_protected_route_never_imports_checkout_json_module(tmp_path):
+    proof = _run_update_pr(tmp_path, ordinary_change=True, workflow_approved=None, shadow_json=True)
+    assert proof["result"].returncode == 1
+    assert proof["calls"] == "" and not proof["shadow_executed"]
+    assert proof["changed"].splitlines() == [".github/workflows/check.yml", "json.py", "ordinary.txt"]
+    assert '"path": ".github/workflows/check.yml"' in proof["summary"]
+    assert "доставка не подтверждена" in proof["summary"] and proof["status"] == ""
+
+
+@pytest.mark.unit
+def test_workflow_opt_in_is_bound_to_exact_repository_not_global_boolean():
+    doc = yaml.safe_load((KIT / "templates/ci/ai-ops-update.yml").read_text(encoding="utf-8"))
+    step = next(s for s in doc["jobs"]["update"]["steps"] if s.get("name") == "Открыть PR с обновлением")
+    assert step["env"]["WORKFLOW_UPDATE_APPROVED"] == (
+        "${{ vars.AI_OPS_UPDATE_WORKFLOWS == github.repository }}")
+    assert "Общее true не подходит" in step["run"]
